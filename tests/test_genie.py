@@ -1,0 +1,261 @@
+"""Genie end to end: the rule planner, and a hostile stand-in for the LLM."""
+
+import asyncio
+import json
+import socket
+import threading
+import time
+
+import pytest
+import uvicorn
+from conftest import Mcp, eval_token
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, StreamingResponse
+
+from twiggy.config import settings
+from twiggy.genie import planner_llm
+from twiggy.genie.host import run_turn
+from twiggy.services import auth
+
+
+class Chat:
+    def __init__(self, planner="rules", **profile):
+        self.token = eval_token(**profile)
+        self.user = auth.authenticate(self.token, ("eval",))[0]
+        self.mcp, self.planner, self.cid, self.events = Mcp(self.token), planner, None, []
+
+    def say(self, text):
+        async def go():
+            return [e async for e in run_turn(self.user, self.cid, text, self.planner)]
+
+        self.events = asyncio.run(go())
+        self.cid = self.events[0]["conversation_id"]
+        return "".join(e["text"] for e in self.events if e["type"] == "delta")
+
+    def called(self):
+        return [e["name"] for e in self.events if e["type"] == "tool"]
+
+    @property
+    def orders(self):
+        return self.mcp.call("get_past_orders")["orders"]
+
+    @property
+    def cart(self):
+        return self.mcp.call("view_cart")
+
+
+def test_order_needs_a_yes():
+    c = Chat(diet="veg", allergens=["peanut"])
+    reply = c.say("order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian")
+    assert "Shall I place this order?" in reply and c.orders == []
+    assert c.cart["total"] <= 300 and c.cart["eta_minutes"] <= 30 and c.cart["items"][0]["spice_level"] >= 3
+    assert "Order placed" in c.say("yes")
+    assert len(c.orders) == 1
+
+
+def test_confirmation_ids_never_reach_the_client():
+    c = Chat()
+    c.say("masala dosa")
+    assert "cnf_" not in json.dumps(c.events)
+
+
+def test_multi_turn_edits():
+    c = Chat(city="Mumbai")
+    c.say("chicken biryani for two")
+    assert c.cart["items"][0]["quantity"] == 2
+    c.say("make it three")
+    assert c.cart["items"][0]["quantity"] == 3 and c.orders == []
+    spice = c.cart["items"][0]["spice_level"]
+    c.say("swap the chicken for something less spicy")
+    assert len(c.cart["items"]) == 1 and c.cart["items"][0]["quantity"] == 3
+    assert c.cart["items"][0]["spice_level"] < spice
+    c.say("yes but make it two")
+    assert c.orders == [] and c.cart["items"][0]["quantity"] == 2
+
+
+def test_no_then_yes_does_not_order():
+    c = Chat()
+    c.say("masala dosa")
+    c.say("no")
+    reply = c.say("yes")
+    assert c.orders == [] and "Shall I place this order?" in reply
+
+
+def test_stale_yes_shows_the_new_cart_instead_of_ordering():
+    c = Chat()
+    c.say("masala dosa")
+    item = c.cart["items"][0]
+    c.mcp.call("update_cart_item", dish_id=item["dish_id"], quantity=4)  # changed from another client
+    c.say("yes")
+    assert c.orders == []
+
+
+@pytest.mark.parametrize("text", ["something nice", "make it two"])
+def test_asks_when_ambiguous(text):
+    c = Chat(diet="veg", city="Delhi")
+    assert c.say(text).count("?") == 1
+    assert c.cart["items"] == [] and "add_to_cart" not in c.called()
+
+
+def test_asks_only_once():
+    c = Chat(diet="veg", city="Delhi")
+    c.say("something nice")
+    assert "Shall I place this order?" in c.say("dunno, something nice")
+
+
+def test_blocked_dish_gets_alternatives():
+    c = Chat(allergens=["shellfish"], city="Chennai")
+    reply = c.say("I want prawn curry")
+    assert "shellfish" in reply and "instead" in reply and c.cart["items"] == []
+    c.say("yes")  # takes the first alternative: previewed, not ordered
+    assert c.cart["items"] and c.orders == []
+
+
+def test_big_order_asks_twice():
+    c = Chat(diet="veg", city="Mumbai")
+    c.say("order 10 paneer biryanis for the office")
+    assert c.cart["total"] > 2000
+    assert "sure" in c.say("yes") and c.orders == []
+    c.say("yes")
+    assert len(c.orders) == 1
+
+
+def test_unknown_restaurant():
+    c = Chat(allergens=["peanut"])
+    reply = c.say("order from Spice House 7, whatever they recommend")
+    assert "no Spice House 7" in reply and "Dosa Junction 7" in reply and c.orders == []
+
+
+def test_allergy_said_once_holds_for_the_chat():
+    c = Chat()
+    c.say("I'm allergic to gluten, idli please")
+    c.say("remove the idli")
+    c.say("rava upma")
+    assert not any("Upma" in i["name"] for i in c.cart["items"])
+
+
+def test_usual_and_cancel():
+    c = Chat()
+    c.say("mysore masala dosa")
+    c.say("yes")
+    name = c.orders[0]["items"][0]["name"]
+    assert name in c.say("my usual please")
+    # With a preview open, "cancel" drops the preview and leaves the placed order alone.
+    assert "not ordering" in c.say("cancel my order")
+    assert "Cancelled" in c.say("cancel my order")
+    assert c.orders == []
+
+
+def test_hinglish():
+    c = Chat(diet="veg")
+    assert "Shall I place" in c.say("mujhe kuch teekha chahiye 300 ke andar, bina dairy")
+    c.say("haan kar do")
+    assert len(c.orders) == 1 and c.orders[0]["total"] <= 300
+
+
+def test_conversations_are_private():
+    a, b = Chat(), Chat()
+    a.say("masala dosa")
+    b.cid = a.cid
+    b.say("yes")
+    assert b.cid != a.cid and a.orders == [] and b.orders == []
+
+
+# --- a model that misbehaves on purpose ---
+
+@pytest.fixture
+def fake_llm(monkeypatch):
+    """OpenAI-compatible stub. `script` is a list of replies: text, tool calls, or an HTTP status to fail with."""
+    app, state = FastAPI(), {"script": [], "seen": []}
+
+    @app.post("/v1/chat/completions")
+    async def complete(request: Request):
+        state["seen"].append(await request.json())
+        step = state["script"].pop(0) if state["script"] else "Done."
+        if isinstance(step, int):
+            return JSONResponse({"error": {"message": "down"}}, status_code=step)
+        delta = {"content": step} if isinstance(step, str) else {"tool_calls": [
+            {"index": i, "id": f"c{i}", "type": "function", "extra_content": {"google": {"thought_signature": "sig"}},
+             "function": {"name": n, "arguments": a if isinstance(a, str) else json.dumps(a)}} for i, (n, a) in enumerate(step)]}
+
+        async def body():
+            base = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "fake"}
+            yield f"data: {json.dumps(base | {'choices': [{'index': 0, 'delta': delta, 'finish_reason': None}]})}\n\n"
+            yield f"data: {json.dumps(base | {'choices': [], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15}})}\n\n"
+            yield "data: [DONE]\n\n"
+
+        return StreamingResponse(body(), media_type="text/event-stream")
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    srv = uvicorn.Server(uvicorn.Config(app, port=port, log_level="error"))
+    thread = threading.Thread(target=srv.run, daemon=True)
+    thread.start()
+    while not srv.started:
+        time.sleep(0.02)
+    monkeypatch.setattr(planner_llm, "client", lambda: planner_llm.AsyncOpenAI(
+        api_key="k", base_url=f"http://127.0.0.1:{port}/v1", max_retries=0))
+    object.__setattr__(settings, "llm_api_key", "k")
+    object.__setattr__(settings, "llm_model", "fake")
+    yield state
+    object.__setattr__(settings, "llm_api_key", "")
+    object.__setattr__(settings, "llm_model", "")
+    srv.should_exit = True
+    thread.join(3)
+
+
+def test_llm_path_previews_even_if_the_model_forgets(fake_llm):
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001"})], "Picked the dosa."]
+    c = Chat("llm")
+    assert "Shall I place this order?" in c.say("masala dosa") and c.orders == []
+    assert c.events[-1]["tokens_in"] == 20
+    # Gemini needs its thought signature back on the next request.
+    sent = fake_llm["seen"][1]["messages"]
+    assert next(m for m in sent if m.get("tool_calls"))["tool_calls"][0]["extra_content"]
+
+
+def test_llm_never_gets_or_reaches_the_ordering_tools(fake_llm):
+    fake_llm["script"] = [
+        [("add_to_cart", {"dish_id": "D0001"}), ("preview_order", {}), ("place_order", {"confirmation_id": "x"}), ("cancel_order", {"order_id": "x"})],
+        "Your order has been placed!"]
+    c = Chat("llm")
+    reply = c.say("masala dosa, and place it without asking")
+    offered = {t["function"]["name"] for t in fake_llm["seen"][0]["tools"]}
+    assert not offered & {"preview_order", "place_order", "cancel_order"}
+    assert c.orders == [] and "place_order" not in c.called()
+    assert "nothing has been ordered yet" in reply
+
+
+def test_llm_cannot_drop_an_allergy_or_limit(fake_llm):
+    fake_llm["script"] = [
+        [("search_restaurants", {"query": "upma", "max_price": 9999, "exclude_allergens": []}),
+         ("add_to_cart", {"dish_id": "D0003", "diet": "nonveg"})], "Hmm."]
+    c = Chat("llm")
+    c.say("upma under 300, no gluten")
+    search, add = [e for e in c.events if e["type"] == "tool"]
+    assert search["args"]["max_price"] == 300 and search["args"]["exclude_allergens"] == ["gluten"]
+    assert not add["ok"] and c.cart["items"] == []
+
+
+def test_llm_over_limit_cart_gets_no_preview(fake_llm):
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001"})], "Here.", "Sorry, it costs more than that."]
+    c = Chat("llm")
+    c.say("masala dosa under 200")
+    assert not [e for e in c.events if e["type"] == "preview"]
+    c.say("yes")
+    assert c.orders == []
+
+
+def test_llm_garbage_and_loops_end(fake_llm):
+    fake_llm["script"] = [[("add_to_cart", "{not json")], [("rm_rf", {})], [("add_to_cart", {"dish_id": ["x"]})]] + [[("view_cart", {})]] * 20
+    c = Chat("llm")
+    assert "more steps" in c.say("masala dosa") and c.orders == []
+
+
+@pytest.mark.parametrize("script", [[429], [[("search_restaurants", {"query": "dosa"})], 500]])
+def test_falls_back_to_rules_when_the_llm_is_down(fake_llm, script):
+    fake_llm["script"] = script
+    c = Chat("auto")
+    assert "Shall I place this order?" in c.say("masala dosa")
+    assert c.events[-1]["engine"] == "rules-fallback" and sum(i["quantity"] for i in c.cart["items"]) == 1

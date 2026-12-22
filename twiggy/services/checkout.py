@@ -1,0 +1,212 @@
+"""Cart, preview and order placement: the only code that can create an order.
+
+preview() -> confirmation bound to (user, exact cart, address, total) -> place()
+"""
+
+import hashlib
+import json
+import secrets
+import time
+
+from sqlalchemy import select, update
+
+from ..config import settings
+from ..db import Cart, CartItem, Confirmation, Dish, Order, User, read, write
+from ..errors import TwiggyError
+from ..geo import travel_minutes
+from ..guardrails import check_dish, stricter_diet
+from ..schemas import CartLine, CartOut, OrderOut, PreviewOut
+from . import orders
+
+
+def _lock_cart(s, user_id: str) -> Cart:
+    return s.scalar(select(Cart).where(Cart.user_id == user_id).with_for_update())
+
+
+def _cart_out(cart: Cart, user: User) -> CartOut:
+    if not cart.items:
+        return CartOut(restaurant_id=None, restaurant_name=None, items=[], total=0, eta_minutes=None)
+    r = cart.items[0].dish.restaurant
+    lines = [
+        CartLine(dish_id=i.dish_id, name=i.dish.name, unit_price=i.dish.price, quantity=i.quantity,
+                 line_total=i.dish.price * i.quantity, spice_level=i.dish.spice_level)
+        for i in cart.items
+    ]
+    eta = max(i.dish.prep_minutes for i in cart.items) + travel_minutes((r.lat, r.lng), (user.lat, user.lng))
+    return CartOut(restaurant_id=r.id, restaurant_name=r.name, items=lines, total=sum(x.line_total for x in lines),
+                   eta_minutes=eta)
+
+
+def _assert_orderable(dish: Dish, user: User, diet: str, allergens: set[str]) -> None:
+    """The guardrail gate. Runs on add, again on preview and again on place."""
+    reasons = check_dish(dish, diet, allergens)
+    if reasons:
+        code = "ALLERGEN_BLOCKED" if reasons[0]["rule"] == "allergen" else "DIET_BLOCKED"
+        raise TwiggyError(code, f"{dish.name} {'; '.join(r['message'] for r in reasons)}. It cannot be ordered.",
+                          422, dish_id=dish.id)
+    r = dish.restaurant
+    if not r.is_open:
+        raise TwiggyError("RESTAURANT_CLOSED", f"{r.name} is closed and cannot take orders.", 409)
+    if r.city != user.city:
+        raise TwiggyError("NOT_DELIVERABLE", f"{r.name} is in {r.city}; your address is in {user.city}.", 409)
+
+
+def view_cart(user: User) -> CartOut:
+    with read() as s:
+        return _cart_out(s.get(Cart, user.id), user)
+
+
+def add_to_cart(user: User, dish_id: str, quantity: int = 1, *, replace_cart: bool = False,
+                diet: str | None = None, exclude_allergens: list[str] | None = None) -> CartOut:
+    if not 1 <= quantity <= settings.max_quantity:
+        raise TwiggyError("INVALID_QUANTITY", f"Quantity must be 1 to {settings.max_quantity}.", 422)
+    with write() as s:
+        dish = s.get(Dish, dish_id.strip().upper())
+        if not dish:
+            raise TwiggyError("DISH_NOT_FOUND", f"No dish with id {dish_id[:20]}.", 404)
+        cart, user = _lock_cart(s, user.id), s.get(User, user.id)
+        _assert_orderable(dish, user, stricter_diet(user.diet, diet), {*user.allergens, *(exclude_allergens or [])})
+        if cart.items and cart.items[0].dish.restaurant_id != dish.restaurant_id:
+            if not replace_cart:
+                current = cart.items[0].dish.restaurant.name
+                raise TwiggyError(
+                    "DIFFERENT_RESTAURANT",
+                    f"The cart has items from {current}. One order is one restaurant. "
+                    "Ask the user, then retry with replace_cart=true to start over.", 409)
+            cart.items.clear()
+            s.flush()
+        line = next((i for i in cart.items if i.dish_id == dish.id), None)
+        if line:
+            if line.quantity + quantity > settings.max_quantity:
+                raise TwiggyError("INVALID_QUANTITY", f"At most {settings.max_quantity} of one dish.", 422)
+            line.quantity += quantity
+        else:
+            cart.items.append(CartItem(dish_id=dish.id, dish=dish, quantity=quantity))
+        s.flush()
+        return _cart_out(cart, user)
+
+
+def set_quantity(user: User, dish_id: str, quantity: int) -> CartOut:
+    if not 0 <= quantity <= settings.max_quantity:
+        raise TwiggyError("INVALID_QUANTITY", f"Quantity must be 0 to {settings.max_quantity}.", 422)
+    with write() as s:
+        cart, user = _lock_cart(s, user.id), s.get(User, user.id)
+        line = next((i for i in cart.items if i.dish_id == dish_id.strip().upper()), None)
+        if not line:
+            raise TwiggyError("NOT_IN_CART", f"{dish_id[:20]} is not in the cart.", 404)
+        if quantity:
+            line.quantity = quantity
+        else:
+            cart.items.remove(line)
+        s.flush()
+        return _cart_out(cart, user)
+
+
+def clear_cart(user: User) -> CartOut:
+    with write() as s:
+        cart = _lock_cart(s, user.id)
+        cart.items.clear()
+        s.flush()
+        return _cart_out(cart, user)
+
+
+def _fingerprint(cart: CartOut, address: str) -> str:
+    lines = sorted((i.dish_id, i.quantity, i.unit_price) for i in cart.items)
+    return hashlib.sha256(json.dumps([lines, address, cart.total]).encode()).hexdigest()
+
+
+def _confirm(s, user: User, cart: CartOut, constraints: dict, stage: int) -> Confirmation:
+    now = time.time()
+    # Only the newest preview is live, so an old "yes" can never refer to a different cart.
+    s.execute(
+        update(Confirmation).where(
+            Confirmation.user_id == user.id, Confirmation.consumed_at.is_(None), Confirmation.expires_at > now
+        ).values(expires_at=now)
+    )
+    row = Confirmation(
+        id=f"cnf_{secrets.token_urlsafe(24)}", user_id=user.id, fingerprint=_fingerprint(cart, user.address),
+        constraints=constraints, total=cart.total, stage=stage, created_at=now,
+        expires_at=now + settings.confirmation_ttl_s,
+    )
+    s.add(row)
+    s.flush()
+    return row
+
+
+def _validated_cart(cart: Cart, user: User, constraints: dict) -> CartOut:
+    if not cart.items:
+        raise TwiggyError("CART_EMPTY", "The cart is empty.", 409)
+    diet = stricter_diet(user.diet, constraints.get("diet"))
+    allergens = {*user.allergens, *constraints.get("exclude_allergens", [])}
+    for i in cart.items:
+        _assert_orderable(i.dish, user, diet, allergens)
+    out = _cart_out(cart, user)
+    cap, eta = constraints.get("max_total"), constraints.get("max_eta_minutes")
+    if cap is not None and out.total > cap:
+        raise TwiggyError("OVER_MAX_TOTAL", f"The cart is ₹{out.total}, over the ₹{cap} limit for this order.", 409,
+                          total=out.total, max_total=cap)
+    if eta is not None and out.eta_minutes > eta:
+        raise TwiggyError("OVER_MAX_ETA", f"Delivery takes {out.eta_minutes} min, over the {eta} min limit.", 409,
+                          eta_minutes=out.eta_minutes, max_eta_minutes=eta)
+    return out
+
+
+def preview(user: User, *, max_total: int | None = None, max_eta_minutes: int | None = None,
+            diet: str | None = None, exclude_allergens: list[str] | None = None) -> PreviewOut:
+    constraints = {"max_total": max_total, "max_eta_minutes": max_eta_minutes, "diet": diet,
+                   "exclude_allergens": exclude_allergens or []}
+    with write() as s:
+        cart, user = _lock_cart(s, user.id), s.get(User, user.id)
+        out = _validated_cart(cart, user, constraints)
+        row = _confirm(s, user, out, constraints, stage=1)
+        big, over = out.total > settings.reconfirm_above, out.total > user.budget
+        warnings = []
+        if over:
+            warnings.append(f"₹{out.total} is above the user's usual budget of ₹{user.budget}. Point this out.")
+        if big:
+            warnings.append(f"Above ₹{settings.reconfirm_above}: place_order will ask the user a second time.")
+        return PreviewOut(
+            **out.model_dump(), confirmation_id=row.id, expires_in_seconds=settings.confirmation_ttl_s,
+            delivery_address=user.address, over_budget=over, requires_second_confirmation=big, warnings=warnings,
+        )
+
+
+def place(user: User, confirmation_id: str) -> OrderOut:
+    """Turn a confirmation into an order, exactly once."""
+    second_ask = None
+    with write() as s:
+        cart, user = _lock_cart(s, user.id), s.get(User, user.id)
+        row = s.get(Confirmation, confirmation_id.strip()[:48])
+        now = time.time()
+        # Someone else's id gets the same answer as a made-up one.
+        if not row or row.user_id != user.id:
+            raise TwiggyError("CONFIRMATION_INVALID", "Unknown confirmation id. Call preview_order first.", 409)
+        if row.consumed_at is not None:
+            done = s.scalar(select(Order.id).where(Order.confirmation_id == row.id))
+            raise TwiggyError("CONFIRMATION_USED", "This confirmation was already used.", 409, order_id=done)
+        if row.expires_at <= now:
+            raise TwiggyError("CONFIRMATION_EXPIRED",
+                              "This preview expired or was replaced. Call preview_order and ask again.", 409)
+        out = _validated_cart(cart, user, row.constraints)
+        if _fingerprint(out, user.address) != row.fingerprint:
+            raise TwiggyError("CART_CHANGED", "The cart or address changed after the preview. Preview again.", 409)
+        claimed = s.execute(
+            update(Confirmation).where(Confirmation.id == row.id, Confirmation.consumed_at.is_(None))
+            .values(consumed_at=now)
+        )
+        if claimed.rowcount != 1:
+            raise TwiggyError("CONFIRMATION_USED", "This confirmation was already used.", 409)
+        if out.total > settings.reconfirm_above and row.stage == 1:
+            second_ask = _confirm(s, user, out, row.constraints, stage=2)
+        else:
+            order = orders.create(s, user, out, row.id, now, prep=max(i.dish.prep_minutes for i in cart.items))
+            cart.items.clear()
+            s.flush()
+            return orders.order_out(order, now)
+    # Raised after commit: the first id is spent and the second one exists.
+    raise TwiggyError(
+        "SECOND_CONFIRMATION_REQUIRED",
+        f"Not placed yet. ₹{out.total} is above ₹{settings.reconfirm_above}. Ask the user to confirm this amount "
+        "again; only if they say yes, call place_order with the new confirmation_id.",
+        409, confirmation_id=second_ask.id, total=out.total, expires_in_seconds=settings.confirmation_ttl_s,
+    )

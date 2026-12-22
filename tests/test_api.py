@@ -1,0 +1,116 @@
+"""Accounts, sessions, profile edits and the REST surface."""
+
+import uuid
+
+import httpx
+import pytest
+from conftest import BASE, Mcp
+
+PROFILE = {"name": "Asha", "diet": "veg", "allergens": ["peanuts"], "city": "Bangalore", "address": "12 MG Road", "budget": 400}
+
+
+def account(**over):
+    web = httpx.Client(base_url=BASE, timeout=30)
+    email = f"{uuid.uuid4().hex}@example.com"
+    r = web.post("/api/auth/signup", json={"email": email, "password": "correct horse", **PROFILE, **over})
+    assert r.status_code == 201, r.text
+    return web, email
+
+
+def test_signup_login_logout():
+    web, email = account()
+    me = web.get("/api/me").json()
+    assert me["city"] == "Bengaluru" and me["allergens"] == ["peanut"] and "password_hash" not in me
+    assert web.post("/api/auth/logout").status_code == 204
+    assert web.get("/api/me").status_code == 401
+    assert web.post("/api/auth/login", json={"email": email.upper(), "password": "correct horse"}).status_code == 200
+    assert web.get("/api/me").status_code == 200
+
+
+def test_logout_kills_the_token_itself():
+    web, _ = account()
+    stolen = web.cookies["session"]
+    web.post("/api/auth/logout")
+    assert httpx.get(f"{BASE}/api/me", cookies={"session": stolen}).status_code == 401
+
+
+def test_wrong_password_and_unknown_email_look_the_same():
+    _, email = account()
+    a = httpx.post(f"{BASE}/api/auth/login", json={"email": email, "password": "nope nope"})
+    b = httpx.post(f"{BASE}/api/auth/login", json={"email": "ghost@example.com", "password": "nope nope"})
+    assert a.status_code == b.status_code == 401 and a.json() == b.json()
+
+
+@pytest.mark.parametrize("bad,code", [
+    ({"diet": "keto"}, "INVALID_DIET"), ({"allergens": ["mustard"]}, "UNSUPPORTED_ALLERGEN"), ({"city": "Goa"}, "UNSUPPORTED_CITY"),
+    ({"password": "short"}, "WEAK_PASSWORD"), ({"email": "nope"}, "INVALID_EMAIL"), ({"budget": -5}, "INVALID_BUDGET"),
+    ({"lat": 28.6, "lng": 77.2}, "LOCATION_OUTSIDE_CITY"),
+])
+def test_signup_validation(bad, code):
+    r = httpx.post(f"{BASE}/api/auth/signup", json={"email": f"{uuid.uuid4().hex}@example.com", "password": "correct horse", **PROFILE, **bad})
+    assert r.status_code == 422 and r.json()["error"]["code"] == code
+
+
+def test_duplicate_email():
+    _, email = account()
+    r = httpx.post(f"{BASE}/api/auth/signup", json={"email": email, "password": "correct horse", **PROFILE})
+    assert r.status_code == 409
+
+
+def test_profile_change_blocks_an_already_previewed_cart():
+    web, _ = account(allergens=[], diet="nonveg")
+    web.post("/api/cart/items", json={"dish_id": "D0003"})  # gluten, tree nut
+    cid = web.post("/api/orders/preview", json={}).json()["confirmation_id"]
+    web.put("/api/me", json=PROFILE | {"allergens": ["gluten"]})
+    r = web.post("/api/orders", json={"confirmation_id": cid})
+    assert r.json()["error"]["code"] == "ALLERGEN_BLOCKED"
+
+
+def test_address_change_invalidates_the_preview():
+    web, _ = account()
+    web.post("/api/cart/items", json={"dish_id": "D0001"})
+    cid = web.post("/api/orders/preview", json={}).json()["confirmation_id"]
+    web.put("/api/me", json=PROFILE | {"address": "221B Baker Street"})
+    assert web.post("/api/orders", json={"confirmation_id": cid}).json()["error"]["code"] == "CART_CHANGED"
+
+
+def test_mcp_tokens_work_revoke_and_cannot_edit_the_profile():
+    web, _ = account()
+    token = web.post("/api/tokens", json={"label": "Cursor"}).json()["token"]
+    assert Mcp(token).call("add_to_cart", dish_id="D0001")["total"] == 343
+    assert web.get("/api/cart").json()["total"] == 343  # same cart in both places
+    as_client = {"Authorization": f"Bearer {token}"}
+    assert httpx.put(f"{BASE}/api/me", json=PROFILE, headers=as_client).status_code == 401
+    assert httpx.post(f"{BASE}/api/tokens", json={}, headers=as_client).status_code == 401
+    listed = web.get("/api/tokens").json()
+    assert "token" not in listed[0] and "hash" not in listed[0]
+    web.delete(f"/api/tokens/{listed[0]['id']}")
+    assert Mcp(token).rpc("tools/list").status_code == 401
+
+
+def test_a_session_cookie_is_not_an_mcp_token():
+    web, _ = account()
+    assert Mcp(web.cookies["session"]).rpc("tools/list").status_code == 401
+
+
+def test_eval_token_contract():
+    for body in ({"diet": "jain", "allergens": [], "city": "Pune", "budget": 500}, {"diet": "eggetarian", "allergens": ["tree_nut"], "city": "Delhi"}):
+        r = httpx.post(f"{BASE}/api/eval/token", json=body)
+        assert r.status_code == 200 and list(r.json()) == ["token"]
+
+
+def test_order_events_stream():
+    web, _ = account()
+    web.post("/api/cart/items", json={"dish_id": "D0001"})
+    oid = web.post("/api/orders", json={"confirmation_id": web.post("/api/orders/preview", json={}).json()["confirmation_id"]}).json()["order_id"]
+    web.post(f"/api/orders/{oid}/cancel")
+    with web.stream("GET", f"/api/orders/{oid}/events") as r:
+        assert '"CANCELLED"' in "".join(r.iter_text())
+    other, _ = account()
+    assert other.get(f"/api/orders/{oid}/events").status_code == 404
+
+
+def test_health_and_suggestions():
+    assert httpx.get(f"{BASE}/healthz").json()["ok"]
+    web, _ = account()
+    assert web.get("/api/suggestions").json()["ideas"]

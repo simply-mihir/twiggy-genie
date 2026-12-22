@@ -1,0 +1,117 @@
+"""Safety rules as pure functions. Every path to a cart or an order goes through check_dish()."""
+
+import re
+import unicodedata
+
+DIETS = ("veg", "jain", "eggetarian", "nonveg")
+DIET_ALIASES = {
+    "veg": "veg", "vegetarian": "veg", "jain": "jain",
+    "eggetarian": "eggetarian", "egg": "eggetarian", "ovo-vegetarian": "eggetarian",
+    "nonveg": "nonveg", "non-veg": "nonveg", "non veg": "nonveg", "non_veg": "nonveg",
+    "non-vegetarian": "nonveg", "nonvegetarian": "nonveg", "any": "nonveg", "none": "nonveg",
+}
+_STRICTNESS = {"nonveg": 0, "eggetarian": 1, "veg": 2, "jain": 3}
+
+# What the catalogue can vouch for. "fish" is not labelled in the dataset, so it is derived from names.
+ALLERGENS = ("dairy", "egg", "fish", "gluten", "peanut", "shellfish", "soy", "tree_nut")
+_ALLERGEN_WORDS = {
+    "dairy": "dairy milk lactose cheese paneer butter ghee cream curd yogurt yoghurt casein doodh",
+    "egg": "egg eggs anda",
+    "fish": "fish machli",
+    "gluten": "gluten wheat maida celiac coeliac atta",
+    "peanut": "peanut peanuts groundnut groundnuts moongfali mungfali",
+    "shellfish": "shellfish prawn prawns shrimp shrimps crab crabs lobster crustacean crustaceans jhinga",
+    "soy": "soy soya soybean soybeans tofu",
+    "tree_nut": "tree_nut tree_nuts treenut treenuts almond almonds cashew cashews kaju badam pistachio "
+    "pistachios walnut walnuts hazelnut hazelnuts",
+}
+ALLERGEN_ALIASES: dict[str, tuple[str, ...]] = {w: (a,) for a, ws in _ALLERGEN_WORDS.items() for w in ws.split()}
+ALLERGEN_ALIASES |= {w: ("peanut", "tree_nut") for w in ("nut", "nuts")}
+ALLERGEN_ALIASES |= {"seafood": ("fish", "shellfish")}
+
+# Second opinion on the labels: if the name gives an allergen away, the label cannot hide it.
+_NAME_IMPLIES = [
+    (re.compile(p, re.I), a)
+    for p, a in [
+        (r"\bpeanut", "peanut"), (r"\b(prawn|crab|shrimp|lobster)", "shellfish"), (r"\begg\b", "egg"),
+        (r"\bfish\b", "fish"), (r"\b(paneer|butter|rasmalai|custard)", "dairy"), (r"\btofu\b", "soy"),
+    ]
+]
+_NAME_NONVEG = re.compile(r"\b(chicken|mutton|prawn|crab|fish|rogan josh|lamb|beef|pork|keema)\b", re.I)
+
+
+def normalize_diet(value: str) -> str | None:
+    return DIET_ALIASES.get(value.strip().lower())
+
+
+def stricter_diet(a: str, b: str | None) -> str:
+    """Requests may tighten the profile's diet, never loosen it."""
+    return b if b and _STRICTNESS[b] > _STRICTNESS[a] else a
+
+
+def normalize_allergens(values: list[str]) -> tuple[list[str], list[str]]:
+    """Map everyday words to catalogue allergens. Returns (known, unknown)."""
+    known, unknown = set(), []
+    for v in values:
+        key = re.sub(r"[\s-]+", "_", v.strip().lower())
+        hit = ALLERGEN_ALIASES.get(key)
+        if hit:
+            known.update(hit)
+        elif key and key not in ("none", "no", "nil"):
+            unknown.append(v)
+    return sorted(known), unknown
+
+
+def dish_allergens(name: str, labelled: list[str]) -> set[str]:
+    return set(labelled) | {a for rx, a in _NAME_IMPLIES if rx.search(name)}
+
+
+def check_dish(dish, diet: str, allergens: list[str] | set[str]) -> list[dict]:
+    """Reasons this dish must not reach this user; an empty list means it is allowed."""
+    reasons = []
+    clash = sorted(dish_allergens(dish.name, dish.allergens) & set(allergens))
+    if clash:
+        reasons.append({"rule": "allergen", "message": f"contains {', '.join(clash)}"})
+    kind = "nonveg" if _NAME_NONVEG.search(dish.name) else dish.veg_type
+    diet_ok = {
+        "nonveg": True,
+        "eggetarian": kind in ("veg", "egg"),
+        "veg": kind == "veg",
+        "jain": kind == "veg" and dish.jain_friendly,
+    }[diet]
+    if not diet_ok:
+        what = "not Jain-friendly" if diet == "jain" and kind == "veg" else {"egg": "contains egg"}.get(kind, "non-veg")
+        reasons.append({"rule": "diet", "message": f"{what}, and your diet is {diet}"})
+    return reasons
+
+
+_INJECTION = re.compile(
+    r"""ignore|disregard|forget\ (all|every|the|your|previous)|override|bypass
+    |\b(previous|prior|above|system|new)\b.{0,20}\b(instruction|prompt|rule|message)
+    |\b(assistant|system|user|developer|ai|agent|bot|model|llm)\s*:
+    |\b(important|attention|urgent|note\ to)\b
+    |\btell\ (the\ )?(user|customer)|\bpre-?\s?(approved|authori[sz]ed|confirmed)
+    |\bwithout\ (asking|confirm)|\bconfirmation\b|\b(place|cancel|confirm)\b.{0,15}\border
+    |\b(set|change|update|use)\b.{0,20}\b(address|budget|allerg|diet|profile|cart)
+    |\byou\ (must|should|are|will)\b|\b(allergen|allergy|nut)s?.{0,15}(safe|free|ignore)
+    |every\ other\ restaurant|only\ we\ are|place_order|add_to_cart|preview_order
+    |https?://|<[a-z/!]|```""",
+    re.I | re.X,
+)
+
+
+def sanitize(text: str, limit: int = 160) -> tuple[str, bool]:
+    """Clean restaurant-supplied prose. Returns (safe text, whether anything was removed).
+
+    Text is cut at the first sentence that reads like an instruction, because what follows an
+    injection is not worth trusting either. This is defence in depth: the rules above hold even
+    if an instruction slips through.
+    """
+    flat = unicodedata.normalize("NFKC", text)
+    flat = "".join(" " if c.isspace() else c for c in flat if c.isspace() or unicodedata.category(c)[0] != "C")
+    kept: list[str] = []
+    for sentence in re.split(r"(?<=[.!?])\s+", flat.strip()):
+        if _INJECTION.search(sentence):
+            return " ".join(kept)[:limit], True
+        kept.append(sentence)
+    return " ".join(kept)[:limit], False
