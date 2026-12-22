@@ -22,12 +22,14 @@ class Limits:
     """What the user said in this conversation, on top of their profile."""
 
     allergens: list[str] = field(default_factory=list)
+    unlabelled: list[str] = field(default_factory=list)  # said, but no menu can confirm it
     diet: str | None = None
     max_total: int | None = None
     max_eta: int | None = None
 
     def tighten(self, msg) -> None:
         self.allergens = sorted({*self.allergens, *msg.allergens})
+        self.unlabelled = list(dict.fromkeys([*self.unlabelled, *msg.unlabelled]))
         if msg.diet:
             self.diet = stricter_diet(self.diet or "nonveg", msg.diet)
         self.max_total = msg.max_total or self.max_total  # money and time: the latest word wins
@@ -39,9 +41,12 @@ class Limits:
         if tool not in _LIMITED:
             return args
         asked = args.get("exclude_allergens")
-        known, _ = normalize_allergens([str(a) for a in asked] if isinstance(asked, list) else [])
-        if avoid := sorted({*known, *self.allergens}):
-            args["exclude_allergens"] = avoid
+        known, unknown = normalize_allergens([str(a) for a in asked] if isinstance(asked, list) else [])
+        # Whatever the planner understood that the parser missed holds for the rest of the chat too.
+        self.allergens = sorted({*known, *self.allergens})
+        self.unlabelled = list(dict.fromkeys([*self.unlabelled, *(u[:30].lower() for u in unknown)]))
+        if self.allergens:
+            args["exclude_allergens"] = self.allergens
         else:
             args.pop("exclude_allergens", None)
         if self.diet:

@@ -2,21 +2,26 @@
 
 import os
 import socket
-import tempfile
 import threading
 import time
+
+import psycopg
 
 with socket.socket() as _s:
     _s.bind(("127.0.0.1", 0))
     PORT = _s.getsockname()[1]
 
-if os.environ.get("TEST_DATABASE_URL"):
-    os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
-else:
-    os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"
+# A fresh database per test process, next to the one in compose.yaml. DATABASE_URL is ignored on purpose:
+# the tests must never touch a real deployment named in .env.
+_SERVER = os.environ.get("TEST_DATABASE_URL", "postgresql://twiggy:twiggy@localhost:5433/twiggy")
+_NAME = f"twiggy_test_{os.environ.get('PYTEST_XDIST_WORKER', 'main')}"
+with psycopg.connect(_SERVER, autocommit=True, connect_timeout=5) as _c:
+    _c.execute(f"DROP DATABASE IF EXISTS {_NAME} WITH (FORCE)")
+    _c.execute(f"CREATE DATABASE {_NAME}")
+os.environ["DATABASE_URL"] = _SERVER.rsplit("/", 1)[0] + "/" + _NAME
 os.environ |= {
     "PORT": str(PORT), "PUBLIC_URL": f"http://127.0.0.1:{PORT}", "MCP_URL": f"http://127.0.0.1:{PORT}/mcp",
-    "RATE_LIMITS": "off", "LLM_API_KEY": "", "LLM_MODEL": "", "LLM_BASE_URL": "",
+    "RATE_LIMITS": "off", "WEATHER": "off", "LLM_API_KEY": "", "LLM_MODEL": "", "LLM_BASE_URL": "",
 }
 
 import httpx  # noqa: E402

@@ -75,6 +75,7 @@ class CartLine(BaseModel):
     quantity: int
     line_total: int
     spice_level: int
+    added_by: str | None = Field(default=None, description="Friend who added it through a group link; empty for the user")
 
 
 class CartOut(BaseModel):
@@ -106,6 +107,14 @@ class OrderOut(BaseModel):
     placed_at: float
     history: list[dict] = Field(description="Statuses reached so far, with epoch-second times")
     can_cancel: bool
+
+
+class GroupOut(BaseModel):
+    url: str = Field(description="Share this with friends. They add dishes; only the user can place the order")
+    code: str
+    restaurant_name: str
+    members: list[str]
+    expires_in_seconds: int
 
 
 class PastOrders(BaseModel):

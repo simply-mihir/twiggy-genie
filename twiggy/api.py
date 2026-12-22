@@ -5,7 +5,6 @@ import json
 import logging
 import time
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from anyio import to_thread
@@ -16,16 +15,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from sqlalchemy import text
 
-from .config import CITIES, ROOT, settings
-from .db import User, read
+from .config import AREAS, CITIES, ROOT, settings
+from .db import Conversation, User, read
 from .errors import TwiggyError
 from .genie import host
 from .guardrails import ALLERGENS, normalize_allergens
 from .mcp_server import mcp, mcp_app
 from .ratelimit import limit
-from .schemas import CartOut, MenuOut, OrderOut, PastOrders, PreviewOut, SearchOut
+from .schemas import CartOut, GroupOut, MenuOut, OrderOut, PastOrders, PreviewOut, SearchOut
 from .seed import seed
-from .services import auth, catalog, checkout, orders
+from .services import auth, catalog, checkout, groups, orders, suggest
 
 log = logging.getLogger("twiggy")
 _mcp = mcp_app()
@@ -34,6 +33,7 @@ _mcp = mcp_app()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await to_thread.run_sync(seed)
+    suggest.warm_up()
     async with mcp.session_manager.run():
         yield
 
@@ -101,6 +101,7 @@ class ProfileIn(BaseModel):
     allergens: list[Annotated[str, Field(max_length=40)]] = Field(default=[], max_length=20)
     city: str = Field(max_length=40)
     address: str = Field("", max_length=300)
+    area: str = Field("", max_length=40)
     lat: float | None = Field(None, ge=-90, le=90)
     lng: float | None = Field(None, ge=-180, le=180)
     budget: int | None = None
@@ -120,7 +121,7 @@ class LoginIn(BaseModel):
 
 
 def _profile(u: User) -> dict:
-    return {k: getattr(u, k) for k in ("id", "email", "name", "diet", "allergens", "city", "address", "budget")}
+    return {k: getattr(u, k) for k in ("id", "email", "name", "diet", "allergens", "city", "area", "address", "lat", "lng", "budget")}
 
 
 def _set_session(response: Response, token: str) -> None:
@@ -159,12 +160,13 @@ def me(user: Me):
 
 @app.put("/api/me")
 def update_me(body: ProfileIn, user: WebMe):
-    return _profile(auth.update_profile(user.id, body.name, body.clean()))
+    unsaid = body.lat is None and "area" not in body.model_fields_set
+    return _profile(auth.update_profile(user.id, body.name, body.clean(), keep_location=unsaid))
 
 
 @app.get("/api/options")
 def options():
-    return {"cities": list(CITIES), "allergens": list(ALLERGENS), "mcp_url": f"{settings.public_url}/mcp",
+    return {"cities": list(CITIES), "areas": {c: list(a) for c, a in AREAS.items()}, "allergens": list(ALLERGENS), "mcp_url": f"{settings.public_url}/mcp",
             "llm": settings.llm_enabled}
 
 
@@ -255,16 +257,74 @@ def cart_add(body: AddIn, user: Me):
 
 class QuantityIn(BaseModel):
     quantity: int
+    added_by: str | None = Field(None, max_length=24)  # whose line, in a group order; "" is the owner
 
 
 @app.put("/api/cart/items/{dish_id}", response_model=CartOut)
 def cart_set(dish_id: str, body: QuantityIn, user: Me):
-    return checkout.set_quantity(user, dish_id, body.quantity)
+    return checkout.set_quantity(user, dish_id, body.quantity, body.added_by)
 
 
 @app.delete("/api/cart", response_model=CartOut)
 def cart_clear(user: Me):
     return checkout.clear_cart(user)
+
+
+# --- group orders -------------------------------------------------------------------------------
+
+@app.post("/api/groups", response_model=GroupOut)
+def group_start(user: Me):
+    return groups.start(user)
+
+
+@app.get("/api/groups/mine", response_model=GroupOut | None)
+def group_mine(user: Me):
+    return groups.mine(user)
+
+
+@app.delete("/api/groups/mine", status_code=204)
+def group_stop(user: Me):
+    groups.stop(user)
+
+
+class JoinIn(BaseModel):
+    name: str = Field(min_length=1, max_length=40)
+    diet: str = Field(max_length=20)
+    allergens: list[Annotated[str, Field(max_length=40)]] = Field(default=[], max_length=20)
+
+
+Guest = Annotated[str | None, Cookie(alias="group_member")]
+
+
+@app.get("/api/groups/{code}")
+def group_view(code: str, request: Request, member: Guest = None):
+    limit(f"group:{_ip(request)}", 300)
+    return groups.view(code, member)
+
+
+@app.post("/api/groups/{code}/join")
+def group_join(code: str, body: JoinIn, request: Request, response: Response):
+    limit(f"join:{_ip(request)}", 20)
+    token = groups.join(code, body.name, body.diet, body.allergens)
+    # Scoped to this link, so one browser can be in several groups.
+    response.set_cookie("group_member", token, max_age=settings.group_ttl_s * 2, httponly=True, samesite="lax",
+                        path=f"/api/groups/{code}", secure=settings.public_url.startswith("https"))
+    return groups.view(code, token)
+
+
+@app.get("/api/groups/{code}/menu")
+def group_menu(code: str, member: Guest = None):
+    return groups.menu(code, member)
+
+
+class GuestItemIn(BaseModel):
+    quantity: int
+
+
+@app.put("/api/groups/{code}/items/{dish_id}")
+def group_item(code: str, dish_id: str, body: GuestItemIn, request: Request, member: Guest = None):
+    limit(f"group:{_ip(request)}", 300)
+    return groups.set_item(code, member, dish_id, body.quantity)
 
 
 class PreviewIn(BaseModel):
@@ -356,23 +416,19 @@ async def chat(body: ChatIn, user: Me):
     return StreamingResponse(stream(), **_STREAM)
 
 
-_MOODS = [
-    (5, 11, "Good morning", ["idli sambar for breakfast", "masala dosa under 300", "something light and quick"]),
-    (11, 16, "Lunch time", ["veg thali for lunch", "biryani for one under 350", "a healthy bowl in 45 minutes"]),
-    (16, 19, "Evening snack?", ["pav bhaji under 200", "vada pav for two", "something sweet under 200"]),
-    (19, 24, "Dinner time", ["something spicy under 300", "butter chicken for two", "kuch accha veg under 350"]),
-    (0, 5, "Up late?", ["a dessert under 200", "fried rice under 300", "something quick in 40 minutes"]),
-]
+@app.get("/api/conversations/{conversation_id}")
+def conversation(conversation_id: str, user: Me):
+    """Lets the page pick the chat up again after a refresh."""
+    with read() as s:
+        c = s.get(Conversation, conversation_id)
+    if not c or c.user_id != user.id:
+        raise TwiggyError("NOT_FOUND", "No such conversation.", 404)
+    return {"messages": c.messages, "awaiting_yes": bool(c.state.get("pending"))}
 
 
 @app.get("/api/suggestions")
 def suggestions(user: Me):
-    """Starters for the time of day, keeping only those this user can actually order."""
-    hour = datetime.now(timezone(timedelta(hours=5, minutes=30))).hour
-    _, _, greeting, ideas = next(m for m in _MOODS if m[0] <= hour < m[1])
-    good = [i for i in ideas if host.has_safe_match(user, i)]
-    usual = orders.past(user).usual
-    return {"greeting": greeting, "ideas": (["my usual"] if usual else []) + good + ["something light and mild"]}
+    return suggest.starters(user)
 
 
 @app.get("/healthz")
@@ -383,13 +439,16 @@ def healthz():
             "model": settings.llm_model if settings.llm_enabled else None}
 
 
-STATIC = ROOT / "twiggy/static"
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+DIST = ROOT / "web/dist"  # the React build
+app.mount("/assets", StaticFiles(directory=DIST / "assets", check_dir=False), name="assets")
 
 
 @app.get("/", include_in_schema=False)
-def index():
-    return FileResponse(STATIC / "index.html")
+@app.get("/g/{code}", include_in_schema=False)
+def page(code: str = ""):
+    if not (DIST / "index.html").exists():
+        raise TwiggyError("WEB_NOT_BUILT", "Build the web app first: npm --prefix web ci && npm --prefix web run build", 503)
+    return FileResponse(DIST / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 app.mount("/", _mcp)  # last: serves /mcp and its OAuth metadata

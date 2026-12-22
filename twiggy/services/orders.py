@@ -89,7 +89,7 @@ def past(user: User, limit: int = 5) -> PastOrders:
             select(Order).where(Order.user_id == user.id, Order.cancelled_at.is_(None))
             .order_by(Order.placed_at.desc()).limit(50)
         ))
-        counts = Counter(i["dish_id"] for o in rows for i in o.items)
+        counts = Counter(i["dish_id"] for o in rows for i in o.items if not i.get("added_by"))
         usual = []
         for dish_id, _ in counts.most_common(10):
             d = s.get(Dish, dish_id)

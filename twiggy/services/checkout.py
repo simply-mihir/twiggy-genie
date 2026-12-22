@@ -11,7 +11,7 @@ import time
 from sqlalchemy import select, update
 
 from ..config import settings
-from ..db import Cart, CartItem, Confirmation, Dish, Order, User, read, write
+from ..db import Cart, CartItem, Confirmation, Dish, Group, Order, User, read, write
 from ..errors import TwiggyError
 from ..geo import travel_minutes
 from ..guardrails import check_dish, stricter_diet
@@ -29,7 +29,8 @@ def _cart_out(cart: Cart, user: User) -> CartOut:
     r = cart.items[0].dish.restaurant
     lines = [
         CartLine(dish_id=i.dish_id, name=i.dish.name, unit_price=i.dish.price, quantity=i.quantity,
-                 line_total=i.dish.price * i.quantity, spice_level=i.dish.spice_level)
+                 line_total=i.dish.price * i.quantity, spice_level=i.dish.spice_level,
+                 added_by=i.member.name if i.member else None)
         for i in cart.items
     ]
     eta = max(i.dish.prep_minutes for i in cart.items) + travel_minutes((r.lat, r.lng), (user.lat, user.lng))
@@ -49,6 +50,11 @@ def _assert_orderable(dish: Dish, user: User, diet: str, allergens: set[str]) ->
         raise TwiggyError("RESTAURANT_CLOSED", f"{r.name} is closed and cannot take orders.", 409)
     if r.city != user.city:
         raise TwiggyError("NOT_DELIVERABLE", f"{r.name} is in {r.city}; your address is in {user.city}.", 409)
+
+
+def end_group(s, user_id: str, order_id: str | None = None, keep_restaurant: str = "") -> None:
+    s.execute(update(Group).where(Group.user_id == user_id, Group.closed_at.is_(None), Group.restaurant_id != keep_restaurant)
+              .values(closed_at=time.time(), order_id=order_id))
 
 
 def view_cart(user: User) -> CartOut:
@@ -75,7 +81,8 @@ def add_to_cart(user: User, dish_id: str, quantity: int = 1, *, replace_cart: bo
                     "Ask the user, then retry with replace_cart=true to start over.", 409)
             cart.items.clear()
             s.flush()
-        line = next((i for i in cart.items if i.dish_id == dish.id), None)
+        end_group(s, user.id, keep_restaurant=dish.restaurant_id)  # friends were invited to that place, not this one
+        line = next((i for i in cart.items if i.dish_id == dish.id and not i.member_id), None)
         if line:
             if line.quantity + quantity > settings.max_quantity:
                 raise TwiggyError("INVALID_QUANTITY", f"At most {settings.max_quantity} of one dish.", 422)
@@ -86,12 +93,16 @@ def add_to_cart(user: User, dish_id: str, quantity: int = 1, *, replace_cart: bo
         return _cart_out(cart, user)
 
 
-def set_quantity(user: User, dish_id: str, quantity: int) -> CartOut:
+def set_quantity(user: User, dish_id: str, quantity: int, added_by: str | None = None) -> CartOut:
     if not 0 <= quantity <= settings.max_quantity:
         raise TwiggyError("INVALID_QUANTITY", f"Quantity must be 0 to {settings.max_quantity}.", 422)
     with write() as s:
         cart, user = _lock_cart(s, user.id), s.get(User, user.id)
-        line = next((i for i in cart.items if i.dish_id == dish_id.strip().upper()), None)
+        # The user's own line first; otherwise a friend's, since the owner has the last word on the cart.
+        lines = [i for i in cart.items if i.dish_id == dish_id.strip().upper()]
+        line = min(lines, key=lambda i: i.member_id is not None, default=None)
+        if added_by is not None:
+            line = next((i for i in lines if (i.member.name if i.member else "") == added_by), None)
         if not line:
             raise TwiggyError("NOT_IN_CART", f"{dish_id[:20]} is not in the cart.", 404)
         if quantity:
@@ -111,7 +122,7 @@ def clear_cart(user: User) -> CartOut:
 
 
 def _fingerprint(cart: CartOut, address: str) -> str:
-    lines = sorted((i.dish_id, i.quantity, i.unit_price) for i in cart.items)
+    lines = sorted((i.dish_id, i.quantity, i.unit_price, i.added_by or "") for i in cart.items)
     return hashlib.sha256(json.dumps([lines, address, cart.total]).encode()).hexdigest()
 
 
@@ -140,6 +151,8 @@ def _validated_cart(cart: Cart, user: User, constraints: dict) -> CartOut:
     allergens = {*user.allergens, *constraints.get("exclude_allergens", [])}
     for i in cart.items:
         _assert_orderable(i.dish, user, diet, allergens)
+        if i.member and check_dish(i.dish, i.member.diet, i.member.allergens):
+            raise TwiggyError("ALLERGEN_BLOCKED", f"{i.dish.name} is not safe for {i.member.name}.", 422, dish_id=i.dish_id)
     out = _cart_out(cart, user)
     cap, eta = constraints.get("max_total"), constraints.get("max_eta_minutes")
     if cap is not None and out.total > cap:
@@ -200,6 +213,7 @@ def place(user: User, confirmation_id: str) -> OrderOut:
             second_ask = _confirm(s, user, out, row.constraints, stage=2)
         else:
             order = orders.create(s, user, out, row.id, now, prep=max(i.dish.prep_minutes for i in cart.items))
+            end_group(s, user.id, order.id)
             cart.items.clear()
             s.flush()
             return orders.order_out(order, now)

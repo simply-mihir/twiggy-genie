@@ -1,5 +1,7 @@
 """Pure functions: guardrails, sanitising, reading messages."""
 
+import threading
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -101,3 +103,60 @@ def test_read(text, want):
 ])
 def test_ask_or_act(text, empty, asked, asks):
     assert bool(clarification(read(text), empty, asked)) is asks
+
+
+@pytest.mark.parametrize("text,allergens,unlabelled", [
+    ("I'm allergic to mustard and peanuts", ["peanut"], ["mustard"]),
+    ("allergic to peanuts, soy and sesame", ["peanut", "soy"], ["sesame"]),
+    ("I have a mushroom allergy, get me dosa", [], ["mushroom"]),
+    ("allergic to gluten, idli please", ["gluten"], []),
+    ("my son is allergic to nuts but loves dosa", ["peanut", "tree_nut"], []),
+    ("no allergies, masala dosa", [], []),
+    ("I'm not allergic to anything", [], []),
+    ("peanut allergy, something spicy", ["peanut"], []),
+])
+def test_allergy_lists(text, allergens, unlabelled):
+    msg = read(text)
+    assert (msg.allergens, msg.unlabelled) == (allergens, unlabelled)
+
+
+def test_allergy_list_leaves_the_order_intact():
+    msg = read("allergic to gluten, two masala dosas please")
+    assert msg.allergens == ["gluten"] and {"masala", "dosa"} <= set(msg.words)
+
+
+@pytest.mark.parametrize("text,total", [("dosa for 3 under 200 each", 600), ("dosa for 3 under 200", 200), ("biryani under 300 per person", 300)])
+def test_price_per_person(text, total):
+    assert read(text).max_total == total
+
+
+@pytest.mark.parametrize("text,no", [("no", True), ("no thanks", True), ("cancel it", True), ("no peanuts", False), ("no, make it two", False),
+                                     ("no, biryani", False)])
+def test_no_means_no_only_on_its_own(text, no):
+    assert is_no(text) is no
+
+
+def test_weather_never_waits_and_survives_an_outage(monkeypatch):
+    from twiggy.config import settings
+    from twiggy.services import suggest
+
+    gate = threading.Event()
+
+    def slow(city):
+        gate.wait(5)
+        return {"kind": "rainy", "temp_c": 23}
+
+    monkeypatch.setattr(suggest, "_fetch", slow)
+    object.__setattr__(settings, "weather", True)
+    try:
+        t0 = time.monotonic()
+        assert suggest.weather("Pune") is None and time.monotonic() - t0 < 1
+        gate.set()
+        while not suggest.weather("Pune"):
+            assert time.monotonic() - t0 < 5
+        suggest._due.clear()
+        monkeypatch.setattr(suggest, "_fetch", lambda city: {}["down"])
+        assert suggest.weather("Pune")["kind"] == "rainy"  # last known value
+    finally:
+        object.__setattr__(settings, "weather", False)
+        suggest._seen.clear()

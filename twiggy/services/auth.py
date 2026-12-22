@@ -9,7 +9,7 @@ import time
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
-from ..config import CITIES, CITY_ALIASES, settings
+from ..config import AREAS, CITIES, CITY_ALIASES, settings
 from ..db import Cart, Token, User, read, write
 from ..errors import TwiggyError
 from ..geo import distance_km
@@ -36,7 +36,7 @@ def _digest(token: str) -> str:
 
 
 def clean_profile(*, diet: str, allergens: list[str], city: str, budget: int | None, address: str | None,
-                  lat: float | None = None, lng: float | None = None) -> dict:
+                  area: str | None = None, lat: float | None = None, lng: float | None = None) -> dict:
     """Validate a profile. Rejects what the guardrails could not enforce, instead of ignoring it."""
     d = normalize_diet(diet)
     if not d:
@@ -53,14 +53,17 @@ def clean_profile(*, diet: str, allergens: list[str], city: str, budget: int | N
         raise TwiggyError("UNSUPPORTED_CITY", f"Twiggy delivers in {', '.join(CITIES)}.", 422)
     if budget is not None and not 1 <= budget <= 100_000:
         raise TwiggyError("INVALID_BUDGET", "Budget must be between ₹1 and ₹1,00,000.", 422)
-    point = CITIES[c]
+    area = (area or "").strip()
+    if area and area not in AREAS[c]:
+        raise TwiggyError("UNKNOWN_AREA", f"Pick an area in {c}: {', '.join(AREAS[c])}.", 422)
+    point = AREAS[c].get(area, CITIES[c])
     if lat is not None and lng is not None:
         if distance_km(point, (lat, lng)) > 40:
             raise TwiggyError("LOCATION_OUTSIDE_CITY", f"That location is not in {c}.", 422)
         point = (lat, lng)
     return {
         "diet": d, "allergens": known, "city": c, "budget": budget or settings.default_budget,
-        "address": (address or "").strip() or f"City centre, {c}", "lat": point[0], "lng": point[1],
+        "address": (address or "").strip() or f"{area or 'City centre'}, {c}", "area": area, "lat": point[0], "lng": point[1],
     }
 
 
@@ -149,9 +152,11 @@ def revoke_mcp_token(user_id: str, token_id: str) -> None:
             raise TwiggyError("NOT_FOUND", "No such token.", 404)
 
 
-def update_profile(user_id: str, name: str, profile: dict) -> User:
+def update_profile(user_id: str, name: str, profile: dict, keep_location: bool = False) -> User:
     with write() as s:
         user = s.get(User, user_id)
+        if keep_location and user.city == profile["city"]:
+            profile = {k: v for k, v in profile.items() if k not in ("area", "lat", "lng")}
         for k, v in {"name": name.strip()[:80], **profile}.items():
             setattr(user, k, v)
         return user

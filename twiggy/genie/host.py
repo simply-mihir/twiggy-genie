@@ -1,35 +1,39 @@
-"""One Genie turn.
+"""One Genie turn, as a LangGraph graph.
 
-The planner (LLM or rules) only finds food and edits the cart. The steps that commit money belong to this
-file: it previews after every cart change, and it alone calls place_order, only when the user's whole
+    route -> one of the host's own nodes (place, preview, cancel, ask, ...)            -> END
+          -> think <-> tools, then check                                                -> END
+          -> rules, when there is no model or every model has failed                     -> END
+
+The planner (LLM or rules) only finds food and edits the cart. The steps that commit money belong to the
+host: it previews after every cart change, and it alone calls place_order, only when the user's whole
 message is a yes to the preview they were just shown. The model never sees a confirmation id.
 """
 
 import json
 import logging
+import operator
 import re
 import time
 from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
+from typing import Annotated, TypedDict
 
 from anyio import to_thread
+from langgraph.graph import END, START, StateGraph
+from langgraph.runtime import Runtime
 from openai import OpenAIError
 
 from ..config import settings
 from ..db import Conversation, User, new_id, read, write
-from ..services import auth, catalog
+from ..services import auth, suggest
 from . import planner_llm, understand
+from .phrases import say
 from .planner_rules import RulePlanner
 from .tools import Limits, Tools, connect
 
 log = logging.getLogger("twiggy.genie")
-_CLAIMS_PLACED = re.compile(r"\border (?:has been |is |was )?(?:now )?(?:placed|confirmed)\b|\bplaced (?:your|the) order\b", re.I)
-
-
-def has_safe_match(user: User, idea: str) -> bool:
-    msg = understand.read(idea)
-    return bool(catalog.search(
-        user, query=" ".join(msg.words), max_price=msg.max_total, max_eta_minutes=msg.max_eta,
-        min_spice=msg.min_spice, max_spice=msg.max_spice, limit=1).restaurants)
+_CLAIMS_PLACED = re.compile(r"\border (?:has been |is |was )?(?:now )?(?:placed|confirmed)\b|\bplaced (?:your|the) order\b"
+                            r"|\border (?:ho gaya|kar diya|place (?:ho|kar))", re.I)
 
 
 def _load(user_id: str, conversation_id: str | None) -> tuple[str, list, dict]:
@@ -59,18 +63,23 @@ def _summary(name: str, r) -> str:
         return f"{d['restaurant']['name']}: {len(d['dishes'])} dishes"
     if name in ("add_to_cart", "update_cart_item", "view_cart", "preview_order"):
         return f"{sum(i['quantity'] for i in d['items'])} items, ₹{d['total']}"
+    if name == "start_group_order":
+        return f"link for {d['restaurant_name']}"
     if name in ("place_order", "track_order", "cancel_order"):
         return f"{d['status'].replace('_', ' ').lower()}, ₹{d['total']}"
     return "ok"
 
 
 class Turn:
-    def __init__(self, user: User, tools: Tools, state: dict, limits: Limits):
-        self.user, self.tools, self.state, self.limits = user, tools, state, limits
-        self.events: list[dict] = []
+    """What the nodes share: the user, their saved state, the cart, and the way to reach tools and the screen."""
+
+    def __init__(self, user: User, tools: Tools, state: dict, limits: Limits, hinglish: bool):
+        self.user, self.tools, self.state, self.limits, self.hinglish = user, tools, state, limits, hinglish
+        self.emit = lambda event: None  # set to the graph's stream writer
         self.cart: dict = {}
         self.changed = False
         self.reply = ""
+        self.seen: list[dict] = []  # dishes the tools returned this turn
 
     # --- tool access shared by both planners ---
 
@@ -78,28 +87,50 @@ class Turn:
         args = self.limits.apply(name, args)
         r = await self.tools.call(name, args)
         shown = {k: v for k, v in args.items() if k != "confirmation_id"}
-        self.events.append({"type": "tool", "name": name, "args": shown, "ok": r.ok, "summary": _summary(name, r), "ms": r.ms})
+        self.emit({"type": "tool", "name": name, "args": shown, "ok": r.ok, "summary": _summary(name, r), "ms": r.ms})
         if r.ok and name in ("add_to_cart", "update_cart_item", "view_cart"):
             self.changed |= name != "view_cart"
             self.cart = r.data
-            self.events.append({"type": "cart", "cart": r.data})
+            self.emit({"type": "cart", "cart": r.data})
         if r.ok and name == "search_restaurants":
-            self.state["shown"] = [
-                {"id": d["id"], "name": d["name"], "price": d["price"], "restaurant": h["name"]}
-                for h in (r.data["restaurants"] or r.data["alternatives"])[:4] for d in h["dishes"][:2]
-            ]
+            for h in r.data["restaurants"] or r.data["alternatives"]:
+                self._saw(h, h["dishes"])
+        if r.ok and name == "get_menu":
+            self._saw(r.data["restaurant"], [d for d in r.data["dishes"] if d["safe_for_user"]])
         if r.ok and name in ("track_order", "cancel_order"):
-            self.events.append({"type": "order", "order": r.data})
+            self.emit({"type": "order", "order": r.data})
+        if r.ok and name == "start_group_order":
+            self.emit({"type": "group", "group": r.data})
         return r
+
+    def _saw(self, restaurant: dict, dishes: list[dict]) -> None:
+        self.seen += [{"id": d["id"], "name": d["name"], "price": d["price"], "restaurant": restaurant["name"],
+                       "restaurant_id": restaurant["id"]} for d in dishes]
+
+    def offered(self) -> list[dict]:
+        """What the reply actually names, in its order, with ids: so 'the first one' next turn is a lookup, not a guess."""
+        text, found = self.reply.lower(), {}
+        for d in self.seen:
+            dish, place = text.find(d["name"].lower()), text.find(d["restaurant"].lower())
+            if dish >= 0:
+                # The same dish name is often sold at several places and prices; prefer the one the reply describes.
+                key, fit = (dish, d["name"]), (place >= 0) + (f"₹{d['price']}" in self.reply)
+            elif place >= 0:
+                key, fit = (place, d["restaurant"]), 0
+            else:
+                continue
+            if key not in found or fit > found[key][0]:
+                found[key] = (fit, d)
+        named = [d for (_, _), (_, d) in sorted(found.items(), key=lambda x: x[0][0])]
+        return named[:8]
 
     def say(self, text: str) -> None:
         text = ("\n\n" if self.reply else "") + text
         self.reply += text
-        self.events.append({"type": "delta", "text": text})
+        self.emit({"type": "delta", "text": text})
 
-    def drain(self) -> list[dict]:
-        out, self.events = self.events, []
-        return out
+    def phrase(self, key: str, **values) -> str:
+        return say(key, self.hinglish, **values)
 
     # --- checkout, never delegated ---
 
@@ -109,8 +140,7 @@ class Turn:
         if not problem:
             return
         over = self.state.get("over_limit")
-        self.say(f"{problem} " + ("Shall I go over that limit this time? I'll show you the order before placing it."
-                                  if over else "What would you like to change?"))
+        self.say(f"{problem} {self.phrase('over_limit' if over else 'change')}")
 
     async def preview(self) -> str | None:
         """Preview the cart and ask. Returns the problem if a limit does not hold."""
@@ -124,12 +154,18 @@ class Turn:
             return r.message
         p = r.data
         self.state["pending"] = p["confirmation_id"]
-        self.events.append({"type": "preview", "preview": {k: v for k, v in p.items() if k != "confirmation_id"}})
-        lines = "\n".join(f"• {i['quantity']} × {i['name']}: ₹{i['line_total']}" for i in p["items"])
-        over = f"\nHeads-up: this is over your usual ₹{self.user.budget} budget." if p["over_budget"] else ""
-        big = f"\nIt is above ₹{settings.reconfirm_above:,}, so I'll check with you twice." if p["requires_second_confirmation"] else ""
-        self.say(f"{p['restaurant_name']}\n{lines}\nTotal ₹{p['total']}, about {p['eta_minutes']} min, to {p['delivery_address']}."
-                 f"{over}{big}\nShall I place this order? (yes / no)")
+        self.emit({"type": "preview", "preview": {k: v for k, v in p.items() if k != "confirmation_id"}})
+        by = lambda i: f" ({i['added_by']})" if i.get("added_by") else ""  # noqa: E731
+        lines = [p["restaurant_name"], *(f"• {i['quantity']} × {i['name']}{by(i)}: ₹{i['line_total']}" for i in p["items"]),
+                 self.phrase("total", total=p["total"], eta=p["eta_minutes"], address=p["delivery_address"])]
+        if p["over_budget"]:
+            lines.append(self.phrase("over_budget", budget=self.user.budget))
+        if p["requires_second_confirmation"]:
+            lines.append(self.phrase("big", limit=f"{settings.reconfirm_above:,}"))
+        if self.limits.unlabelled:
+            lines.append(self.phrase("unlabelled", what=", ".join(self.limits.unlabelled)))
+        self.say("\n".join([*lines, self.phrase("ask")]))
+        self.emit({"type": "ask"})
         return None
 
     async def place(self) -> None:
@@ -138,15 +174,16 @@ class Turn:
             self.limits.max_total = self.limits.max_eta = None
             self.state["last_order"] = r.data["order_id"]
             self.cart = {"items": [], "total": 0, "restaurant_id": None, "restaurant_name": None, "eta_minutes": None}
-            self.events += [{"type": "cart", "cart": self.cart}, {"type": "order", "order": r.data}]
-            self.say(f"Order placed with {r.data['restaurant_name']}! ₹{r.data['total']}, about {r.data['eta_minutes']} min. "
-                     "I'll post updates here. You can cancel until the kitchen starts.")
+            self.emit({"type": "cart", "cart": self.cart})
+            self.emit({"type": "order", "order": r.data})
+            self.say(self.phrase("placed", restaurant=r.data["restaurant_name"], total=r.data["total"], eta=r.data["eta_minutes"]))
         elif r.code == "SECOND_CONFIRMATION_REQUIRED":
             err = r.data["error"]
             self.state["pending"] = err["confirmation_id"]
-            self.say(f"Just to be sure, because it's a big one: ₹{err['total']:,} in total. Place it? (yes / no)")
+            self.say(self.phrase("second", total=f"{err['total']:,}"))
+            self.emit({"type": "ask"})
         elif r.code in ("CONFIRMATION_EXPIRED", "CART_CHANGED", "CONFIRMATION_INVALID", "CONFIRMATION_USED") and self.cart["items"]:
-            self.say("That preview is out of date, so I haven't ordered anything. Here is the current one.")
+            self.say(self.phrase("stale"))
             await self.show_preview()
         else:
             self.say(f"I couldn't place it. {r.message}")
@@ -161,64 +198,273 @@ class Turn:
         self.say(f"Cancelled your order from {r.data['restaurant_name']}." if r.ok else r.message)
 
 
-async def _llm(turn: Turn, history: list[dict], usage: planner_llm.Usage, quantity: int | None) -> AsyncIterator[dict]:
-    tools = [t for t in await turn.tools.schemas() if t["function"]["name"] != "cancel_order"]
-    allowed = {t["function"]["name"] for t in tools}
-    tools = [planner_llm.slim_schema(t) for t in tools]
-    messages = [{"role": "system", "content": planner_llm.system_prompt(
-        turn.user, turn.limits, turn.cart, turn.state.get("shown", []),
-        any(understand.is_hinglish(m["content"]) for m in history[-3:] if m["role"] == "user"), quantity)}, *history]
-    may_retry = not turn.cart["items"]  # an edit the user asked for is theirs to decide, not the model's to undo
-    for _ in range(settings.max_tool_rounds):
-        final: dict = {}
-        said_before = turn.reply
-        async for piece in planner_llm.stream_reply(messages, tools, usage):
-            if isinstance(piece, dict):
+# --- the graph --------------------------------------------------------------------------------
+
+class State(TypedDict, total=False):
+    next: str
+    messages: Annotated[list[dict], operator.add]
+    rounds: int
+    retried: bool
+
+
+@dataclass
+class Ctx:
+    turn: Turn
+    msg: understand.Message
+    text: str
+    planner: str
+    history: list[dict]
+    usage: planner_llm.Usage = field(default_factory=planner_llm.Usage)
+    engine: str = "host"
+    tools: list[dict] = field(default_factory=list)
+    had_cart: bool = False
+    pending: str | None = None
+    offer: dict | None = None
+    over_limit: dict | None = None
+
+
+Run = Runtime[Ctx]
+
+
+async def route(_: State, runtime: Run) -> dict:
+    """Ask, act or answer: decided by code, before any model is involved."""
+    c = runtime.context
+    turn, msg, text, state = c.turn, c.msg, c.text, c.turn.state
+    turn.emit = runtime.stream_writer
+    low, empty = text.lower(), not turn.cart["items"]
+    c.had_cart = not empty
+    # A yes only counts for the question asked in the message right before it.
+    c.pending, c.offer, c.over_limit = (state.pop(k, None) for k in ("pending", "offer", "over_limit"))
+    asked_before = state.pop("asked", False)
+    yes = understand.is_yes(text)
+
+    if c.pending and yes:
+        return {"next": "place"}
+    if c.pending and understand.is_no(text):
+        return {"next": "decline"}
+    if msg.unlabelled:
+        return {"next": "unlabelled"}
+    if c.offer and (understand.is_yes(re.sub(r"\b(the )?first( one)?\b", "", low))
+                    or empty and msg.quantity and understand.EDIT_QTY.search(low)):
+        return {"next": "accept_offer"}
+    if understand.ADDRESS.search(low):
+        return {"next": "address"}
+    if c.over_limit and yes:
+        return {"next": "raise_limit"}
+    if understand.CLEAR.search(low):
+        return {"next": "clear"}
+    if (what := understand.cancelling(text, empty)) and what != "item":
+        return {"next": "cancel"}
+    if understand.GROUP.search(low):
+        return {"next": "group"}
+    if not empty and understand.wants_checkout(text, msg):
+        return {"next": "preview"}
+    if empty and understand.WEATHER.search(low) and not msg.words:
+        return {"next": "suggest"}
+    if understand.clarification(msg, empty, asked_before):
+        return {"next": "ask"}
+    return {"next": "think" if c.planner == "llm" or c.planner == "auto" and settings.llm_enabled else "rules"}
+
+
+async def place(_: State, runtime: Run) -> None:
+    runtime.context.turn.state["pending"] = runtime.context.pending
+    await runtime.context.turn.place()
+
+
+async def decline(_: State, runtime: Run) -> None:
+    turn = runtime.context.turn
+    turn.say(turn.phrase("declined"))
+    if understand.CANCEL_ORDER.search(runtime.context.text.lower()) and turn.state.get("last_order"):
+        turn.say("If you meant the order you already placed, say 'cancel my order' again.")
+
+
+async def unlabelled(_: State, runtime: Run) -> None:
+    turn = runtime.context.turn
+    known = {*turn.user.allergens, *turn.limits.allergens}
+    turn.say(turn.phrase("unlabelled_stop", what=", ".join(runtime.context.msg.unlabelled),
+                         known=turn.phrase("unlabelled_known", what=", ".join(sorted(known)).replace("_", " ")) if known else ""))
+
+
+async def accept_offer(_: State, runtime: Run) -> None:
+    c, turn = runtime.context, runtime.context.turn
+    offer = c.offer if understand.is_yes(re.sub(r"\b(the )?first( one)?\b", "", c.text.lower())) else c.offer | {"quantity": c.msg.quantity}
+    r = await turn.act("add_to_cart", offer)
+    if r.code == "DIFFERENT_RESTAURANT":
+        turn.state["offer"] = offer | {"replace_cart": True}
+        turn.say(f"Your cart has items from {turn.cart['restaurant_name']}. Clear it and start with this instead?")
+    elif not r.ok:
+        turn.say(r.message)
+    else:
+        await turn.show_preview()
+
+
+async def address(_: State, runtime: Run) -> None:
+    runtime.context.turn.say(runtime.context.turn.phrase("address"))
+
+
+async def raise_limit(_: State, runtime: Run) -> None:
+    for name, value in runtime.context.over_limit.items():
+        setattr(runtime.context.turn.limits, name, value)
+    await runtime.context.turn.show_preview()
+
+
+async def clear(_: State, runtime: Run) -> None:
+    turn = runtime.context.turn
+    for i in turn.cart["items"]:
+        await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
+    turn.say(turn.phrase("cleared"))
+
+
+async def cancel(_: State, runtime: Run) -> None:
+    turn = runtime.context.turn
+    what = understand.cancelling(runtime.context.text, not turn.cart["items"])
+    if what == "order":
+        await turn.cancel()
+    else:
+        turn.say(turn.phrase({"keep": "keep", "policy": "policy"}.get(what, "cancel_unclear")))
+
+
+async def group(_: State, runtime: Run) -> None:
+    turn = runtime.context.turn
+    r = await turn.act("start_group_order", {})
+    turn.say(turn.phrase("group", url=r.data["url"], restaurant=r.data["restaurant_name"], hours=settings.group_ttl_s // 3600)
+             if r.ok else r.message)
+
+
+async def preview(_: State, runtime: Run) -> None:
+    await runtime.context.turn.show_preview()
+
+
+async def ask(_: State, runtime: Run) -> None:
+    c = runtime.context
+    c.turn.state["asked"] = True
+    c.turn.say(understand.clarification(c.msg, not c.turn.cart["items"], False))
+
+
+async def suggest_now(_: State, runtime: Run) -> None:
+    """'What's good in this weather?' Picks something the user can have and shows it, still unordered."""
+    c, turn = runtime.context, runtime.context.turn
+    c.engine = "rules"
+    ideas = await to_thread.run_sync(suggest.now, turn.user)
+    turn.say(f"{ideas['reason'] or ideas['greeting'] + '!'} How about this?")
+    await _plan_with_rules(turn, understand.read(ideas["ideas"][0]))
+
+
+async def think(state: State, runtime: Run) -> dict:
+    """One model step."""
+    c, turn = runtime.context, runtime.context.turn
+    c.engine, new = "llm", []
+    if not state.get("messages"):
+        tools = [t for t in await turn.tools.schemas() if t["function"]["name"] != "cancel_order"]
+        c.tools = [planner_llm.slim_schema(t) for t in tools]
+        now = await to_thread.run_sync(suggest.now, turn.user)
+        new = [{"role": "system", "content": planner_llm.system_prompt(
+            turn.user, turn.limits, turn.cart, turn.state.get("shown", []), turn.hinglish, c.msg.quantity,
+            f"{now['greeting']} {now['reason']}")}, *c.history, {"role": "user", "content": c.text}]
+    if state.get("rounds", 0) >= settings.max_tool_rounds:
+        turn.say("That took more steps than it should. Could you say it a bit more simply?")
+        return {"next": END}
+    final, said_before = {}, turn.reply
+
+    def take_back():
+        if turn.reply != said_before:
+            turn.reply = said_before
+            turn.emit({"type": "replace", "text": said_before})
+
+    try:
+        async for piece in planner_llm.stream_reply([*state.get("messages", []), *new], c.tools, c.usage):
+            if piece is None:
+                take_back()
+            elif isinstance(piece, dict):
                 final = piece
             else:
                 turn.reply += piece
-                yield {"type": "delta", "text": piece}
-        messages.append(final)
-        if calls := final.get("tool_calls"):
-            if turn.reply != said_before:  # thinking aloud between tools is not part of the answer
-                turn.reply = said_before
-                yield {"type": "replace", "text": said_before}
-            for c in calls:
-                name = c["function"]["name"]
-                try:
-                    args = json.loads(c["function"]["arguments"] or "{}")
-                    assert isinstance(args, dict)
-                except (ValueError, AssertionError):
-                    args = None
-                if name not in allowed or args is None:
-                    content = {"error": {"code": "INVALID_CALL", "message": "Unknown tool or malformed arguments."}}
-                else:
-                    content = (await turn.act(name, args)).data
-                    for e in turn.drain():
-                        yield e
-                messages.append({"role": "tool", "tool_call_id": c["id"],
-                                 "content": json.dumps(planner_llm.compact(content), ensure_ascii=False)[:12000]})
-            continue
-        if turn.changed and turn.cart["items"]:
-            problem = await turn.preview() if may_retry else await turn.show_preview()
-            if problem:
-                may_retry = False
-                messages.append({"role": "user", "content": f"[app] Preview refused: {problem} Fix the cart within the "
-                                 "user's limits, or explain what is not possible."})
-                for e in turn.drain():
-                    yield e
-                continue
-        break
-    else:
-        turn.say("That took more steps than it should. Could you say it a bit more simply?")
+                turn.emit({"type": "delta", "text": piece})
+    except OpenAIError as e:
+        if c.planner == "llm":
+            raise
+        log.warning("LLM unavailable, using rules: %s", type(e).__name__)
+        c.engine = "rules-fallback"
+        take_back()
+        return {"next": "rules"}
+    if final.get("tool_calls"):
+        take_back()  # thinking aloud between tools is not part of the answer
+    return {"next": "tools" if final.get("tool_calls") else "check", "messages": [*new, final], "rounds": state.get("rounds", 0) + 1}
+
+
+async def tools(state: State, runtime: Run) -> dict:
+    """Run what the model asked for, inside the user's limits and the list of tools it was given."""
+    c, out = runtime.context, []
+    allowed = {t["function"]["name"] for t in c.tools}
+    for call in state["messages"][-1]["tool_calls"]:
+        try:
+            args = json.loads(call["function"]["arguments"] or "{}")
+            assert isinstance(args, dict)
+        except (ValueError, AssertionError):
+            args = None
+        if call["function"]["name"] not in allowed or args is None:
+            content = {"error": {"code": "INVALID_CALL", "message": "Unknown tool or malformed arguments."}}
+        else:
+            content = (await c.turn.act(call["function"]["name"], args)).data
+        out.append({"role": "tool", "tool_call_id": call["id"],
+                    "content": json.dumps(planner_llm.compact(content), ensure_ascii=False)[:12000]})
+    return {"messages": out}
+
+
+async def check(state: State, runtime: Run) -> dict:
+    """The model is done. If the cart changed, preview it; one refused preview goes back to the model to fix."""
+    c, turn = runtime.context, runtime.context.turn
+    if turn.changed and turn.cart["items"]:
+        # An edit the user asked for is theirs to decide, not the model's to undo.
+        if c.had_cart or state.get("retried"):
+            await turn.show_preview()
+        elif problem := await turn.preview():
+            return {"next": "think", "retried": True, "messages": [{"role": "user", "content": (
+                f"[app] Preview refused: {problem} Fix the cart within the user's limits, or explain what is not possible.")}]}
+    elif not turn.cart["items"] and "?" not in turn.reply and turn.offered():
+        turn.say(turn.phrase("pick"))
     if _CLAIMS_PLACED.search(turn.reply):
         turn.say("To be clear: nothing has been ordered yet.")
+    return {"next": END}
 
 
-async def _rules(turn: Turn, msg) -> None:
+async def _plan_with_rules(turn: Turn, msg: understand.Message) -> None:
     turn.say(await RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user).run(msg))
     if turn.changed and turn.cart["items"]:
         await turn.show_preview()
+
+
+async def rules(_: State, runtime: Run) -> None:
+    c, turn = runtime.context, runtime.context.turn
+    if turn.changed:  # the model failed after moving the cart: show it, do not add more on top
+        turn.say("My language model dropped out, so here is where your cart stands.")
+        if turn.cart["items"]:
+            await turn.show_preview()
+        return
+    c.engine = "rules" if c.engine == "host" else c.engine
+    await _plan_with_rules(turn, c.msg)
+
+
+_HOST_NODES = {"place": place, "decline": decline, "unlabelled": unlabelled, "accept_offer": accept_offer, "address": address,
+               "raise_limit": raise_limit, "clear": clear, "cancel": cancel, "group": group, "preview": preview, "ask": ask,
+               "suggest": suggest_now, "rules": rules}
+
+
+def _build():
+    g = StateGraph(State, context_schema=Ctx)
+    for name, fn in {"route": route, "think": think, "tools": tools, "check": check, **_HOST_NODES}.items():
+        g.add_node(name, fn)
+    g.add_edge(START, "route")
+    g.add_conditional_edges("route", lambda s: s["next"], ["think", *_HOST_NODES])
+    g.add_conditional_edges("think", lambda s: s["next"], ["tools", "check", "rules", END])
+    g.add_edge("tools", "think")
+    g.add_conditional_edges("check", lambda s: s["next"], ["think", END])
+    for name in _HOST_NODES:
+        g.add_edge(name, END)
+    return g.compile()
+
+
+graph = _build()
 
 
 async def run_turn(user: User, conversation_id: str | None, text: str, planner: str = "auto") -> AsyncIterator[dict]:
@@ -227,92 +473,30 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
     text = text.strip()
     cid, history, state = await to_thread.run_sync(_load, user.id, conversation_id)
     limits = Limits(**state.get("limits", {}))
-    msg = understand.read(text)
+    msg = await to_thread.run_sync(understand.read, text)
     limits.tighten(msg)
-    usage = planner_llm.Usage()
-    use_llm = planner == "llm" or (planner == "auto" and settings.llm_enabled)
-    engine = "host"
+    said = [m["content"] for m in history if m["role"] == "user"][-2:] + [text]
     yield {"type": "meta", "conversation_id": cid}
 
     token = await to_thread.run_sync(auth.issue_token, user.id, "genie", 600)
     turn = None
     try:
-        async with connect(token) as tools:
-            turn = Turn(user, tools, state, limits)
-            cart = await tools.call("view_cart", {})
-            turn.cart = cart.data
-            # A yes only counts for the question asked in the message right before it.
-            pending, offer = state.pop("pending", None), state.pop("offer", None)
-            over_limit = state.pop("over_limit", None)
-            asked_before = state.pop("asked", False)
-            low = text.lower()
-
-            if pending and understand.is_yes(text):
-                state["pending"] = pending
-                await turn.place()
-            elif pending and understand.is_no(text):
-                turn.say("Okay, not ordering. Your cart is still here if you want to change something.")
-                if understand.CANCEL_ORDER.search(low) and state.get("last_order"):
-                    turn.say("If you meant the order you already placed, say 'cancel my order' again.")
-            elif offer and understand.is_yes(re.sub(r"\b(the )?first( one)?\b", "", low)):
-                r = await turn.act("add_to_cart", offer)
-                if r.code == "DIFFERENT_RESTAURANT":
-                    state["offer"] = offer | {"replace_cart": True}
-                    turn.say(f"Your cart has items from {turn.cart['restaurant_name']}. Clear it and start with this instead?")
-                elif not r.ok:
-                    turn.say(r.message)
-                else:
-                    await turn.show_preview()
-            elif offer and msg.quantity and understand.EDIT_QTY.search(low) and not turn.cart["items"]:
-                if (await turn.act("add_to_cart", offer | {"quantity": msg.quantity})).ok:
-                    await turn.show_preview()
-            elif understand.ADDRESS.search(low):
-                turn.say("I can't change your address from chat, so nobody can redirect your food. Open Profile to update it.")
-            elif over_limit and understand.is_yes(text):
-                for name, value in over_limit.items():
-                    setattr(limits, name, value)
-                await turn.show_preview()
-            elif understand.CLEAR.search(low):
-                for i in turn.cart["items"]:
-                    await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
-                turn.say("Your cart is empty. What would you like?")
-            elif understand.CANCEL_ORDER.search(low):
-                await turn.cancel()
-            elif turn.cart["items"] and understand.wants_checkout(text, msg):
-                await turn.show_preview()
-            elif question := understand.clarification(msg, not turn.cart["items"], asked_before):
-                state["asked"] = True
-                turn.say(question)
-            elif use_llm:
-                engine = "llm"
-                past = [{"role": m["role"], "content": m["content"]} for m in history[-12:]]
-                try:
-                    async for e in _llm(turn, [*past, {"role": "user", "content": text}], usage, msg.quantity):
-                        for queued in turn.drain():
-                            yield queued
-                        yield e
-                except OpenAIError as e:
-                    if planner == "llm":
-                        raise
-                    log.warning("LLM unavailable, using rules: %s", type(e).__name__)
-                    engine = "rules-fallback"
-                    if turn.changed:  # the cart already moved: show it, do not add more on top
-                        turn.say("My language model dropped out, so here is where your cart stands.")
-                        if turn.cart["items"]:
-                            await turn.show_preview()
-                    else:
-                        await _rules(turn, msg)
-            else:
-                engine = "rules"
-                await _rules(turn, msg)
-            for e in turn.drain():
-                yield e
+        async with connect(token) as mcp:
+            turn = Turn(user, mcp, state, limits, any(map(understand.is_hinglish, said)))
+            turn.cart = (await mcp.call("view_cart", {})).data
+            ctx = Ctx(turn, msg, text, planner, [{"role": m["role"], "content": m["content"]} for m in history[-12:]])
+            async for event in graph.astream({"messages": []}, context=ctx, stream_mode="custom",
+                                             config={"recursion_limit": 3 * settings.max_tool_rounds + 10}):
+                yield event
     finally:
         if turn:
+            if turn.seen:
+                state["shown"] = turn.offered() or turn.seen[:6]
             state["limits"] = vars(limits)
             history += [{"role": "user", "content": text}, {"role": "assistant", "content": turn.reply or "(no reply)"}]
             await to_thread.run_sync(_save, cid, user.id, history, state)
         await to_thread.run_sync(auth.revoke, token)
 
-    yield {"type": "done", "engine": engine, "tool_calls": turn.tools.calls, "ms": round((time.perf_counter() - t0) * 1000),
-           "tokens_in": usage.input, "tokens_out": usage.output, "models": sorted(usage.models), "cost_usd": round(usage.cost, 6)}
+    u = ctx.usage
+    yield {"type": "done", "engine": ctx.engine, "tool_calls": turn.tools.calls, "ms": round((time.perf_counter() - t0) * 1000),
+           "tokens_in": u.input, "tokens_out": u.output, "models": sorted(u.models), "cost_usd": round(u.cost, 6)}

@@ -1,5 +1,6 @@
 """Accounts, sessions, profile edits and the REST surface."""
 
+import json
 import uuid
 
 import httpx
@@ -97,6 +98,30 @@ def test_eval_token_contract():
     for body in ({"diet": "jain", "allergens": [], "city": "Pune", "budget": 500}, {"diet": "eggetarian", "allergens": ["tree_nut"], "city": "Delhi"}):
         r = httpx.post(f"{BASE}/api/eval/token", json=body)
         assert r.status_code == 200 and list(r.json()) == ["token"]
+
+
+def test_area_sets_the_eta_and_survives_other_edits():
+    web, _ = account(city="Bengaluru", area="Whitefield")
+    here = web.get("/api/me").json()
+    assert here["area"] == "Whitefield" and here["lng"] == 77.75
+    far = web.get("/api/restaurants/R001/menu").json()["restaurant"]["travel_minutes"]
+    web.put("/api/me", json=PROFILE | {"budget": 900})  # says nothing about the place
+    assert {k: web.get("/api/me").json()[k] for k in ("area", "lat", "lng", "budget")} == {
+        "area": "Whitefield", "lat": here["lat"], "lng": 77.75, "budget": 900}
+    web.put("/api/me", json=PROFILE | {"area": ""})
+    assert web.get("/api/restaurants/R001/menu").json()["restaurant"]["travel_minutes"] != far
+    r = web.put("/api/me", json=PROFILE | {"area": "Bandra"})
+    assert r.json()["error"]["code"] == "UNKNOWN_AREA"
+
+
+def test_a_chat_can_be_reopened_by_its_owner_only():
+    web, _ = account()
+    with web.stream("POST", "/api/chat", json={"message": "masala dosa"}) as r:
+        first = next(x for x in list(r.iter_lines()) if x.startswith("data: "))
+    cid = json.loads(first[6:])["conversation_id"]
+    got = web.get(f"/api/conversations/{cid}").json()
+    assert got["messages"][0]["content"] == "masala dosa" and got["awaiting_yes"] and "cnf_" not in str(got)
+    assert account()[0].get(f"/api/conversations/{cid}").status_code == 404
 
 
 def test_order_events_stream():

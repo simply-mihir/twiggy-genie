@@ -20,8 +20,8 @@ from .config import settings
 from .db import User, read
 from .errors import TwiggyError
 from .guardrails import ALLERGENS, normalize_allergens
-from .schemas import CartOut, MenuOut, OrderOut, PastOrders, PreviewOut, SearchOut
-from .services import auth, catalog, checkout, orders
+from .schemas import CartOut, GroupOut, MenuOut, OrderOut, PastOrders, PreviewOut, SearchOut
+from .services import auth, catalog, checkout, groups, orders
 
 INSTRUCTIONS = """Twiggy delivers food in 6 Indian cities. Prices are whole rupees with no extra fees.
 Flow: search_restaurants -> add_to_cart -> preview_order -> show the user the items, total, ETA and address
@@ -201,6 +201,13 @@ def cancel_order(order_id: Annotated[str, Field(min_length=1, max_length=60)]) -
 def get_past_orders(limit: Annotated[int, Field(ge=1, le=20)] = 5) -> PastOrders:
     """Recent orders and the user's usual dishes, for requests like 'my usual'."""
     return orders.past(_user(), limit)
+
+
+@_tool("Start a group order", destructive_hint=False, idempotent_hint=True)
+def start_group_order() -> GroupOut:
+    """Get a link that lets friends add dishes to this cart. The cart needs one dish first, which sets the
+    restaurant. Friends cannot order: preview and place as usual once they are done."""
+    return groups.start(_user())
 
 
 def mcp_app():

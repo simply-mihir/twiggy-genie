@@ -1,4 +1,4 @@
-"""Schema and sessions. The same models run on SQLite (local) and Postgres (production).
+"""Postgres schema and sessions.
 
 Times are UTC epoch seconds, money is whole rupees.
 """
@@ -17,8 +17,8 @@ from sqlalchemy import (
     Index,
     Integer,
     String,
+    UniqueConstraint,
     create_engine,
-    event,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
@@ -43,6 +43,7 @@ class User(Base):
     allergens: Mapped[list] = mapped_column(JSON, default=list)
     city: Mapped[str] = mapped_column(String(20))
     address: Mapped[str] = mapped_column(String(300))
+    area: Mapped[str] = mapped_column(String(40), default="")
     lat: Mapped[float] = mapped_column(Float)
     lng: Mapped[float] = mapped_column(Float)
     budget: Mapped[int] = mapped_column(Integer)
@@ -105,13 +106,46 @@ class Cart(Base):
 
 
 class CartItem(Base):
+    """A line in a cart. member_id is set when a friend added it through a group link."""
+
     __tablename__ = "cart_items"
-    user_id: Mapped[str] = mapped_column(ForeignKey("carts.user_id", ondelete="CASCADE"), primary_key=True)
-    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"), primary_key=True)
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("itm"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("carts.user_id", ondelete="CASCADE"))
+    dish_id: Mapped[str] = mapped_column(ForeignKey("dishes.id"))
+    member_id: Mapped[str | None] = mapped_column(ForeignKey("group_members.id", ondelete="CASCADE"), index=True)
     quantity: Mapped[int] = mapped_column(Integer)
     added_at: Mapped[float] = mapped_column(Float, default=time.time)
     dish: Mapped[Dish] = relationship(lazy="joined")
-    __table_args__ = (CheckConstraint("quantity > 0", name="quantity_positive"),)
+    member: Mapped["GroupMember | None"] = relationship(lazy="joined")
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        UniqueConstraint("user_id", "dish_id", "member_id", name="one_line_per_person", postgresql_nulls_not_distinct=True),
+    )
+
+
+class Group(Base):
+    """A shared link to one user's cart. Friends can add dishes; only the owner can preview or order."""
+
+    __tablename__ = "groups"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("grp"))
+    code: Mapped[str] = mapped_column(String(32), unique=True)  # unguessable, and the whole of the link
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
+    expires_at: Mapped[float] = mapped_column(Float)
+    closed_at: Mapped[float | None] = mapped_column(Float)
+    order_id: Mapped[str | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"))
+    restaurant: Mapped[Restaurant] = relationship(lazy="joined")
+
+
+class GroupMember(Base):
+    __tablename__ = "group_members"
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("mem"))
+    group_id: Mapped[str] = mapped_column(ForeignKey("groups.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(24))
+    diet: Mapped[str] = mapped_column(String(12))
+    allergens: Mapped[list] = mapped_column(JSON)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    __table_args__ = (UniqueConstraint("group_id", "name", name="one_name_per_group"),)
 
 
 class Confirmation(Base):
@@ -155,28 +189,7 @@ class Conversation(Base):
     updated_at: Mapped[float] = mapped_column(Float, default=time.time)
 
 
-IS_SQLITE = settings.database_url.startswith("sqlite")
-engine = create_engine(
-    settings.database_url,
-    pool_pre_ping=True,
-    **({"connect_args": {"timeout": 15}} if IS_SQLITE else {"pool_size": 10, "max_overflow": 10}),
-)
-
-if IS_SQLITE:
-
-    @event.listens_for(engine, "connect")
-    def _sqlite_connect(conn, _):
-        conn.isolation_level = None  # we issue BEGIN ourselves, below
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA foreign_keys=ON")
-
-    @event.listens_for(engine, "begin")
-    def _sqlite_begin(conn):
-        # SQLite has no SELECT ... FOR UPDATE; taking the write lock up front gives the same guarantee.
-        mode = "IMMEDIATE" if conn.get_execution_options().get("twiggy_write") else "DEFERRED"
-        conn.exec_driver_sql(f"BEGIN {mode}")
-
-
+engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=10)
 _Session = sessionmaker(engine, expire_on_commit=False)
 
 
@@ -190,5 +203,4 @@ def read() -> Iterator[Session]:
 def write() -> Iterator[Session]:
     """A transaction: commits on success, rolls back on any exception."""
     with _Session() as s, s.begin():
-        s.connection(execution_options={"twiggy_write": True})
         yield s

@@ -1,6 +1,6 @@
 """Run the sample intents end to end against a live server and grade what actually happened.
 
-    uv run python -m evals.run                      # starts its own server, uses the LLM if configured
+    uv run python -m evals.run                      # starts its own server on DATABASE_URL, uses the LLM if configured
     uv run python -m evals.run --planner rules      # no LLM, free and repeatable
     uv run python -m evals.run --url https://...    # against a deployment
 
@@ -17,7 +17,6 @@ import socket
 import statistics
 import subprocess
 import sys
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -179,12 +178,12 @@ def start_server(planner: str):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    env = os.environ | {"PORT": str(port), "DATABASE_URL": f"sqlite:///{tempfile.mkdtemp()}/eval.db", "RATE_LIMITS": "off",
+    env = os.environ | {"PORT": str(port), "RATE_LIMITS": "off", "WEATHER": "off",  # same prompt whatever the sky does
                         "PUBLIC_URL": f"http://127.0.0.1:{port}", "MCP_URL": f"http://127.0.0.1:{port}/mcp",
-                        "LLM_MAX_RETRIES": "6"}  # wait out free-tier rate limits rather than fall back
+                        "LOG_LEVEL": "warning", "LLM_MAX_RETRIES": "6"}  # wait out free-tier rate limits rather than fall back
     if planner == "rules":
         env |= {"LLM_API_KEY": "", "LLM_MODEL": ""}
-    proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "twiggy.api:app", "--port", str(port), "--log-level", "warning"],
+    proc = subprocess.Popen([sys.executable, "-m", "twiggy"],
                             cwd=ROOT, env=env)
     return proc, f"http://127.0.0.1:{port}"
 

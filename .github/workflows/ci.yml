@@ -4,37 +4,32 @@ permissions: {contents: read}
 jobs:
   test:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        database: [sqlite, postgres]
     services:
-      postgres:
+      postgres: &postgres
         image: postgres:17
-        env: {POSTGRES_PASSWORD: ci}
-        ports: ["5432:5432"]
-        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv sync --frozen
-      - run: uv run pytest -q
-        env:
-          TEST_DATABASE_URL: ${{ matrix.database == 'postgres' && 'postgresql://postgres:ci@localhost:5432/postgres' || '' }}
-  lint-and-evals:
-    runs-on: ubuntu-latest
+        env: {POSTGRES_USER: twiggy, POSTGRES_PASSWORD: twiggy, POSTGRES_DB: twiggy}
+        ports: ["5433:5432"]
+        options: --health-cmd "pg_isready -U twiggy" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - run: uv run ruff check .
+      - run: uv run pytest -q
+  evals:
+    runs-on: ubuntu-latest
+    services:
+      postgres: *postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --frozen
       - run: uv run python -m evals.run --planner rules  # exits non-zero on any constraint violation
   image:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t twiggy .
-      - run: |
-          docker run -d -p 8000:8000 --name twiggy-ci twiggy
-          for i in $(seq 30); do curl -sf localhost:8000/healthz && exit 0; sleep 1; done
-          docker logs twiggy-ci; exit 1
+      - run: docker compose up -d --build
+      - run: |  # the API is healthy and the React app is in the image
+          for i in $(seq 30); do curl -sf localhost:8080/healthz && curl -sf localhost:8080/ | grep -q /assets/ && exit 0; sleep 1; done
+          docker compose logs app; exit 1

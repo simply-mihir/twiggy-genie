@@ -1,0 +1,20 @@
+# docker compose up -d db     just Postgres, for local development
+# docker compose up --build   the whole app at http://localhost:8080
+services:
+  db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: twiggy, POSTGRES_PASSWORD: twiggy, POSTGRES_DB: twiggy}
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "twiggy"], interval: 2s, retries: 20}
+  app:
+    build: .
+    depends_on: {db: {condition: service_healthy}}
+    env_file: [{path: .env, required: false}]
+    environment:
+      DATABASE_URL: postgresql://twiggy:twiggy@db:5432/twiggy
+      PORT: "8080"
+      PUBLIC_URL: http://localhost:8080
+      MCP_URL: http://127.0.0.1:8080/mcp
+    ports: ["127.0.0.1:8080:8080"]
+volumes: {db: {}}

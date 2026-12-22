@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { api, ApiError, chat, messageOf, type Cart, type Group, type Order, type Profile, type Starters } from "./api";
+import { canSpeak, speak, useListening } from "./voice";
+
+type Step = { text: string; label: string; ok: boolean };
+type Message = { id: number; from: "user" | "genie" | "update"; text: string; steps: Step[]; working?: boolean; ask?: boolean };
+export type ChatHandle = { send: (text: string) => void; note: (text: string) => void; restart: () => void };
+type Props = {
+  me: Profile; onCart: (c: Cart) => void; onOrder: (o: Order) => void; onGroup: (g: Group) => void; ref: Ref<ChatHandle>;
+};
+
+const TOOL: Record<string, string> = {
+  search_restaurants: "Searched restaurants", get_menu: "Read a menu", add_to_cart: "Added to cart", update_cart_item: "Changed the cart",
+  view_cart: "Checked the cart", preview_order: "Previewed the order", place_order: "Placed the order", track_order: "Checked the order",
+  cancel_order: "Cancelled the order", get_past_orders: "Looked at past orders", start_group_order: "Made a group link",
+};
+const describe = (args: Record<string, unknown>) =>
+  Object.entries(args).map(([k, v]) => `${k.replaceAll("_", " ")} ${Array.isArray(v) ? v.join(", ") : v}`).join(", ");
+
+let nextId = 1;
+const message = (from: Message["from"], text: string, extra: Partial<Message> = {}): Message => ({ id: nextId++, from, text, steps: [], ...extra });
+const SAVED = "twiggy-conversation";
+
+export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [starters, setStarters] = useState<Starters>();
+  const [draft, setDraft] = useState("");
+  const [aloud, setAloud] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const conversation = useRef<string | null>(sessionStorage.getItem(SAVED));
+  const working = useRef(false);
+  const aloudNow = useRef(false);
+  aloudNow.current = aloud;
+  const log = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+
+  const note = useCallback((text: string) => setMessages((m) => [...m, message("update", text)]), []);
+
+  useEffect(() => {
+    let current = true;
+    api<Starters>("/suggestions").then((s) => current && setStarters(s)).catch(() => {});
+    return () => { current = false; };
+  }, [me]);
+
+  // Pick the chat up again after a refresh.
+  useEffect(() => {
+    const id = conversation.current;
+    if (!id) return;
+    let current = true;
+    api<{ messages: { role: string; content: string }[]; awaiting_yes: boolean }>(`/conversations/${id}`).then((c) => {
+      if (!current) return;
+      const old = c.messages.map((m) => message(m.role === "user" ? "user" : "genie", m.content));
+      if (old.length) old[old.length - 1].ask = c.awaiting_yes;
+      setMessages((now) => (now.some((m) => m.from !== "update") ? now : [...old, ...now]));
+    }).catch(() => { conversation.current = null; sessionStorage.removeItem(SAVED); });
+    return () => { current = false; };
+  }, []);
+
+  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [messages]);
+
+  async function send(raw: string) {
+    const text = raw.trim();
+    if (!text || working.current) return;
+    working.current = true;
+    setBusy(true);
+    setDraft("");
+    const reply = message("genie", "", { working: true });
+    setMessages((m) => [...m.map((x) => ({ ...x, ask: false })), message("user", text), reply]);
+    const change = (f: (m: Message) => Partial<Message>) => setMessages((all) => all.map((m) => (m.id === reply.id ? { ...m, ...f(m) } : m)));
+    let said = "";
+    const show = (next: string) => { said = next; change(() => ({ text: next, working: !next })); };
+    try {
+      await chat(text, conversation.current, (e) => {
+        switch (e.type) {
+          case "meta": conversation.current = e.conversation_id; sessionStorage.setItem(SAVED, e.conversation_id); break;
+          case "delta": show(said + e.text); break;
+          case "replace": show(e.text); break;
+          case "ask": change(() => ({ ask: true })); break;
+          case "cart": onCart(e.cart); break;
+          case "order": onOrder(e.order); break;
+          case "group": onGroup(e.group); break;
+          case "error": show([said, e.message].filter(Boolean).join("\n\n")); break;
+          case "tool": {
+            const label = TOOL[e.name] ?? e.name, args = describe(e.args);
+            change((m) => ({ steps: [...m.steps, { label, ok: e.ok, text: `${label}${args && ` (${args})`}: ${e.summary}` }] }));
+          }
+        }
+      });
+    } catch (x) {
+      if (x instanceof ApiError && x.status === 401) return location.reload();
+      const why = x instanceof ApiError ? messageOf(x) : "The connection dropped. Check the order panel before trying again.";
+      show([said, why].filter(Boolean).join("\n\n"));
+    }
+    change(() => ({ working: false }));
+    working.current = false;
+    setBusy(false);
+    if (aloudNow.current) speak(said);
+    input.current?.focus({ preventScroll: true });
+  }
+
+  const voice = useListening((text, final) => { setDraft(text); if (final) send(text); }, note);
+
+  useImperativeHandle(ref, () => ({
+    send, note,
+    restart: () => {
+      if (working.current) return;
+      conversation.current = null;
+      sessionStorage.removeItem(SAVED);
+      setMessages([]);
+    },
+  }));
+
+  const started = messages.some((m) => m.from !== "update");
+  return (
+    <section className="chat" aria-label="Chat with Genie">
+      <div className="log" ref={log} role="log" aria-live="polite">
+        {!started && starters && (
+          <div className="msg genie">{starters.greeting}{me.name && `, ${me.name}`}! {starters.reason} What are you in the mood for?</div>
+        )}
+        {messages.map((m) => (
+          <div key={m.id} className={`msg ${m.from}`}>
+            {m.steps.length > 0 && (
+              <details className="trace">
+                <summary>{m.steps.length} step{m.steps.length > 1 && "s"}: {m.steps[m.steps.length - 1].label.toLowerCase()}</summary>
+                <ul>{m.steps.map((s, i) => <li key={i} className={s.ok ? "" : "bad"}>{s.text}</li>)}</ul>
+              </details>
+            )}
+            <div className={m.working ? "typing" : ""}>{m.text}</div>
+            {m.ask && !busy && (
+              <div className="confirm">
+                <button type="button" className="primary" onClick={() => send("yes")}>Yes, place it</button>
+                <button type="button" onClick={() => send("no")}>No</button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      {!started && starters && (
+        <div className="chips">
+          {starters.usual && <button type="button" onClick={() => send("my usual")}>My usual: {starters.usual}</button>}
+          {starters.ideas.map((i) => <button key={i} type="button" onClick={() => send(i)}>{i}</button>)}
+        </div>
+      )}
+      <form className="composer" onSubmit={(e) => { e.preventDefault(); send(draft); }}>
+        {voice.supported && (
+          <button type="button" className="icon mic" aria-label="Speak your order" aria-pressed={voice.listening}
+            onClick={() => { setAloud(true); voice.toggle(); }}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+          </button>
+        )}
+        <input ref={input} value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={1000} autoComplete="off"
+          placeholder={voice.listening ? "Listening…" : "Something spicy under ₹300, no peanuts"} aria-label="Message" />
+        {canSpeak && (
+          <button type="button" className="icon" aria-label="Read replies aloud" aria-pressed={aloud}
+            onClick={() => { if (aloud) speechSynthesis.cancel(); setAloud(!aloud); }}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 9v6h4l5 4V5L8 9H4Z" />{aloud ? <path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" /> : <path d="m17 9.5 5 5m0-5-5 5" />}</svg>
+          </button>
+        )}
+        <button className="primary" disabled={busy}>Send</button>
+      </form>
+    </section>
+  );
+}

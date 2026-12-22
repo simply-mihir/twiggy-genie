@@ -6,6 +6,7 @@ import socket
 import threading
 import time
 
+import httpx2
 import pytest
 import uvicorn
 from conftest import Mcp, eval_token
@@ -158,8 +159,8 @@ def test_usual_and_cancel():
 
 def test_hinglish():
     c = Chat(diet="veg")
-    assert "Shall I place" in c.say("mujhe kuch teekha chahiye 300 ke andar, bina dairy")
-    c.say("haan kar do")
+    assert "Order kar doon? (haan / nahi)" in c.say("mujhe kuch teekha chahiye 300 ke andar, bina dairy")
+    assert "order ho gaya" in c.say("haan kar do")
     assert len(c.orders) == 1 and c.orders[0]["total"] <= 300
 
 
@@ -205,6 +206,52 @@ def test_cheapest_and_changing_an_offer():
     assert c.cart["items"][0]["quantity"] == 3 and c.orders == []
 
 
+def test_an_allergy_the_menus_do_not_label_is_never_ignored():
+    c = Chat()
+    reply = c.say("I'm allergic to mustard and peanuts, get me a masala dosa")
+    assert "don't label mustard" in reply and "peanut" in reply and c.cart["items"] == []
+    reply = c.say("masala dosa anyway")
+    assert "can't check for it" in reply and "Shall I place" in reply  # repeated on every preview
+    search = next(e for e in c.events if e["type"] == "tool" and e["name"] == "search_restaurants")
+    assert search["args"]["exclude_allergens"] == ["peanut"]
+
+
+def test_cancel_only_cancels_what_was_meant():
+    c = Chat()
+    c.say("masala dosa")
+    c.say("yes")
+    assert "haven't cancelled" in c.say("don't cancel my order")
+    assert "until the kitchen" in c.say("can I cancel later?")
+    c.say("idli sambar")
+    c.say("cancel the idli")
+    assert c.cart["items"] == [] and len(c.orders) == 1
+    c.say("idli sambar")
+    c.say("hmm")
+    assert "empty your cart, or cancel" in c.say("cancel") and len(c.orders) == 1
+
+
+def test_no_with_an_instruction_is_an_edit():
+    c = Chat()
+    c.say("masala dosa")
+    c.say("no, make it two")
+    assert c.cart["items"][0]["quantity"] == 2 and c.orders == []
+
+
+def test_group_link_from_chat():
+    c = Chat()
+    assert "Add one dish first" in c.say("start a group order")
+    c.say("masala dosa")
+    assert "/g/" in c.say("I want my friends to add their dishes") and any(e["type"] == "group" for e in c.events)
+
+
+def test_weather_question_gets_an_idea_not_an_order(monkeypatch):
+    from twiggy.services import suggest
+    monkeypatch.setattr(suggest, "weather", lambda city: {"kind": "rainy", "temp_c": 23})
+    c = Chat(diet="veg")
+    reply = c.say("what's good in this weather?")
+    assert "rainy in Bengaluru right now, 23°C" in reply and "Shall I place" in reply and c.orders == []
+
+
 # --- a model that misbehaves on purpose ---
 
 @pytest.fixture
@@ -218,6 +265,7 @@ def fake_llm(monkeypatch):
         step = state["script"].pop(0) if state["script"] else "Done."
         if isinstance(step, int):
             return JSONResponse({"error": {"message": "down"}}, status_code=step)
+        finish = None if isinstance(step, str) and step.endswith("~") else "stop"  # "~" marks a reply that breaks off
         aloud = step["content"] if isinstance(step, dict) else None
         step = step["calls"] if isinstance(step, dict) else step
         delta = {"content": step} if isinstance(step, str) else {"tool_calls": [
@@ -229,7 +277,7 @@ def fake_llm(monkeypatch):
 
         async def body():
             base = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "fake"}
-            yield f"data: {json.dumps(base | {'choices': [{'index': 0, 'delta': delta, 'finish_reason': None}]})}\n\n"
+            yield f"data: {json.dumps(base | {'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]})}\n\n"
             yield f"data: {json.dumps(base | {'choices': [], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15}})}\n\n"
             yield "data: [DONE]\n\n"
 
@@ -294,6 +342,58 @@ def test_llm_cannot_drop_an_allergy_or_limit(fake_llm):
     search, add = [e for e in c.events if e["type"] == "tool"]
     assert search["args"]["max_price"] == 300 and search["args"]["exclude_allergens"] == ["gluten"]
     assert not add["ok"] and c.cart["items"] == []
+
+
+def test_an_allergy_only_the_model_understood_still_sticks(fake_llm):
+    fake_llm["script"] = [[("search_restaurants", {"query": "upma", "exclude_allergens": ["gluten", "sesame"]})], "Which one?",
+                          [("add_to_cart", {"dish_id": "D0003"})], "Hmm."]
+    c = Chat("llm")
+    c.say("upma, wheat makes me sick")
+    c.say("rava upma")
+    assert c.cart["items"] == [] and not c.events[-2].get("ok", False)
+
+
+def test_a_reply_that_breaks_off_is_withdrawn_and_retried(fake_llm):
+    """Regression from the evals (#17): Gemini closed the stream after 'Chinese dishes'."""
+    object.__setattr__(settings, "llm_model", "first, backup")
+    planner_llm._says_when_done.add("first")
+    fake_llm["script"] = ["Chinese dishes~", "Which cuisine would you like instead?"]
+    c = Chat("llm")
+    c.say("chinese food, no soy")
+    text = ""
+    for e in c.events:
+        text = e["text"] if e["type"] == "replace" else text + e["text"] if e["type"] == "delta" else text
+    assert text == "Which cuisine would you like instead?" and c.events[-1]["models"] == ["backup"]
+
+
+def test_a_reply_cut_off_by_an_outage_is_withdrawn(fake_llm, monkeypatch):
+    async def dies(*_):
+        yield "Let me che"
+        raise planner_llm.APIConnectionError(request=httpx2.Request("POST", "http://llm"))
+
+    monkeypatch.setattr(planner_llm, "stream_reply", dies)
+    c = Chat("auto")
+    c.say("masala dosa")
+    assert {"type": "replace", "text": ""} in c.events and c.events[-1]["engine"] == "rules-fallback"
+
+
+def test_an_offer_ends_with_a_question_and_is_remembered_with_ids(fake_llm):
+    fake_llm["script"] = [[("search_restaurants", {"query": "Spice House 7"})], "No Spice House 7. There is Chaat House 49, or Dosa Junction 7."]
+    c = Chat("llm")
+    assert c.say("order from Spice House 7").endswith("Which one would you like?")
+    c.say("yes, the first one")
+    prompt = fake_llm["seen"][-1]["messages"][0]["content"]
+    shown = json.loads(prompt.split("Dishes you showed last: ")[1].split("\n")[0])
+    assert [(d["restaurant"], d["restaurant_id"]) for d in shown] == [("Chaat House 49", "R049"), ("Dosa Junction 7", "R007")]
+
+
+def test_the_dish_remembered_is_the_one_described(fake_llm):
+    fake_llm["script"] = [[("get_menu", {"restaurant_id": "R001"})], "How about Mysore Masala Dosa for ₹343?"]
+    c = Chat("llm")
+    c.say("something from Chaat Hub 1")
+    c.say("tell me more about it")
+    shown = json.loads(fake_llm["seen"][-1]["messages"][0]["content"].split("Dishes you showed last: ")[1].split("\n")[0])
+    assert shown[0]["name"] == "Mysore Masala Dosa" and shown[0]["price"] == 343
 
 
 def test_llm_over_limit_cart_gets_no_preview(fake_llm):

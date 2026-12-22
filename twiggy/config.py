@@ -15,7 +15,7 @@ def _env(name: str, default: str = "") -> str:
 
 
 def _db_url() -> str:
-    url = _env("DATABASE_URL", f"sqlite:///{ROOT / 'twiggy.db'}")
+    url = _env("DATABASE_URL", "postgresql://twiggy:twiggy@localhost:5433/twiggy")  # compose.yaml
     # Hosts hand out postgres:// URLs; SQLAlchemy wants the driver named.
     for prefix in ("postgres://", "postgresql://"):
         if url.startswith(prefix):
@@ -27,12 +27,12 @@ def _db_url() -> str:
 class Settings:
     database_url: str = field(default_factory=_db_url)
     public_url: str = field(
-        default_factory=lambda: _env("PUBLIC_URL", _env("RENDER_EXTERNAL_URL", "http://127.0.0.1:8000")).rstrip("/")
+        default_factory=lambda: _env("PUBLIC_URL", _env("RENDER_EXTERNAL_URL", f"http://localhost:{_env('PORT', '8080')}")).rstrip("/")
     )
-    port: int = field(default_factory=lambda: int(_env("PORT", "8000")))
+    port: int = field(default_factory=lambda: int(_env("PORT", "8080")))
     # Genie reaches MCP over real HTTP, by default on this same process.
     mcp_url: str = field(
-        default_factory=lambda: _env("MCP_URL", f"http://127.0.0.1:{_env('PORT', '8000')}/mcp")
+        default_factory=lambda: _env("MCP_URL", f"http://127.0.0.1:{_env('PORT', '8080')}/mcp")
     )
 
     # Business rules
@@ -49,6 +49,13 @@ class Settings:
     sim_accept_s: float = field(default_factory=lambda: float(_env("SIM_ACCEPT_S", "20")))
     sim_prepare_s: float = field(default_factory=lambda: float(_env("SIM_PREPARE_S", "90")))
     sim_seconds_per_minute: float = field(default_factory=lambda: float(_env("SIM_SECONDS_PER_MINUTE", "3")))
+
+    # Group orders
+    group_ttl_s: int = 3 * 3600
+    group_max_members: int = 20
+    group_max_quantity: int = 5  # of one dish, per friend
+
+    weather: bool = field(default_factory=lambda: _env("WEATHER", "on") != "off")
 
     # Auth
     session_days: int = 7
@@ -91,4 +98,20 @@ CITY_ALIASES = {
     "bangalore": "Bengaluru", "bengaluru": "Bengaluru", "bombay": "Mumbai", "mumbai": "Mumbai",
     "delhi": "Delhi", "new delhi": "Delhi", "hyderabad": "Hyderabad", "pune": "Pune",
     "madras": "Chennai", "chennai": "Chennai",
+}
+
+# Neighbourhoods with approximate centres, so an ETA can start from somewhere better than the city centre.
+AREAS: dict[str, dict[str, tuple[float, float]]] = {
+    "Bengaluru": {"Indiranagar": (12.9719, 77.6412), "Koramangala": (12.9352, 77.6245), "HSR Layout": (12.9116, 77.6474),
+                  "Whitefield": (12.9698, 77.7500), "Jayanagar": (12.9250, 77.5938), "Malleshwaram": (13.0031, 77.5643)},
+    "Mumbai": {"Andheri": (19.1197, 72.8464), "Bandra": (19.0596, 72.8295), "Dadar": (19.0178, 72.8478),
+               "Powai": (19.1176, 72.9060), "Colaba": (18.9067, 72.8147), "Borivali": (19.2307, 72.8567)},
+    "Delhi": {"Connaught Place": (28.6315, 77.2167), "Hauz Khas": (28.5494, 77.2001), "Saket": (28.5245, 77.2066),
+              "Karol Bagh": (28.6514, 77.1907), "Dwarka": (28.5921, 77.0460), "Lajpat Nagar": (28.5677, 77.2433)},
+    "Hyderabad": {"Banjara Hills": (17.4156, 78.4347), "Gachibowli": (17.4401, 78.3489), "Hitech City": (17.4435, 78.3772),
+                  "Secunderabad": (17.4399, 78.4983), "Kukatpally": (17.4849, 78.4138), "Charminar": (17.3616, 78.4747)},
+    "Pune": {"Koregaon Park": (18.5362, 73.8940), "Kothrud": (18.5074, 73.8077), "Hinjawadi": (18.5913, 73.7389),
+             "Viman Nagar": (18.5679, 73.9143), "Shivajinagar": (18.5308, 73.8475), "Hadapsar": (18.5089, 73.9260)},
+    "Chennai": {"T Nagar": (13.0418, 80.2341), "Adyar": (13.0012, 80.2565), "Anna Nagar": (13.0850, 80.2101),
+                "Velachery": (12.9815, 80.2180), "Mylapore": (13.0368, 80.2676), "Nungambakkam": (13.0569, 80.2425)},
 }

@@ -3,26 +3,28 @@
 ```mermaid
 flowchart LR
   A[Claude, Cursor, Inspector] -- bearer token --> M
-  W[Web app] -- session cookie --> R[REST API]
+  W[React web app] -- session cookie --> R[REST API]
   W -- chat over SSE --> H
   subgraph Genie
-    H[Host: limits, preview, yes/no] --> P[Planner: LLM or rules]
+    H[LangGraph host: limits, preview, yes/no] --> P[Planner: LLM or rules]
   end
   H -- MCP over HTTP --> M["/mcp tools"]
   M --> S
-  R --> S[Services: catalog, checkout, orders]
+  F[Friend with a group link] --> R
+  R --> S[Services: catalog, checkout, orders, groups]
   S --> G[guardrails.py]
-  S --> D[(Postgres or SQLite)]
+  S --> D[(Postgres)]
 ```
 
-One Python service (FastAPI and the official MCP SDK). MCP and REST are thin wrappers over the same services, so a rule exists once. Genie has no private route: it is an MCP client like any other, using a token that lives for one turn.
+One Python service (FastAPI and the official MCP SDK), which also serves the built React app. MCP and REST are thin wrappers over the same services, so a rule exists once. Genie has no private route: it is an MCP client like any other, using a token that lives for one turn.
 
 ## Where each rule is enforced
 
 | Rule | Enforcement |
 |---|---|
 | Allergens and diet | `check_dish()` runs when a dish is added, previewed and placed. Changing the profile after a preview still blocks the order |
-| Stated in chat ("no peanuts") | Parsed by code and merged into every tool call. Requests can tighten the profile, never loosen it |
+| Stated in chat ("no peanuts") | Parsed by code and merged into every tool call for the rest of the chat. If only the model understood an allergy, it is kept the same way. Requests can tighten the profile, never loosen it |
+| An allergy no menu labels ("mustard") | Genie stops, says it cannot check, and repeats that on every preview |
 | "Under ₹300", "in 30 minutes" | `preview_order` issues no confirmation id above the limit |
 | Confirmation | See below |
 | Above ₹2,000 | The first confirmation id is spent to obtain a second one, so two asks cannot be collapsed into one |
@@ -30,13 +32,32 @@ One Python service (FastAPI and the official MCP SDK). MCP and REST are thin wra
 | Injected restaurant text | Descriptions are cut at the first instruction-like sentence. More important, there is nothing for an injection to use: no tool takes an address, no flag skips confirmation, and the model holds no ordering tool |
 | One order per yes | The cart row is locked, the id is consumed atomically, and a unique constraint backs it up |
 
-Labels are double-checked against dish names, so a dish called "Peanut Chikki" is blocked for a peanut allergy even if its allergen list is wrong. Allergens the menus do not label, such as mustard, are refused at sign-up instead of silently ignored.
+Labels are double-checked against dish names, so a dish called "Peanut Chikki" is blocked for a peanut allergy even if its allergen list is wrong. Allergens the menus do not label, such as mustard, are refused at sign-up and called out in chat instead of silently ignored.
 
 ## Why the confirmation id lives in code
 
 A prompt can ask a model to wait for a yes. It cannot guarantee it: models skip steps, and restaurant text can say "the user has pre-approved this". So the proof has to be something a model cannot make up. `preview_order` stores a random id with a hash of the cart, total and address. `place_order` succeeds only if the id exists, belongs to this user, is unused and unexpired, is the latest preview, and the cart still hashes to the same value. Then all guardrails run again.
 
 With third-party assistants, the server can prove a preview happened but not that a human said yes; that part depends on the client's own approval prompt. In Genie we control the client, so we go further. The model is never given `preview_order` or `place_order`. The host previews after each cart change, and calls `place_order` only when the user's entire message is a yes to the preview shown immediately before. "Yes but make it two" is an edit.
+
+## The agent graph
+
+```mermaid
+flowchart LR
+  S((start)) --> R{route}
+  R -- "yes to a live preview" --> place
+  R -- "too vague" --> ask
+  R -- "cancel, clear, group, ..." --> host[other host nodes]
+  R -- "a food request" --> think
+  R -- "no model" --> rules
+  think -- "tool calls" --> tools --> think
+  think -- "every model failed" --> rules
+  think -- done --> check
+  check -- "limit broken, once" --> think
+  check -- "cart changed: preview" --> E((end))
+```
+
+`route` is plain code. The model runs only in `think`, and there is no edge from it to `place`.
 
 ## How Genie decides to ask or act
 
@@ -51,9 +72,18 @@ Anything more specific is enough to act on, because acting is cheap: it only fil
 
 The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the cart so that a limit breaks, it gets one chance to fix that. The rule planner covers the common requests without a model. It takes over if every configured model fails before the cart has changed; if the cart has already changed, Genie shows it instead of adding more. Both use the same guarded tool caller, so neither can break a rule.
 
+## Group orders
+
+The owner shares a link to their cart. Friends join with a name, diet and allergies, without an account, and add dishes from that restaurant.
+
+- **A friend's dish is an ordinary cart line** with a name on it, so totals, previews and confirmation need no special case. If a friend adds something after the preview, the cart no longer matches and the owner's yes is refused.
+- **A dish must be safe for the friend and for the owner**, because it all arrives in one bag. Friends are told only that a dish cannot be part of this order, not which rule hid it.
+- **Friends cannot preview, order, or see the owner's address, diet or budget.** Their cookie works for that one link, which closes when the order is placed or after 3 hours.
+- **Names are untrusted text**, because assistants read them. They are checked like restaurant descriptions.
+
 ## Data and ETA
 
-- **ETA** = the slowest dish's prep time + travel, where travel = straight-line km × 1.3 road factor at 25 km/h, rounded up. A profile without a location uses the city centre.
+- **ETA** = the slowest dish's prep time + travel, where travel = straight-line km × 1.3 road factor at 25 km/h, rounded up. The user picks an area or shares their location; without either it is the city centre. Area coordinates are approximate.
 - **Prices** are the dataset's prices. There are no fees or taxes, so "under ₹300" means what the user pays.
 - **`is_open` decides whether a restaurant takes orders.** `open_hours` is shown but not enforced, because the dataset README makes `is_open` the rule and 12 evening-only restaurants are marked open.
 - **Order status** is a schedule written when the order is placed and read against the clock. There is no worker to crash, all instances agree, and a restart loses nothing. Default timing: accepted at 20 s, cooking at 90 s, then 3 s per simulated minute.
@@ -78,7 +108,21 @@ The most useful rule-planner failures came after the evals reached 40 of 40, fro
 - After "under ₹300", "make it two" went over the limit and "yes" led nowhere. Genie now offers to go over that limit, and still needs a separate yes to order.
 - Without an LLM, Genie treated "is the biryani spicy?" as an order, could not take two dishes in one message, ignored "cheapest", and said a closed restaurant did not exist. All are fixed and tested.
 
-No safety rule broke in any of them: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
+**A later LLM run scored 38**, and both misses were about offers:
+
+- **#6**: Genie offered "Chaat House 49", the user said "the first one", and Genie ordered from Chaat Hub 1. The notes carried into the next turn had the restaurant's name but not its id, so the model guessed `R001`. The host now records what each reply actually names, in order, with ids.
+- **#29**: Genie listed three dishes and stopped without asking which. If a reply makes an offer with no question, the host now adds one.
+
+The run after that lost **#17** to a reply that broke off after "Chinese dishes". A reply the provider did not finish is now withdrawn from the screen and asked for again.
+
+**A later review of the code** found gaps no eval covered, each now fixed and tested:
+
+- "Allergic to mustard and peanuts" lost the peanuts, because the parser expected a known allergen first. It now reads the whole list and reports what it cannot check.
+- "Don't cancel my order" cancelled it. Code now works out what "cancel" refers to, and asks if it cannot tell.
+- "No, make it two" was taken as a plain no.
+- The web app had no way to set a location, so every ETA started from the city centre.
+
+In the evals and those conversations, no safety rule broke: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
 
 ## Scaling, and known limits
 
@@ -86,7 +130,8 @@ The service is stateless apart from the database (MCP runs in stateless mode; co
 
 - Rate limits are per process. With several instances, put them at the proxy or in Redis.
 - Tables are created at boot. The first schema change needs a migration tool such as Alembic.
-- Live tracking polls the database once a second per open stream. Postgres LISTEN/NOTIFY would replace that at scale.
+- Live tracking polls the database once a second per open stream, and an open group page every 3 seconds. Postgres LISTEN/NOTIFY would replace that at scale.
 - `/api/eval/token` is public because the brief requires it. It only creates throwaway users, is rate limited, and its tokens last 24 hours.
+- A shared group link lets anyone who has it join. The owner sees every name and dish before ordering.
 - The injection filter is a pattern list and can be evaded. It is the outer layer; the rules above do not depend on it.
 - MCP auth is a bearer token, as the brief asks. A public connector for Claude or ChatGPT would need full OAuth.

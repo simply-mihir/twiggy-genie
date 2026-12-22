@@ -18,7 +18,8 @@ User: diet {diet}; allergens {allergens}; city {city}; usual budget ₹{budget}.
 Limits stated in this chat (enforced by code on every call): {limits}.
 Cart now: {cart}
 Dishes you showed last: {shown}
-{quantity}
+{quantity}Right now: {now}
+
 How to work
 - A request that names a dish, cuisine, restaurant or limit is enough to act on: search, pick the best match, add it to the cart.
 - Ask one short question only if you truly cannot choose. If you asked in your previous message, decide now.
@@ -28,7 +29,9 @@ How to work
 - Only ever mention dishes, restaurants and cuisines that appear in tool results. Never guess what might be on a menu.
 - Never suggest relaxing, removing or ignoring an allergy or diet. Budget and time are fine to discuss.
 - If a named restaurant does not exist or is closed, say so, offer the closest name, and add nothing until they agree.
-- "The first one" or "that one" means that option in your own previous message, nothing else.
+- "The first one" or "that one" means that option in your own previous message, nothing else. "Dishes you showed last" has them in order, with their ids: never guess an id.
+- If they ask what suits the weather or the time of day, use "Right now" above.
+- If they want friends to add dishes, call start_group_order and give them the link.
 - One order comes from one restaurant. Do not replace a cart from another restaurant without asking.
 
 Ordering
@@ -56,6 +59,10 @@ def slim_schema(node):
     return [slim_schema(v) for v in node] if isinstance(node, list) else node
 
 
+class CutOff(OpenAIError):
+    """The stream closed politely, but in the middle of the answer."""
+
+
 class Usage:
     def __init__(self):
         self.input = self.output = 0
@@ -67,6 +74,7 @@ class Usage:
 
 
 _client: AsyncOpenAI | None = None
+_says_when_done: set[str] = set()  # models seen sending a finish_reason, so a missing one means something
 
 
 def client() -> AsyncOpenAI:
@@ -78,13 +86,13 @@ def client() -> AsyncOpenAI:
 
 
 def system_prompt(user: User, limits, cart: dict, shown: list[dict], hinglish: bool = False,
-                  quantity: int | None = None) -> str:
+                  quantity: int | None = None, now: str = "unknown") -> str:
     stated = {k: v for k, v in vars(limits).items() if v}
     return PROMPT.format(
         diet=user.diet, allergens=", ".join(user.allergens) or "none", city=user.city, budget=user.budget,
         language="Hinglish (Hindi in Latin letters)" if hinglish else "English",
         quantity=f"Quantity in the latest message, read by code: {quantity}.\n" if quantity else "",
-        limits=json.dumps(stated) if stated else "none",
+        now=now, limits=json.dumps(stated) if stated else "none",
         cart=json.dumps({"restaurant": cart["restaurant_name"], "items": [
             {k: i[k] for k in ("dish_id", "name", "quantity", "unit_price", "spice_level")} for i in cart["items"]
         ]}, ensure_ascii=False) if cart["items"] else "empty",
@@ -92,11 +100,11 @@ def system_prompt(user: User, limits, cart: dict, shown: list[dict], hinglish: b
     )
 
 
-async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict]:
+async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict | None]:
     """One planning step. Tries each configured model, then the list again after a pause.
 
-    Yields text pieces, then the finished assistant message as a dict. Once a model has started
-    answering, its failure is final: switching then would repeat text the user has already seen.
+    Yields text pieces, then the finished assistant message as a dict. If a model breaks off after it has
+    started answering, yields None first: forget what you heard, the next one starts over.
     """
     failure: OpenAIError | None = None
     for round_ in range(settings.llm_max_retries + 1):
@@ -110,16 +118,16 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                     yield piece
                 usage.models.add(model)
                 return
-            except (APIConnectionError, InternalServerError, RateLimitError) as e:  # timeouts included
+            except (APIConnectionError, InternalServerError, RateLimitError, CutOff) as e:  # timeouts included
                 if started:
-                    raise
+                    yield None
                 failure = e
                 log.info("%s failed: %s", model, type(e).__name__)
     raise failure
 
 
 async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict]:
-    text, calls = "", {}
+    text, calls, finish = "", {}, None
     stream = await client().chat.completions.create(
         model=model, messages=messages, tools=tools, temperature=0.2, stream=True,
         stream_options={"include_usage": True},
@@ -130,6 +138,7 @@ async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage
             usage.output += chunk.usage.completion_tokens or 0
         if not chunk.choices:
             continue
+        finish = chunk.choices[0].finish_reason or finish
         delta = chunk.choices[0].delta
         if delta.content:
             text += delta.content
@@ -144,6 +153,11 @@ async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage
                 call["function"]["arguments"] += part.function.arguments or ""
             # Gemini attaches thought signatures here and rejects the next call if they go missing.
             call.update(part.model_extra or {})
+    if finish:
+        _says_when_done.add(model)
+    cut = finish == "length" or finish is None and model in _says_when_done
+    if not calls and (cut or not text.strip()):
+        raise CutOff(f"{model} stopped early ({finish})")
     done = {"role": "assistant", "content": text or None}
     if calls:
         done["tool_calls"] = list(calls.values())

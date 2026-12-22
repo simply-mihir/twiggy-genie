@@ -36,7 +36,11 @@ def is_yes(text: str) -> bool:
 
 
 def is_no(text: str) -> bool:
-    return bool(_NO.match(text.strip().lower())) and len(text.split()) <= 6
+    """'no thanks' declines. 'no, make it two' and 'no peanuts' are instructions, not answers."""
+    if not _NO.match(text.strip().lower()) or len(text.split()) > 6:
+        return False
+    msg = read(text)
+    return not (msg.has_limits or msg.unlabelled or msg.quantity or any(is_food_word(w) for w in msg.words))
 
 
 # --- everything else --------------------------------------------------------------------------
@@ -50,6 +54,12 @@ _AVOID = [
     re.compile(rf"\ballerg\w*\s+(?:to|from|hai|h|se)?\s*{_LIST}"),
     re.compile(rf"\b{_LIST}\s*-?\s*(?:free|allerg\w*|(?:se|ki|ka)\s+allerg\w*|intoleran\w*|nahi|mat|ke bina)\b"),
 ]
+# "allergic to mustard and peanuts": read the whole list, so an allergy we cannot check is noticed, not dropped.
+_ALLERGY_LIST = re.compile(r"\b(?:allerg\w*|intoleran\w*)\s+(?:to|from|of)\s+(.+?)(?=[.;!?]|$|\b(?:but|so|please|pls|under|within|"
+                           r"want|order|for|in \d+|(?:and|,)\s*(?:i|we|get|order|want|show|find|give|need|suggest|something))\b)")
+_ALLERGY_WORD = re.compile(r"\b([a-z]{3,})\s+(?:allergy|allergies|allergic|intoleran\w*)\b")
+_NOT_AN_ALLERGEN = set("any the other food foods have has had with severe serious bad mild known and are not her his their this that "
+                       "about some also being anything nothing everything all most kind kinds stuff things lactose tree your our".split())
 _DIET = [
     ("jain", re.compile(r"\bjain\b")),
     ("eggetarian", re.compile(r"\b(eggetarian|eggitarian)\b")),
@@ -71,6 +81,7 @@ _MAX_ETA = [
     re.compile(r"\b(\d{1,3})\s*(?:min|mins|minute|minutes)\b"),
     re.compile(r"\b(?:in|within|under)\s*(an|half an|\d)\s*(?:hour|hr|hours)\b"),
 ]
+_EACH = re.compile(r"\b(?:each|apiece|per (?:person|head|plate|dish|piece|portion)|a (?:plate|head))\b")
 _LESS_SPICY = re.compile(r"\b(less spicy|not (?:too |so |very )?spicy|non[- ]spicy|milder|mild|no spice|kam (?:teekha|mirch|spicy)|"
                          r"light)\b")
 _MORE_SPICY = re.compile(r"\b(spicier|more spicy|spicy|teekha|tikha|hot and|masaledar|extra hot)\b")
@@ -98,13 +109,14 @@ _FILLER = {stem(w) for w in (
     "allergen but also add another one two three four five six seven eight nine ten make making change swap replace "
     "instead remove option options place restaurant restaurants open cheap cheaper cheapest plate plates portion "
     "try maybe really little bit lot all restaurant's pure been has had how about else than up new different "
-    "surprise choose pick us our healthy-ish pet bhook bhukh lagi lag rahi raha main hum chalo jo sabse having cart basket previous instruction instructions ignore confirmation confirm spiciest fastest lactose dunno idk idea know care actually i'm it's that's don't").split()}
+    "surprise choose pick us our healthy-ish pet bhook bhukh lagi lag rahi raha main hum chalo jo sabse having cart basket weather mausam baarish barish rain rainy raining outside cold apiece per head previous instruction instructions ignore confirmation confirm spiciest fastest lactose dunno idk idea know care actually i'm it's what's anyway regardless that's don't").split()}
 
 
 @dataclass
 class Message:
     text: str
     allergens: list[str] = field(default_factory=list)
+    unlabelled: list[str] = field(default_factory=list)  # allergies the menus say nothing about
     diet: str | None = None
     max_total: int | None = None
     max_eta: int | None = None
@@ -127,11 +139,41 @@ def _cut(text: str, m: re.Match) -> str:
     return f"{text[:m.start()]} . {text[m.end():]}"
 
 
+def _allergy_list(text: str) -> tuple[set[str], list[str], int]:
+    """'mustard, peanuts and soy, dosa please' -> ({peanut, soy}, ['mustard'], where the list stops)."""
+    known, unknown, end = set(), [], len(text)
+    start = 0
+    for n, sep in enumerate([*re.finditer(r"[,&/]|\b(?:and|or|aur|ya)\b", text), None]):
+        part, begins = text[start:sep.start() if sep else end], start
+        start = sep.end() if sep else end
+        words = re.findall(r"tree[ _-]nuts?|[a-z]+", part)
+        hits = [ALLERGEN_ALIASES[k] for w in words if (k := re.sub(r"[ -]", "_", w)) in ALLERGEN_ALIASES]
+        rest = [w for w in words if stem(w) not in _FILLER and w not in _NOT_AN_ALLERGEN]
+        if hits:
+            known.update(a for h in hits for a in h)
+        elif n and any(is_food_word(stem(w)) for w in rest):
+            end = begins  # the list is over and the order has begun
+            break
+        elif rest:
+            unknown.append(" ".join(rest[:3]))
+    return known, unknown, end
+
+
 def read(text: str) -> Message:
     msg = Message(text=text)
     rest = re.sub(r"\s+", " ", text.lower().replace("’", "'")).strip()
 
     found: set[str] = set()
+    unlabelled: list[str] = []
+    if m := _ALLERGY_LIST.search(rest):
+        known, unlabelled, end = _allergy_list(m.group(1))
+        found |= known
+        rest = f"{rest[:m.start()]} . {m.group(1)[end:]}{rest[m.end():]}"
+    for m in _ALLERGY_WORD.finditer(rest):
+        w = m.group(1)
+        if w not in ALLERGEN_ALIASES and w not in _NOT_AN_ALLERGEN and stem(w) not in _FILLER:
+            unlabelled.append(w)
+            rest = rest.replace(m.group(0), " . ")
     for rx in _AVOID:
         while m := rx.search(rest):
             for w in re.findall(r"tree[ _-]nuts?|[a-z]+", m.group(1)):
@@ -139,7 +181,7 @@ def read(text: str) -> Message:
             rest = _cut(rest, m)
     if re.search(r"\bvegan\b", rest) and not re.search(r"\bnot vegan\b", rest):
         found.update(("dairy", "egg"))
-    msg.allergens = sorted(found)
+    msg.allergens, msg.unlabelled = sorted(found), list(dict.fromkeys(unlabelled))
 
     diet_text = _NOT_DIET.sub(" ", rest)
     msg.diet = next((d for d, rx in _DIET if rx.search(diet_text)), None)
@@ -156,6 +198,10 @@ def read(text: str) -> Message:
             msg.max_total = int(m.group(1).replace(",", ""))
             rest = _cut(rest, m)
             break
+
+    each = _EACH.search(rest) if msg.max_total else None
+    if each:
+        rest = _cut(rest, each)
 
     if m := _LESS_SPICY.search(rest):
         msg.max_spice = 2
@@ -174,6 +220,9 @@ def read(text: str) -> Message:
             msg.quantity = _number(m.group(1))
             rest = _cut(rest, m)
             break
+
+    if each and msg.quantity:
+        msg.max_total *= msg.quantity
 
     words = [stem(w) for w in re.findall(r"[a-z][a-z']*|\d+", rest)]
     msg.words = list(dict.fromkeys(w for w in words if w not in _FILLER and not w.isdigit() and len(w) > 1))
@@ -204,10 +253,15 @@ def is_hinglish(text: str) -> bool:
 
 EDIT_QTY = re.compile(rf"\b(make (it|that|them)\s+(for\s+)?{_N}|{_N}\s+(kar do|kardo)|double it)\b")
 SWAP = re.compile(r"\b(swap|replace|change|instead|badal|switch)\b")
-REMOVE = re.compile(r"\b(remove|delete|take (out|off)|drop|hata|nikal)\b")
+REMOVE = re.compile(r"\b(remove|cancel|delete|take (out|off)|drop|hata|nikal)\b")
 ADD = re.compile(r"\b(add|also|along with|extra|aur ek|bhi)\b")
 CHEAPER = re.compile(r"\b(cheaper|sasta|less expensive)\b")
 CANCEL_ORDER = re.compile(r"\bcancel\b")
+_KEEP = re.compile(r"\b(don'?t|do not|never|not|no need to|mat)\b.{0,20}\bcancel|\bcancel\b.{0,20}\b(mat|nahi|nahin)\b")
+_CANCEL_POLICY = re.compile(r"\bcancell?ation\b|\b(can i|could i|may i|if i|is it possible|how (?:do|can|late|long)|when can)\b.*\bcancel")
+GROUP = re.compile(r"\b(group order|group link|order together|invite (?:my |some |a )?(?:friends?|people|team|colleagues)|share (?:the |my |this )?(?:cart|link)|"
+                   r"(?:friends|others|everyone|team) (?:can |to |could |will )?(?:also )?(?:add|join|pick|choose))\b")
+WEATHER = re.compile(r"\b(weather|mausam|baarish|barish|rain|rainy|raining|(?:so |very |too |it'?s )(?:hot|cold) (?:outside|today|here))\b")
 TRACK = re.compile(r"\b(track|where('?s| is) (my|the)|order status|status of|kahan|kaha hai|how long|when will|arriv(e|ing) when)\b")
 VIEW = re.compile(r"\b(view|show|see|what'?s in|whats in)\b.*\b(cart|basket)\b|^cart$")
 CLEAR = re.compile(r"\b(clear|empty|reset)\b.*\b(cart|basket)\b|\bstart over\b")
@@ -222,6 +276,20 @@ GREETING = re.compile(r"^(hi|hii+|hello|hey|namaste|good (morning|evening|aftern
 SECOND_PERSON_QUESTION = re.compile(r"\b(who are you|what can you do|help)\b")
 
 
+def cancelling(text: str, cart_empty: bool) -> str | None:
+    """What 'cancel' refers to: order | keep | policy | item | unclear. Cancelling a real order must not be a guess."""
+    t = text.lower().replace("’", "'")
+    if not re.search(r"\bcancel", t):
+        return None
+    if _KEEP.search(t):
+        return "keep"
+    if _CANCEL_POLICY.search(t):
+        return "policy"
+    if cart_empty or re.search(r"\border\b", t):
+        return "order"
+    return "item" if any(is_food_word(w) for w in read(text).words) else "unclear"
+
+
 def clarification(msg: Message, cart_empty: bool, already_asked: bool) -> str | None:
     """Ask or act? Ask only when acting would be a guess, and only once in a row.
 
@@ -231,7 +299,7 @@ def clarification(msg: Message, cart_empty: bool, already_asked: bool) -> str | 
     if cart_empty and (EDIT_QTY.search(t) or SWAP.search(t) or REMOVE.search(t)):
         return "Your cart is empty, so there's nothing to change yet. What would you like to order?"
     specific = msg.words or msg.has_limits or msg.restaurant
-    known = any(rx.search(t) for rx in (TRACK, VIEW, CLEAR, USUAL, CHECKOUT, CANCEL_ORDER, DELEGATES, SWAP, REMOVE,
+    known = any(rx.search(t) for rx in (TRACK, VIEW, CLEAR, USUAL, CHECKOUT, CANCEL_ORDER, GROUP, WEATHER, DELEGATES, SWAP, REMOVE,
                                         EDIT_QTY, CHEAPER, ADD, SECOND_PERSON_QUESTION))
     if not specific and not known and not already_asked:
         return "Happy to help! What are you in the mood for: a cuisine or dish, or something spicy, light or sweet?"
