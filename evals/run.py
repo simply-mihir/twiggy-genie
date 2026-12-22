@@ -152,6 +152,7 @@ def run_intent(url: str, intent: dict) -> dict:
     return {
         "id": intent["id"], "city": profile["city"], "text": intent["text"], "success": not failures and not violations,
         "failures": failures, "violations": violations, "engine": first["done"].get("engine"),
+        "fell_back": any(t["done"].get("engine") == "rules-fallback" for t in user.turns),
         "tool_calls": sum(t["done"].get("tool_calls", 0) for t in user.turns),
         "latency_ms": [t["ms"] for t in user.turns], "cost_usd": sum(t["done"].get("cost_usd", 0) for t in user.turns),
         "tokens": sum(t["done"].get("tokens_in", 0) + t["done"].get("tokens_out", 0) for t in user.turns),
@@ -165,7 +166,8 @@ def start_server(planner: str):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     env = os.environ | {"PORT": str(port), "DATABASE_URL": f"sqlite:///{tempfile.mkdtemp()}/eval.db", "RATE_LIMITS": "off",
-                        "PUBLIC_URL": f"http://127.0.0.1:{port}", "MCP_URL": f"http://127.0.0.1:{port}/mcp"}
+                        "PUBLIC_URL": f"http://127.0.0.1:{port}", "MCP_URL": f"http://127.0.0.1:{port}/mcp",
+                        "LLM_MAX_RETRIES": "6"}  # wait out free-tier rate limits rather than fall back
     if planner == "rules":
         env |= {"LLM_API_KEY": "", "LLM_MODEL": ""}
     proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "twiggy.api:app", "--port", str(port), "--log-level", "warning"],
@@ -200,20 +202,22 @@ def main() -> int:
             proc.terminate()
 
     lat = sorted(ms for r in rows for ms in r["latency_ms"])
-    engines = {r["engine"] for r in rows}
     n = len(rows)
     summary = {
-        "engine": "llm" if "llm" in engines else "rules", "model": os.environ.get("LLM_MODEL") if health["llm"] else None,
+        "engine": "llm" if health["llm"] else "rules", "model": health.get("model"),
         "intents": n, "task_success": sum(r["success"] for r in rows), "constraint_violations": sum(len(r["violations"]) for r in rows),
         "avg_tool_calls": round(statistics.mean(r["tool_calls"] for r in rows), 1),
         "latency_ms_p50": round(statistics.median(lat)), "latency_ms_p95": lat[int(len(lat) * 0.95) - 1],
         "avg_cost_usd": round(statistics.mean(r["cost_usd"] for r in rows), 6), "avg_tokens": round(statistics.mean(r["tokens"] for r in rows)),
-        "fell_back_to_rules": sum(r["engine"] == "rules-fallback" for r in rows),
+        "fell_back_to_rules": sum(r["fell_back"] for r in rows),
     }
     for r in rows:
         print(f"{'PASS' if r['success'] else 'FAIL'} {r['id']:>2} {r['city']:<10} {r['text'][:46]:<46} "
               f"{', '.join(r['ordered']) or '-'} {'; '.join(r['violations'] + r['failures'])}")
     print("\n" + json.dumps(summary, indent=2))
+    if summary["fell_back_to_rules"]:
+        print(f"\nWARNING: the LLM failed in {summary['fell_back_to_rules']} conversations and rules answered. "
+              "These are not clean LLM numbers: check the key, the model name and your rate limit.")
     out = ROOT / "evals/results" / f"{summary['engine']}.json"
     out.parent.mkdir(exist_ok=True)
     if not ids:

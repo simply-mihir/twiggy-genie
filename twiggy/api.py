@@ -379,7 +379,8 @@ def suggestions(user: Me):
 def healthz():
     with read() as s:
         s.execute(text("SELECT 1"))
-    return {"ok": True, "time": time.time(), "llm": settings.llm_enabled}
+    return {"ok": True, "time": time.time(), "llm": settings.llm_enabled,
+            "model": settings.llm_model if settings.llm_enabled else None}
 
 
 STATIC = ROOT / "twiggy/static"

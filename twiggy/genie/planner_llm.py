@@ -47,7 +47,7 @@ def client() -> AsyncOpenAI:
     global _client
     if _client is None:
         _client = AsyncOpenAI(api_key=settings.llm_api_key, base_url=settings.llm_base_url or None,
-                              timeout=settings.llm_timeout_s, max_retries=2)
+                              timeout=settings.llm_timeout_s, max_retries=settings.llm_max_retries)
     return _client
 
 
