@@ -250,7 +250,7 @@ def test_weather_question_gets_an_idea_not_an_order(monkeypatch, text):
     monkeypatch.setattr(suggest, "weather", lambda city: {"kind": "rainy", "temp_c": 23})
     c = Chat(diet="veg")
     reply = c.say(text)
-    assert "rainy in Bengaluru right now, 23°C" in reply and "Shall I place" in reply and c.orders == []
+    assert "rainy in Bengaluru right now, 23°C" in reply and {"type": "ask"} in c.events and c.orders == []
 
 
 # --- a model that misbehaves on purpose ---
