@@ -196,6 +196,7 @@ async function send(text) {
   function handle(e) {
     if (e.type === "meta") conversation = e.conversation_id;
     if (e.type === "delta") { reply += e.text; body.classList.remove("typing"); body.textContent = reply; ask = /\(yes \/ no\)\s*$/.test(reply); }
+    if (e.type === "replace") { reply = e.text; body.textContent = reply; body.classList.toggle("typing", !reply); }
     if (e.type === "tool") {
       trace.hidden = false;
       const args = argText(e.args);

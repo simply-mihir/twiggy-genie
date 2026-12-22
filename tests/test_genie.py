@@ -218,9 +218,14 @@ def fake_llm(monkeypatch):
         step = state["script"].pop(0) if state["script"] else "Done."
         if isinstance(step, int):
             return JSONResponse({"error": {"message": "down"}}, status_code=step)
+        aloud = step["content"] if isinstance(step, dict) else None
+        step = step["calls"] if isinstance(step, dict) else step
         delta = {"content": step} if isinstance(step, str) else {"tool_calls": [
             {"index": i, "id": f"c{i}", "type": "function", "extra_content": {"google": {"thought_signature": "sig"}},
              "function": {"name": n, "arguments": a if isinstance(a, str) else json.dumps(a)}} for i, (n, a) in enumerate(step)]}
+
+        if aloud:
+            delta["content"] = aloud
 
         async def body():
             base = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "fake"}
@@ -242,6 +247,7 @@ def fake_llm(monkeypatch):
         api_key="k", base_url=f"http://127.0.0.1:{port}/v1", max_retries=0))
     object.__setattr__(settings, "llm_api_key", "k")
     object.__setattr__(settings, "llm_model", "fake")
+    object.__setattr__(settings, "llm_max_retries", 0)
     yield state
     object.__setattr__(settings, "llm_api_key", "")
     object.__setattr__(settings, "llm_model", "")
@@ -271,6 +277,14 @@ def test_llm_never_gets_or_reaches_the_ordering_tools(fake_llm):
     assert "nothing has been ordered yet" in reply
 
 
+def test_text_between_tool_calls_is_withdrawn(fake_llm):
+    fake_llm["script"] = [{"content": "Main ne ", "calls": [("add_to_cart", {"dish_id": "D0001"})]}, "Picked the dosa."]
+    c = Chat("llm")
+    c.say("masala dosa")
+    assert {"type": "replace", "text": ""} in c.events
+    assert "Main ne" not in json.dumps(fake_llm["seen"][0]) and "title" not in fake_llm["seen"][0]["tools"][0]["function"]["parameters"]
+
+
 def test_llm_cannot_drop_an_allergy_or_limit(fake_llm):
     fake_llm["script"] = [
         [("search_restaurants", {"query": "upma", "max_price": 9999, "exclude_allergens": []}),
@@ -295,6 +309,15 @@ def test_llm_garbage_and_loops_end(fake_llm):
     fake_llm["script"] = [[("add_to_cart", "{not json")], [("rm_rf", {})], [("add_to_cart", {"dish_id": ["x"]})]] + [[("view_cart", {})]] * 20
     c = Chat("llm")
     assert "more steps" in c.say("masala dosa") and c.orders == []
+
+
+def test_busy_model_hands_over_to_the_backup(fake_llm):
+    object.__setattr__(settings, "llm_model", "busy, backup")
+    fake_llm["script"] = [503, [("add_to_cart", {"dish_id": "D0001"})], 429, "Picked the dosa."]
+    c = Chat("llm")
+    assert "Shall I place this order?" in c.say("masala dosa")
+    assert [r["model"] for r in fake_llm["seen"]] == ["busy", "backup", "busy", "backup"]
+    assert c.events[-1]["engine"] == "llm" and c.events[-1]["models"] == ["backup"] and c.cart["total"] == 343
 
 
 @pytest.mark.parametrize("script", [[429], [[("search_restaurants", {"query": "dosa"})], 500]])

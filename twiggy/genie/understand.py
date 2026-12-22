@@ -192,6 +192,14 @@ def wants_checkout(text: str, msg: Message) -> bool:
     return is_yes(text) or bool(CHECKOUT.search(text.lower())) and not set(msg.words) - {"checkout", "check", "confirm"}
 
 
+_HINGLISH = set("mujhe kuch chahiye hai kya nahi haan accha acha mera meri aur wala wali karo kardo dena mangwa mangwao "
+                "bhai yaar khana teekha meetha sasta jaldi andar bina kaha kahan bhook thoda".split())
+
+
+def is_hinglish(text: str) -> bool:
+    return bool(_HINGLISH & set(re.findall(r"[a-z]+", text.lower())))
+
+
 # --- what kind of message is it ---------------------------------------------------------------
 
 EDIT_QTY = re.compile(rf"\b(make (it|that|them)\s+(for\s+)?{_N}|{_N}\s+(kar do|kardo)|double it)\b")

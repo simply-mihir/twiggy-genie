@@ -49,7 +49,7 @@ Anything more specific is enough to act on, because acting is cheap: it only fil
 
 ## Two planners
 
-The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the cart so that a limit breaks, it gets one chance to fix that. The rule planner covers the common requests without a model. It takes over if the provider fails before the cart has changed; if the cart has already changed, Genie shows it instead of adding more. Both use the same guarded tool caller, so neither can break a rule.
+The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the cart so that a limit breaks, it gets one chance to fix that. The rule planner covers the common requests without a model. It takes over if every configured model fails before the cart has changed; if the cart has already changed, Genie shows it instead of adding more. Both use the same guarded tool caller, so neither can break a rule.
 
 ## Data and ETA
 
@@ -66,7 +66,14 @@ The first full run scored 38 of 40.
 - **#15, "chicken biryani for two" in Delhi.** Genie put a Chicken Kathi Roll in the cart without asking. Search matched words against restaurant names as well, and the roll was sold by a place with "Biryani" in its name. Names in this dataset say little about the food: Dosa Junction 7 sells desserts. Now one food word in a restaurant's name does not count as a match, Genie says there is no chicken biryani in Delhi and offers alternatives, and a regression test covers it.
 - **#34, "a dessert under 150" in Hyderabad.** Genie declined, and the grader marked it wrong. Hyderabad has no safe dish at ₹150 or less, so the grader was at fault. It now works out from the data whether a request can be met.
 
-The more useful failures came after the evals reached 40 of 40, from using the app and from 24 conversations worded differently from the intents:
+**With a real LLM**, the first run looked like 39 of 40. Reading the transcripts showed the grader was too kind, and under stricter rules that run scores 34. What went wrong, and what changed:
+
+- **It made things up when a search came back empty**: dishes nobody sells, cuisines the city does not have, even "try relaxing your allergy". The prompt was not the real problem; the tool gave it nothing true to say. An empty `search_restaurants` result now carries real `alternatives` (safe, within the same limits) and `cuisines_available`.
+- **It swapped the nonexistent "Spice House 7" for "Spice Kitchen 79" without saying so.** The search note now says to name what is missing and ask before adding.
+- **It lost "do plate" (two plates).** The host already parses quantities, so it now passes the number along.
+- **The first model I chose was unusable on the free tier**: `gemini-3.8-flash` failed 6 of 6 test calls. Genie now takes a list of models and moves to the next when one is busy.
+
+The most useful rule-planner failures came after the evals reached 40 of 40, from using the app and from 24 conversations worded differently from the intents:
 
 - After "under ₹300", "make it two" went over the limit and "yes" led nowhere. Genie now offers to go over that limit, and still needs a separate yes to order.
 - Without an LLM, Genie treated "is the biryani spicy?" as an order, could not take two dishes in one message, ignored "cheapest", and said a closed restaurant did not exist. All are fixed and tested.

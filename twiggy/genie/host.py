@@ -86,7 +86,7 @@ class Turn:
         if r.ok and name == "search_restaurants":
             self.state["shown"] = [
                 {"id": d["id"], "name": d["name"], "price": d["price"], "restaurant": h["name"]}
-                for h in r.data["restaurants"][:4] for d in h["dishes"][:2]
+                for h in (r.data["restaurants"] or r.data["alternatives"])[:4] for d in h["dishes"][:2]
             ]
         if r.ok and name in ("track_order", "cancel_order"):
             self.events.append({"type": "order", "order": r.data})
@@ -161,14 +161,17 @@ class Turn:
         self.say(f"Cancelled your order from {r.data['restaurant_name']}." if r.ok else r.message)
 
 
-async def _llm(turn: Turn, history: list[dict], usage: planner_llm.Usage) -> AsyncIterator[dict]:
+async def _llm(turn: Turn, history: list[dict], usage: planner_llm.Usage, quantity: int | None) -> AsyncIterator[dict]:
     tools = [t for t in await turn.tools.schemas() if t["function"]["name"] != "cancel_order"]
     allowed = {t["function"]["name"] for t in tools}
+    tools = [planner_llm.slim_schema(t) for t in tools]
     messages = [{"role": "system", "content": planner_llm.system_prompt(
-        turn.user, turn.limits, turn.cart, turn.state.get("shown", []))}, *history]
+        turn.user, turn.limits, turn.cart, turn.state.get("shown", []),
+        any(understand.is_hinglish(m["content"]) for m in history[-3:] if m["role"] == "user"), quantity)}, *history]
     may_retry = not turn.cart["items"]  # an edit the user asked for is theirs to decide, not the model's to undo
     for _ in range(settings.max_tool_rounds):
         final: dict = {}
+        said_before = turn.reply
         async for piece in planner_llm.stream_reply(messages, tools, usage):
             if isinstance(piece, dict):
                 final = piece
@@ -177,6 +180,9 @@ async def _llm(turn: Turn, history: list[dict], usage: planner_llm.Usage) -> Asy
                 yield {"type": "delta", "text": piece}
         messages.append(final)
         if calls := final.get("tool_calls"):
+            if turn.reply != said_before:  # thinking aloud between tools is not part of the answer
+                turn.reply = said_before
+                yield {"type": "replace", "text": said_before}
             for c in calls:
                 name = c["function"]["name"]
                 try:
@@ -191,7 +197,7 @@ async def _llm(turn: Turn, history: list[dict], usage: planner_llm.Usage) -> Asy
                     for e in turn.drain():
                         yield e
                 messages.append({"role": "tool", "tool_call_id": c["id"],
-                                 "content": json.dumps(content, ensure_ascii=False)[:12000]})
+                                 "content": json.dumps(planner_llm.compact(content), ensure_ascii=False)[:12000]})
             continue
         if turn.changed and turn.cart["items"]:
             problem = await turn.preview() if may_retry else await turn.show_preview()
@@ -281,7 +287,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
                 engine = "llm"
                 past = [{"role": m["role"], "content": m["content"]} for m in history[-12:]]
                 try:
-                    async for e in _llm(turn, [*past, {"role": "user", "content": text}], usage):
+                    async for e in _llm(turn, [*past, {"role": "user", "content": text}], usage, msg.quantity):
                         for queued in turn.drain():
                             yield queued
                         yield e
@@ -309,4 +315,4 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
         await to_thread.run_sync(auth.revoke, token)
 
     yield {"type": "done", "engine": engine, "tool_calls": turn.tools.calls, "ms": round((time.perf_counter() - t0) * 1000),
-           "tokens_in": usage.input, "tokens_out": usage.output, "cost_usd": round(usage.cost, 6)}
+           "tokens_in": usage.input, "tokens_out": usage.output, "models": sorted(usage.models), "cost_usd": round(usage.cost, 6)}

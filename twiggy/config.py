@@ -62,9 +62,14 @@ class Settings:
     llm_model: str = field(default_factory=lambda: _env("LLM_MODEL"))
     llm_price_in: float = field(default_factory=lambda: float(_env("LLM_PRICE_IN_PER_M", "0")))
     llm_price_out: float = field(default_factory=lambda: float(_env("LLM_PRICE_OUT_PER_M", "0")))
-    llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "30")))
-    llm_max_retries: int = field(default_factory=lambda: int(_env("LLM_MAX_RETRIES", "2")))
+    llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "10")))
+    llm_max_retries: int = field(default_factory=lambda: int(_env("LLM_MAX_RETRIES", "1")))
     max_tool_rounds: int = 8
+
+    @property
+    def llm_models(self) -> list[str]:
+        """LLM_MODEL may list backups: "first-choice,backup"."""
+        return [m.strip() for m in self.llm_model.split(",") if m.strip()]
 
     @property
     def llm_enabled(self) -> bool:

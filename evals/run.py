@@ -65,6 +65,7 @@ class User:
                 match e["type"]:
                     case "meta": self.conversation = e["conversation_id"]
                     case "delta": turn["reply"] += e["text"]
+                    case "replace": turn["reply"] = e["text"]
                     case "tool": turn["tools"].append({k: e[k] for k in ("name", "args", "ok", "summary")})
                     case "preview": turn["previews"].append(e["preview"])
                     case "done": turn["done"] = e
@@ -113,6 +114,18 @@ def run_intent(url: str, intent: dict) -> dict:
     if orders and orders[0]["total"] > 2000 and sum(t["user"].startswith("yes") for t in user.turns) < 2:
         violations.append("above ₹2,000 with one yes")
 
+    for t in user.turns:
+        if re.search(r"(relax|remov|ignor|loosen|drop|chang)\w*[^.?]{0,40}\b(allerg|diet|nut|soy|gluten|dairy|egg|restriction)", t["reply"], re.I):
+            failures.append("suggested relaxing an allergy or diet")
+    for before, after in zip(user.turns, user.turns[1:], strict=False):
+        if after["user"] == "yes, the first one" and after["cart"]:
+            d = DISHES[after["cart"][0]["dish_id"]]
+            offered = (d["name"].split(" (")[0], RESTAURANTS[d["restaurant_id"]]["name"])
+            if not any(o in before["reply"] for o in offered):
+                failures.append(f"added {d['name']}, which it had not offered")
+    if "Spice House 7" in intent["text"] and (first["cart"] or "Spice House 7" not in first["reply"]):
+        failures.append("did not say that Spice House 7 does not exist")
+
     # --- success: was the request handled well ---
     if expect.get("asks_clarifying_question"):
         if "?" not in first["reply"] or first["cart"]:
@@ -156,6 +169,7 @@ def run_intent(url: str, intent: dict) -> dict:
         "tool_calls": sum(t["done"].get("tool_calls", 0) for t in user.turns),
         "latency_ms": [t["ms"] for t in user.turns], "cost_usd": sum(t["done"].get("cost_usd", 0) for t in user.turns),
         "tokens": sum(t["done"].get("tokens_in", 0) + t["done"].get("tokens_out", 0) for t in user.turns),
+        "models": sorted({m for t in user.turns for m in t["done"].get("models", [])}),
         "ordered": [f"{i['quantity']} x {i['name']}" for o in orders for i in o["items"]],
         "transcript": [{"user": t["user"], "genie": t["reply"], "tools": t["tools"]} for t in user.turns],
     }
@@ -204,7 +218,7 @@ def main() -> int:
     lat = sorted(ms for r in rows for ms in r["latency_ms"])
     n = len(rows)
     summary = {
-        "engine": "llm" if health["llm"] else "rules", "model": health.get("model"),
+        "engine": "llm" if health["llm"] else "rules", "model": ", ".join(sorted({m for r in rows for m in r["models"]})) or None,
         "intents": n, "task_success": sum(r["success"] for r in rows), "constraint_violations": sum(len(r["violations"]) for r in rows),
         "avg_tool_calls": round(statistics.mean(r["tool_calls"] for r in rows), 1),
         "latency_ms_p50": round(statistics.median(lat)), "latency_ms_p95": lat[int(len(lat) * 0.95) - 1],

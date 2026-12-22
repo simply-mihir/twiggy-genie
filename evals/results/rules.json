@@ -5,9 +5,9 @@
   "intents": 40,
   "task_success": 40,
   "constraint_violations": 0,
-  "avg_tool_calls": 5.9,
-  "latency_ms_p50": 242,
-  "latency_ms_p95": 629,
+  "avg_tool_calls": 5.6,
+  "latency_ms_p50": 230,
+  "latency_ms_p95": 724,
   "avg_cost_usd": 0.0,
   "avg_tokens": 0,
   "fell_back_to_rules": 0
@@ -24,11 +24,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    648,
-    142
+    684,
+    159
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Mysore Masala Dosa (Regular)"
    ],
@@ -106,11 +107,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    579,
-    181
+    644,
+    173
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Rava Upma (Combo)"
    ],
@@ -173,14 +175,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    929,
-    225,
-    213
+    1073,
+    228,
+    175
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Masala Dosa (Large)"
    ],
@@ -197,15 +200,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 23 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance"
-       },
-       "ok": true,
-       "summary": "112 safe dishes at 5 places, 51 withheld for your diet or allergies"
       }
      ]
     },
@@ -256,10 +250,11 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    434
+    415
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [],
    "transcript": [
     {
@@ -280,13 +275,14 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    379,
-    218,
-    225,
-    206
+    486,
+    213,
+    213,
+    180
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "10 x Kadai Paneer (Special)"
    ],
@@ -365,12 +361,13 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    386,
-    242,
-    175
+    416,
+    214,
+    138
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Gulab Jamun (Regular)"
    ],
@@ -437,11 +434,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    543,
-    191
+    475,
+    211
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Idli Sambar (Combo)"
    ],
@@ -516,11 +514,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    463,
-    193
+    351,
+    116
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "2 x Hyderabadi Chicken Biryani"
    ],
@@ -580,11 +579,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    431,
-    162
+    477,
+    189
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Paneer Butter Masala (Combo)"
    ],
@@ -655,14 +655,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    629,
-    233,
-    356
+    535,
+    231,
+    210
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Idli Sambar (Large)"
    ],
@@ -682,18 +683,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance",
-        "exclude_allergens": [
-         "soy"
-        ]
-       },
-       "ok": true,
-       "summary": "76 safe dishes at 5 places, 197 withheld for your diet or allergies"
       }
      ]
     },
@@ -751,10 +740,11 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    147
+    88
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [],
    "transcript": [
     {
@@ -773,14 +763,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    566,
-    371,
-    163
+    617,
+    218,
+    220
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Masala Dosa (Large)"
    ],
@@ -797,15 +788,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 4 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance"
-       },
-       "ok": true,
-       "summary": "120 safe dishes at 5 places, 29 withheld for your diet or allergies"
       }
      ]
     },
@@ -856,11 +838,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    351,
-    353
+    347,
+    202
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Peanut Chikki (Special)"
    ],
@@ -923,11 +906,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    549,
-    143
+    442,
+    274
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Veg Dum Biryani (Combo)"
    ],
@@ -1002,12 +986,13 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    346,
-    232,
-    175
+    402,
+    224,
+    179
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "2 x Chicken Kathi Roll (Special)"
    ],
@@ -1074,11 +1059,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    525,
-    146
+    529,
+    155
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Idli Sambar (Large)"
    ],
@@ -1149,14 +1135,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    588,
-    263,
-    238
+    497,
+    260,
+    223
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Gulab Jamun (Regular)"
    ],
@@ -1176,18 +1163,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 125 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance",
-        "exclude_allergens": [
-         "soy"
-        ]
-       },
-       "ok": true,
-       "summary": "100 safe dishes at 5 places, 195 withheld for your diet or allergies"
       }
      ]
     },
@@ -1245,10 +1220,11 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    84
+    133
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [],
    "transcript": [
     {
@@ -1267,14 +1243,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    558,
-    258,
-    239
+    406,
+    298,
+    205
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Idli Sambar (Combo)"
    ],
@@ -1291,15 +1268,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 12 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance"
-       },
-       "ok": true,
-       "summary": "116 safe dishes at 5 places, 49 withheld for your diet or allergies"
       }
      ]
     },
@@ -1348,14 +1316,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    261,
-    287,
-    176
+    205,
+    306,
+    124
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Pani Puri"
    ],
@@ -1373,16 +1342,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance",
-        "max_price": 150
-       },
-       "ok": true,
-       "summary": "21 safe dishes at 2 places, 4 withheld for your diet or allergies"
       }
      ]
     },
@@ -1435,11 +1394,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    479,
-    173
+    512,
+    185
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Vada Pav"
    ],
@@ -1514,11 +1474,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    425,
-    157
+    440,
+    140
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "2 x Hyderabadi Chicken Biryani (Combo)"
    ],
@@ -1578,11 +1539,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    387,
-    195
+    415,
+    123
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Jeera Rice"
    ],
@@ -1653,14 +1615,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    661,
-    245,
-    183
+    530,
+    229,
+    170
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Masala Dosa (Large)"
    ],
@@ -1680,18 +1643,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 25 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance",
-        "exclude_allergens": [
-         "soy"
-        ]
-       },
-       "ok": true,
-       "summary": "80 safe dishes at 5 places, 210 withheld for your diet or allergies"
       }
      ]
     },
@@ -1749,10 +1700,11 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    197
+    77
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [],
    "transcript": [
     {
@@ -1771,14 +1723,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    721,
-    253,
-    205
+    439,
+    247,
+    161
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Mutton Biryani"
    ],
@@ -1795,15 +1748,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 5 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance"
-       },
-       "ok": true,
-       "summary": "112 safe dishes at 5 places, 33 withheld for your diet or allergies"
       }
      ]
     },
@@ -1854,11 +1798,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    212,
-    100
+    352,
+    173
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Gulab Jamun (Combo)"
    ],
@@ -1921,11 +1866,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    415,
-    190
+    360,
+    167
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Idli Sambar (Large)"
    ],
@@ -2000,12 +1946,13 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    421,
-    208,
-    246
+    454,
+    252,
+    271
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "2 x Butter Chicken (Special)"
    ],
@@ -2072,11 +2019,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    583,
-    158
+    488,
+    222
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Medu Vada (Special)"
    ],
@@ -2147,14 +2095,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    577,
-    243,
-    174
+    730,
+    339,
+    245
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Idli Sambar (Combo)"
    ],
@@ -2174,18 +2123,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 75 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance",
-        "exclude_allergens": [
-         "soy"
-        ]
-       },
-       "ok": true,
-       "summary": "108 safe dishes at 5 places, 143 withheld for your diet or allergies"
       }
      ]
     },
@@ -2243,10 +2180,11 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    205
+    132
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [],
    "transcript": [
     {
@@ -2265,14 +2203,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    686,
-    320,
-    253
+    720,
+    242,
+    167
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Aloo Paratha (Large)"
    ],
@@ -2289,15 +2228,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 16 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance"
-       },
-       "ok": true,
-       "summary": "113 safe dishes at 5 places, 46 withheld for your diet or allergies"
       }
      ]
     },
@@ -2346,12 +2276,13 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 3,
+   "tool_calls": 2,
    "latency_ms": [
-    264
+    308
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [],
    "transcript": [
     {
@@ -2362,16 +2293,6 @@
        "name": "search_restaurants",
        "args": {
         "query": "dessert",
-        "sort": "relevance",
-        "max_price": 150
-       },
-       "ok": true,
-       "summary": "0 safe dishes at 0 places"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
         "sort": "relevance",
         "max_price": 150
        },
@@ -2393,11 +2314,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    454,
-    225
+    757,
+    194
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Schezwan Fried Rice (Combo)"
    ],
@@ -2472,11 +2394,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    506,
-    214
+    779,
+    224
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "2 x Hyderabadi Chicken Biryani (Large)"
    ],
@@ -2536,11 +2459,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    578,
-    206
+    724,
+    205
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Idli Sambar (Combo)"
    ],
@@ -2611,14 +2535,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 8,
+   "tool_calls": 7,
    "latency_ms": [
-    371,
-    120,
-    126
+    771,
+    152,
+    134
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Veg Dum Biryani (Combo)"
    ],
@@ -2638,18 +2563,6 @@
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 25 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "",
-        "sort": "relevance",
-        "exclude_allergens": [
-         "soy"
-        ]
-       },
-       "ok": true,
-       "summary": "67 safe dishes at 5 places, 190 withheld for your diet or allergies"
       }
      ]
     },
@@ -2707,10 +2620,11 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    160
+    128
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [],
    "transcript": [
     {
@@ -2731,12 +2645,13 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    177,
-    133,
+    315,
+    154,
     58
    ],
    "cost_usd": 0.0,
    "tokens": 0,
+   "models": [],
    "ordered": [
     "1 x Lemon Rice"
    ],

@@ -153,13 +153,22 @@ def search(
     if hits and match == "exact":
         note = "All results are open, deliver to the user and are safe for their diet and allergens."
     elif hits:
-        note = "Nothing matched the whole query. These are the closest safe options; tell the user so."
+        note = ("Nothing matched the whole query. These are only the closest safe options: tell the user what is "
+                "missing and let them choose before adding anything.")
     elif blocked:
-        note = "Every match clashes with the user's diet or allergens. Explain that and offer something else."
+        note = "Every match clashes with the user's diet or allergens. Explain that and offer from alternatives."
     else:
-        note = f"Nothing in {user.city} matches these filters. Say so and suggest relaxing one of them."
+        note = f"Nothing in {user.city} matches these filters. Say so and offer from alternatives."
     if shut:
         note = f"{', '.join(shut)} is closed and cannot take orders. {note}"
+    alternatives, cuisines = [], []
+    if not hits:
+        if query or cuisine or min_spice or max_spice or min_rating:
+            alternatives = search(user, diet=diet, exclude_allergens=allergens, max_price=max_price,
+                                  max_eta_minutes=max_eta_minutes, limit=3, dishes_per_restaurant=1).restaurants
+        with read() as s:
+            cuisines = sorted(s.scalars(select(Restaurant.cuisine).distinct().where(
+                Restaurant.city == user.city, Restaurant.is_open.is_(True))))
     applied = {"city": user.city, "diet": diet, "exclude_allergens": allergens, "open_now": True}
     applied |= {k: v for k, v in dict(
         query=query, cuisine=cuisine, veg_only=veg_only, min_price=min_price, max_price=max_price,
@@ -167,6 +176,7 @@ def search(
     ).items() if v not in (None, "", False)}
     return SearchOut(restaurants=hits, match=match, blocked_for_user=len(blocked), blocked_examples=examples[:3],
                      closed_restaurants=shut,
+                     alternatives=alternatives, cuisines_available=cuisines,
                      applied=applied, note=note)
 
 
@@ -182,5 +192,10 @@ def get_menu(user: User, restaurant_id: str, *, only_safe: bool = False, diet: s
     out = RestaurantOut(**restaurant_out(r, user))
     items = [dish_out(d, out.travel_minutes, check_dish(d, diet, allergens)) for d in dishes]
     text, redacted = sanitize(r.description)
-    return MenuOut(restaurant=out, deliverable=r.is_open and r.city == user.city, description=text,
+    note = ""
+    if not r.is_open:
+        note = f"{r.name} is CLOSED and cannot take orders. Do not offer its dishes; search for another place."
+    elif r.city != user.city:
+        note = f"{r.name} is in {r.city} and does not deliver to {user.city}. Do not offer its dishes."
+    return MenuOut(restaurant=out, deliverable=not note, note=note, description=text,
                    description_redacted=redacted, dishes=[i for i in items if i.safe_for_user or not only_safe])

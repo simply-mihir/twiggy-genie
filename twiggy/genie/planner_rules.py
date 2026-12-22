@@ -215,13 +215,10 @@ class RulePlanner:
             why = f"I couldn't find {wish} in {self.user.city}{limits}."
         else:
             why = f"Nothing in {self.user.city} fits those limits right now."
-        close = found if found.get("restaurants") else {}
+        close = found.get("restaurants") or found.get("alternatives")
         if not close:
-            # Drop what was asked for but keep every limit: safe, affordable, on time.
-            close = await self._search(msg, qty, query="", min_spice=None, max_spice=None)
-        if not close.get("restaurants"):
             return f"{why} Try a higher budget or a longer delivery time."
-        return f"{why} Safe options instead: {self._offer(close['restaurants'], qty)}"
+        return f"{why} Safe options instead: {self._offer(close, qty)}"
 
     async def _from_restaurant(self, msg: Message, qty: int) -> str:
         name = msg.restaurant

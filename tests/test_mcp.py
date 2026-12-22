@@ -100,6 +100,20 @@ def test_search_says_when_the_named_place_is_closed(client):
     assert client().call("search_restaurants", query="biryani")["closed_restaurants"] == []
 
 
+def test_empty_search_offers_real_safe_alternatives(client, dishes):
+    out = client(diet="veg", allergens=["soy"], city="Hyderabad").call("search_restaurants", cuisine="Chinese", max_price=300)
+    assert out["restaurants"] == [] and "Chinese" not in out["cuisines_available"]
+    picks = [d for r in out["alternatives"] for d in r["dishes"]]
+    by_id = {d["id"]: d for d in dishes}
+    assert picks and all(by_id[d["id"]]["veg_type"] == "veg" and "soy" not in d["allergens"] and d["price"] <= 300 for d in picks)
+
+
+def test_menu_of_a_closed_place_says_so(client):
+    menu = client().call("get_menu", restaurant_id="R013")
+    assert not menu["deliverable"] and "CLOSED" in menu["note"]
+    assert client().call("get_menu", restaurant_id="R001")["note"] == ""
+
+
 def test_wildcards_in_cuisine_do_not_leak(client):
     assert client().call("search_restaurants", cuisine="%")["restaurants"] == []
 

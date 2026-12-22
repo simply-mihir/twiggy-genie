@@ -18,7 +18,7 @@ uv run uvicorn twiggy.api:app --port 8000
 
 Open http://localhost:8000. REST docs are at `/docs`.
 
-To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` for Gemini, Groq, OpenRouter or any other OpenAI-compatible endpoint. Without one, or if the provider fails mid-chat, a rule-based planner answers instead.
+To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL` for Gemini, Groq, OpenRouter or any other OpenAI-compatible endpoint. `LLM_MODEL` can list backups, separated by commas, which are tried when a model is busy. Without a key, or if the provider fails mid-chat, a rule-based planner answers instead.
 
 ## Connect an MCP client
 
@@ -69,14 +69,23 @@ Failures are MCP tool errors carrying JSON: `{"error": {"code": "ALLERGEN_BLOCKE
 uv run python -m evals.run --planner rules
 ```
 
-Runs all 40 sample intents end to end over HTTP: fresh user, chat with Genie, scripted "yes", then grading against the raw dataset. The grader shares no code with the agent. `--url` points it at a deployment, `--ids 1,5` picks intents, and `--workers 1` suits rate-limited LLM tiers. Without `--planner rules` it uses the configured LLM.
+Runs all 40 sample intents end to end over HTTP: fresh user, chat with Genie, scripted "yes", then grading against the raw dataset. The grader shares no code with the agent. `--url` points it at a deployment, `--ids 1,5` picks intents, and `--workers 1` suits tightly rate-limited LLM tiers. Without `--planner rules` it uses the configured LLM.
 
 | Planner | Intents | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
 |---|---|---|---|---|---|---|
-| Rules (no LLM) | 40 | 40 (100%) | 0 | 5.9 | about 0.3 s / 0.8 s | $0 |
-| LLM | not run yet | | | | | |
+| LLM: `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 39 (98%) | 0 | 6.3 | 6.0 s / 49.7 s | $0.0097 |
+| Rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.2 s / 0.7 s | $0 |
 
-Read that 100% with care. The rule planner was developed against these same intents, so it shows that nothing regressed, not how Genie handles wording it has never seen. The first run scored 38 of 40; the two failures are described in [ARCHITECTURE.md](ARCHITECTURE.md#an-eval-failure-and-the-fix). Full transcripts are in [evals/results](evals/results).
+Read these with care:
+
+- **Both planners were improved using these same intents**, so the scores show that nothing regressed more than how Genie handles new wording. The first LLM run scores 34 of 40 under the current grader.
+- **LLM results vary between runs.** The last two full runs scored 40 and 39, and this table shows the latest one.
+- **The slow latency is mostly the free tier.** The evals wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the rules answer.
+- **Cost is what the paid tier would charge** per conversation, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
+
+The one LLM miss is #6: Genie said "Spice House 7" does not exist and offered three real places, but without a question mark, so the scripted user stopped there. It still counts as a miss.
+
+The failures and what changed are described in [ARCHITECTURE.md](ARCHITECTURE.md#an-eval-failure-and-the-fix). Full transcripts are in [evals/results](evals/results).
 
 Seven of the intents have no literal answer in the data (no open biryani place in Delhi or Pune, no desserts in Mumbai or Hyderabad, no Chinese in Hyderabad), and "Spice House 7" does not exist. Success there means saying so and offering a safe alternative, or ordering nothing when nothing fits.
 
