@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='9' fill='%230b6b43'/><path d='M9 21c0-7 5-11 14-11 0 8-5 12-11 12M9 24c1-5 4-8 8-9' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round'/></svg>">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<section id="auth" hidden>
+  <div class="auth-card">
+    <h1>Twiggy</h1>
+    <p>Tell Genie what you feel like eating. It knows your diet, your allergies and your budget, and never orders without a yes.</p>
+    <form id="auth-form" novalidate>
+      <label>Email <input name="email" type="email" autocomplete="email" required></label>
+      <label>Password <input name="password" type="password" autocomplete="current-password" minlength="8" required></label>
+      <div id="signup-fields" hidden></div>
+      <p class="error" role="alert"></p>
+      <button class="primary" type="submit">Log in</button>
+    </form>
+    <button class="link" id="auth-switch" type="button">New here? Create an account</button>
+  </div>
+</section>
+
+<div id="app" hidden>
+  <header>
+    <strong class="brand">Twiggy</strong>
+    <span id="who"></span>
+    <button id="new-chat" type="button">New chat</button>
+    <button id="open-profile" type="button">Profile</button>
+  </header>
+  <main>
+    <section class="chat" aria-label="Chat with Genie">
+      <div id="log" role="log" aria-live="polite"></div>
+      <div id="chips"></div>
+      <form id="composer">
+        <button type="button" id="mic" aria-label="Speak your order" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+        </button>
+        <input id="message" maxlength="1000" autocomplete="off" placeholder="Something spicy under ₹300, no peanuts" aria-label="Message">
+        <button class="primary" type="submit">Send</button>
+      </form>
+    </section>
+    <aside>
+      <section id="cart" aria-label="Cart"></section>
+      <section id="order" aria-label="Latest order" hidden></section>
+    </aside>
+  </main>
+</div>
+
+<dialog id="profile">
+  <form id="profile-form" novalidate>
+    <h2>Your profile</h2>
+    <div id="profile-fields"></div>
+    <p class="error" role="alert"></p>
+    <div class="row"><button class="primary" type="submit">Save</button><button type="button" id="close-profile">Close</button></div>
+  </form>
+  <hr>
+  <h2>Use Twiggy in another assistant</h2>
+  <p>Add this MCP server to Claude, Cursor or MCP Inspector with a token as the bearer header.</p>
+  <code id="mcp-url"></code>
+  <button type="button" id="make-token">Create token</button>
+  <div id="new-token" hidden><p>Copy it now. It is shown once and lasts 30 days.</p><code></code></div>
+  <ul id="tokens"></ul>
+  <hr>
+  <label class="check" id="speak-label" hidden><input type="checkbox" id="speak"> Read replies aloud</label>
+  <button type="button" id="logout">Log out</button>
+</dialog>
+<script type="module" src="/static/app.js"></script>
+</body>
+</html>
