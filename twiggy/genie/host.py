@@ -259,7 +259,7 @@ async def route(_: State, runtime: Run) -> dict:
         return {"next": "group"}
     if not empty and understand.wants_checkout(text, msg):
         return {"next": "preview"}
-    if empty and understand.WEATHER.search(low) and not msg.words:
+    if empty and understand.WEATHER.search(low) and not any(map(understand.is_food_word, msg.words)):
         return {"next": "suggest"}
     if understand.clarification(msg, empty, asked_before):
         return {"next": "ask"}

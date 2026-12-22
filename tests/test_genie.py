@@ -244,11 +244,12 @@ def test_group_link_from_chat():
     assert "/g/" in c.say("I want my friends to add their dishes") and any(e["type"] == "group" for e in c.events)
 
 
-def test_weather_question_gets_an_idea_not_an_order(monkeypatch):
+@pytest.mark.parametrize("text", ["what's good in this weather?", "mausam ke hisaab se kuch suggest karo"])
+def test_weather_question_gets_an_idea_not_an_order(monkeypatch, text):
     from twiggy.services import suggest
     monkeypatch.setattr(suggest, "weather", lambda city: {"kind": "rainy", "temp_c": 23})
     c = Chat(diet="veg")
-    reply = c.say("what's good in this weather?")
+    reply = c.say(text)
     assert "rainy in Bengaluru right now, 23°C" in reply and "Shall I place" in reply and c.orders == []
 
 
