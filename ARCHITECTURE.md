@@ -66,7 +66,12 @@ The first full run scored 38 of 40.
 - **#15, "chicken biryani for two" in Delhi.** Genie put a Chicken Kathi Roll in the cart without asking. Search matched words against restaurant names as well, and the roll was sold by a place with "Biryani" in its name. Names in this dataset say little about the food: Dosa Junction 7 sells desserts. Now one food word in a restaurant's name does not count as a match, Genie says there is no chicken biryani in Delhi and offers alternatives, and a regression test covers it.
 - **#34, "a dessert under 150" in Hyderabad.** Genie declined, and the grader marked it wrong. Hyderabad has no safe dish at ₹150 or less, so the grader was at fault. It now works out from the data whether a request can be met.
 
-A third problem came from using the app, not from the evals: after "under ₹300", "make it two" went over the limit and "yes" led nowhere. Genie now offers to go over that limit, and still needs a separate yes to order.
+The more useful failures came after the evals reached 40 of 40, from using the app and from 24 conversations worded differently from the intents:
+
+- After "under ₹300", "make it two" went over the limit and "yes" led nowhere. Genie now offers to go over that limit, and still needs a separate yes to order.
+- Without an LLM, Genie treated "is the biryani spicy?" as an order, could not take two dishes in one message, ignored "cheapest", and said a closed restaurant did not exist. All are fixed and tested.
+
+No safety rule broke in any of them: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
 
 ## Scaling, and known limits
 

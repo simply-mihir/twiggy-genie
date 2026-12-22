@@ -46,7 +46,53 @@ class RulePlanner:
                 return await self._remove(msg)
             if u.EDIT_QTY.search(t):
                 return await self._quantity(msg)
+        if u.QUESTION.search(t.strip()) and msg.words:
+            return await self._answer(msg)
+        dishes = u.split_dishes(msg)
+        if len(dishes) > 1 and not msg.restaurant:
+            return await self._several(dishes)
         return await self._order(msg)
+
+    # --- questions ---
+
+    async def _answer(self, msg: Message) -> str:
+        found = await self._search(Message(text=msg.text, words=[w for w in msg.words if u.is_food_word(w)]), 1)
+        if not found.get("restaurants") or found["match"] != "exact":
+            why = f" ({found['blocked_examples'][0]})" if found.get("blocked_examples") else ""
+            return f"I don't see one you can order right now{why}. Shall I look for something else?"
+        h = found["restaurants"][0]
+        d = h["dishes"][0]
+        self.state["offer"] = {"dish_id": d["id"], "quantity": 1, "replace_cart": False}
+        labels = ", ".join(a.replace("_", " ") for a in d["allergens"]) or "no labelled allergens"
+        return (f"{_say_dish(d, h['name'])}: spice {d['spice_level']}/5, rated {d['rating']}, {labels}. "
+                "Shall I add it?")
+
+    # --- several dishes at once ---
+
+    async def _several(self, dishes: list[tuple[list[str], int]]) -> str:
+        """One order is one restaurant, so look for a place that has everything."""
+        places: dict[str, int] = {}
+        for words, _ in dishes:
+            found = (await self.act("search_restaurants", {"query": " ".join(words), "limit": 20})).data
+            if not found.get("restaurants") or found["match"] != "exact":
+                why = f": {found['blocked_examples'][0]}" if found.get("blocked_examples") else ""
+                return f"I can't get you {' '.join(words)} in {self.user.city} right now{why}. Shall I leave it out? Tell me what to order."
+            for h in found["restaurants"]:
+                places[h["id"]] = places.get(h["id"], 0) + 1
+        place = next((p for p, n in places.items() if n == len(dishes)), None)
+        if not place:
+            names = " and ".join(" ".join(w) for w, _ in dishes)
+            return f"No single restaurant has {names}, and one order comes from one restaurant. Which should I start with?"
+        if self.cart["items"] and self.cart["restaurant_id"] != place:
+            return f"Your cart has items from {self.cart['restaurant_name']}. Say 'clear cart' first, and then I can order these together."
+        menu = (await self.act("get_menu", {"restaurant_id": place, "only_safe": True})).data
+        added = []
+        for words, qty in dishes:
+            best = max((d for d in menu["dishes"] if set(words) <= _tokens(f"{d['name']} {menu['restaurant']['cuisine']}")),
+                       key=lambda d: d["rating"], default=None)
+            if best and (await self.act("add_to_cart", {"dish_id": best["id"], "quantity": qty})).ok:
+                added.append(f"{qty} × {best['name']}")
+        return f"{menu['restaurant']['name']} has it all: {', '.join(added)}."
 
     # --- edits ---
 
@@ -128,7 +174,9 @@ class RulePlanner:
         return text.format(f"{qty} × {dish['name']}") if r.ok else r.message
 
     async def _search(self, msg: Message, qty: int, **over) -> dict:
-        args = {"query": " ".join(msg.words), "min_spice": msg.min_spice, "max_spice": msg.max_spice}
+        t = msg.text.lower()
+        sort = "price" if u.CHEAPEST.search(t) else "eta" if u.FASTEST.search(t) else "relevance"
+        args = {"query": " ".join(msg.words), "sort": sort, "min_spice": msg.min_spice, "max_spice": msg.max_spice}
         if self.limits.max_total:
             args["max_price"] = self.limits.max_total // qty
         return (await self.act("search_restaurants", args | over)).data
@@ -162,7 +210,8 @@ class RulePlanner:
         if found.get("blocked_for_user") and found["match"] == "exact":
             why = f"I can't order that for you: {found['blocked_examples'][0]}."
         elif wish:
-            limits = " within your limits" if (self.limits.max_total or self.limits.max_eta) else ""
+            limited = self.limits.max_total or self.limits.max_eta or msg.min_spice or msg.max_spice
+            limits = " within your limits" if limited else ""
             why = f"I couldn't find {wish} in {self.user.city}{limits}."
         else:
             why = f"Nothing in {self.user.city} fits those limits right now."
@@ -180,6 +229,8 @@ class RulePlanner:
         found = (await self.act("search_restaurants", {"query": name, "limit": 20})).data
         hits = found.get("restaurants", [])
         exact = [h for h in hits if want <= _tokens(h["name"])]
+        if found.get("closed_restaurants") and not exact:
+            return f"{found['closed_restaurants'][0]} is closed right now, so it can't take orders. Want something from another place?"
         if not exact:
             if not hits:
                 return f"I couldn't find {name.title()} in {self.user.city}. Want something from another place?"

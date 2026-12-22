@@ -51,6 +51,7 @@ class SearchOut(BaseModel):
     )
     blocked_for_user: int = Field(description="Dishes that matched but were withheld for diet or allergens")
     blocked_examples: list[str] = []
+    closed_restaurants: list[str] = Field(default=[], description="Places named in the query that are closed now")
     applied: dict = Field(description="Filters actually used, including those from the user's profile")
     note: str
 

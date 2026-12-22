@@ -18,7 +18,7 @@ _NOISE = set(
     "order get me i want please for of with and or in from to my nice good tasty best light spicy hot mild less "
     "veg vegetarian nonveg jain free cheap quick fast restaurant restaurants style item items option options".split()
 )
-_SYNONYMS = {"dosai": "dosa", "biriyani": "biryani", "briyani": "biryani", "shrimp": "prawn", "sweet": "dessert", "mithai": "dessert", "murgh": "chicken", "murg": "chicken", "anda": "egg",
+_SYNONYMS = {"dosai": "dosa", "biriyani": "biryani", "briyani": "biryani", "shrimp": "prawn", "sweet": "dessert", "meetha": "dessert", "mithai": "dessert", "murgh": "chicken", "murg": "chicken", "anda": "egg",
              "chawal": "rice", "machli": "fish", "gosht": "mutton"}
 
 
@@ -42,6 +42,10 @@ def _food_words() -> frozenset[str]:
     with read() as s:
         names = [*s.scalars(select(Dish.name).distinct()), *s.scalars(select(Restaurant.cuisine).distinct())]
     return frozenset(t for n in names for t in tokens(n))
+
+
+def is_food_word(word: str) -> bool:
+    return word in _food_words()
 
 
 def _names_restaurant(shared: set[str]) -> bool:
@@ -85,8 +89,12 @@ def search(
             conditions.append(clause(value))
     if veg_only:
         conditions.append(Dish.veg_type == "veg")
+    wanted = query_tokens(query)
     with read() as s:
         dishes = list(s.scalars(select(Dish).join(Dish.restaurant).where(*conditions)))
+        shut = [] if not wanted else [
+            r.name for r in s.scalars(select(Restaurant).where(Restaurant.city == user.city, Restaurant.is_open.is_(False)))
+            if set(wanted) <= set(tokens(r.name)) and _names_restaurant(set(wanted))]
 
     travel: dict[str, int] = {}
     for d in dishes:
@@ -96,7 +104,6 @@ def search(
         dishes = [d for d in dishes if d.prep_minutes + travel[d.restaurant_id] <= max_eta_minutes]
 
     # Text match: every word must hit; if nothing does, fall back to the closest and say so.
-    wanted = query_tokens(query)
     match = "exact"
     scores: dict[str, int] = {}
     if wanted:
@@ -140,7 +147,7 @@ def search(
 
     examples = []
     for d in blocked:
-        line = f"{d.name}: {'; '.join(r['message'] for r in check_dish(d, diet, allergens))}"
+        line = f"{d.name} {'; '.join(r['message'] for r in check_dish(d, diet, allergens))}"
         if line not in examples:
             examples.append(line)
     if hits and match == "exact":
@@ -151,12 +158,15 @@ def search(
         note = "Every match clashes with the user's diet or allergens. Explain that and offer something else."
     else:
         note = f"Nothing in {user.city} matches these filters. Say so and suggest relaxing one of them."
+    if shut:
+        note = f"{', '.join(shut)} is closed and cannot take orders. {note}"
     applied = {"city": user.city, "diet": diet, "exclude_allergens": allergens, "open_now": True}
     applied |= {k: v for k, v in dict(
         query=query, cuisine=cuisine, veg_only=veg_only, min_price=min_price, max_price=max_price,
         min_rating=min_rating, max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice,
     ).items() if v not in (None, "", False)}
     return SearchOut(restaurants=hits, match=match, blocked_for_user=len(blocked), blocked_examples=examples[:3],
+                     closed_restaurants=shut,
                      applied=applied, note=note)
 
 

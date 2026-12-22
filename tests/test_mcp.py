@@ -95,6 +95,11 @@ def test_a_restaurant_name_is_not_a_dish(client):
         assert all("Dosa" in d["name"] for d in r["dishes"])
 
 
+def test_search_says_when_the_named_place_is_closed(client):
+    assert client().call("search_restaurants", query="Spice Junction 13")["closed_restaurants"] == ["Spice Junction 13"]
+    assert client().call("search_restaurants", query="biryani")["closed_restaurants"] == []
+
+
 def test_wildcards_in_cuisine_do_not_leak(client):
     assert client().call("search_restaurants", cuisine="%")["restaurants"] == []
 

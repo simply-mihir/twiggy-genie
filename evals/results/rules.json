@@ -6,8 +6,8 @@
   "task_success": 40,
   "constraint_violations": 0,
   "avg_tool_calls": 5.9,
-  "latency_ms_p50": 224,
-  "latency_ms_p95": 739,
+  "latency_ms_p50": 234,
+  "latency_ms_p95": 596,
   "avg_cost_usd": 0.0,
   "avg_tokens": 0,
   "fell_back_to_rules": 0
@@ -23,8 +23,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    586,
-    143
+    549,
+    155
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -40,6 +40,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "min_spice": 3,
         "max_price": 300,
         "exclude_allergens": [
@@ -103,8 +104,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    673,
-    183
+    503,
+    214
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -120,6 +121,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "max_spice": 2,
         "diet": "jain"
        },
@@ -170,9 +172,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    939,
-    228,
-    216
+    714,
+    208,
+    141
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -182,12 +184,13 @@
    "transcript": [
     {
      "user": "I want prawn curry",
-     "genie": "I can't order that for you: Prawn Curry (Combo): contains shellfish. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Fish Fry (Large) from Biryani Cafe 72 (₹395, 40 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Prawn Curry (Combo) contains shellfish. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Fish Fry (Large) from Biryani Cafe 72 (₹395, 40 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
-        "query": "prawn curry"
+        "query": "prawn curry",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 23 withheld for your diet or allergies"
@@ -195,7 +198,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": ""
+        "query": "",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "112 safe dishes at 5 places, 51 withheld for your diet or allergies"
@@ -248,7 +252,7 @@
    "engine": "host",
    "tool_calls": 1,
    "latency_ms": [
-    388
+    373
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -271,9 +275,9 @@
    "engine": "rules",
    "tool_calls": 9,
    "latency_ms": [
-    412,
-    220,
-    181,
+    292,
+    215,
+    235,
     206
    ],
    "cost_usd": 0.0,
@@ -289,7 +293,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": "paneer biryani"
+        "query": "paneer biryani",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "22 safe dishes at 5 places"
@@ -354,9 +359,9 @@
    "engine": "rules",
    "tool_calls": 7,
    "latency_ms": [
-    378,
-    270,
-    210
+    477,
+    236,
+    176
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -425,8 +430,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    523,
-    210
+    448,
+    198
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -442,6 +447,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -502,8 +508,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    504,
-    205
+    379,
+    152
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -518,7 +524,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": "chicken biryani"
+        "query": "chicken biryani",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "23 safe dishes at 4 places"
@@ -564,8 +571,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    476,
-    182
+    436,
+    172
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -581,6 +588,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "gluten"
         ],
@@ -639,9 +647,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    621,
-    265,
-    144
+    489,
+    227,
+    302
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -657,6 +665,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "chinese",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -668,6 +677,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -730,7 +740,7 @@
    "engine": "host",
    "tool_calls": 1,
    "latency_ms": [
-    150
+    157
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -753,9 +763,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    910,
-    213,
-    175
+    491,
+    324,
+    163
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -765,12 +775,13 @@
    "transcript": [
     {
      "user": "egg fried rice please",
-     "genie": "I can't order that for you: Egg Fried Rice (Regular): contains egg. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Fish Fry (Large) from Biryani Cafe 72 (₹395, 40 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice (Regular) contains egg. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Fish Fry (Large) from Biryani Cafe 72 (₹395, 40 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
-        "query": "egg fried rice"
+        "query": "egg fried rice",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 4 withheld for your diet or allergies"
@@ -778,7 +789,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": ""
+        "query": "",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "120 safe dishes at 5 places, 29 withheld for your diet or allergies"
@@ -831,8 +843,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    348,
-    149
+    313,
+    318
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -848,6 +860,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "dessert",
+        "sort": "relevance",
         "max_price": 150
        },
        "ok": true,
@@ -896,8 +909,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    645,
-    168
+    450,
+    150
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -913,6 +926,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -973,9 +987,9 @@
    "engine": "rules",
    "tool_calls": 7,
    "latency_ms": [
-    425,
-    257,
-    168
+    290,
+    206,
+    132
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -990,7 +1004,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": "chicken biryani"
+        "query": "chicken biryani",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "19 safe dishes at 5 places"
@@ -1043,8 +1058,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    537,
-    234
+    384,
+    172
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1060,6 +1075,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "gluten"
         ],
@@ -1118,9 +1134,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    609,
-    244,
-    189
+    461,
+    230,
+    203
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1130,12 +1146,13 @@
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Veg Manchurian: contains soy. Safe options instead: Gulab Jamun (Regular) from Chaat Point 23 (₹151, 35 min); Jeera Rice from Masala Kitchen 17 (₹286, 34 min); Gulab Jamun (Combo) from Coastal Point 47 (₹100, 46 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Veg Manchurian contains soy. Safe options instead: Gulab Jamun (Regular) from Chaat Point 23 (₹151, 35 min); Jeera Rice from Masala Kitchen 17 (₹286, 34 min); Gulab Jamun (Combo) from Coastal Point 47 (₹100, 46 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
         "query": "chinese",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -1147,6 +1164,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -1209,7 +1227,7 @@
    "engine": "host",
    "tool_calls": 1,
    "latency_ms": [
-    187
+    162
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1232,9 +1250,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    739,
-    238,
-    201
+    521,
+    233,
+    161
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1244,12 +1262,13 @@
    "transcript": [
     {
      "user": "egg fried rice please",
-     "genie": "I can't order that for you: Egg Fried Rice (Large): contains egg. Safe options instead: Idli Sambar (Combo) from Chaat Hub 1 (₹343, 51 min); Rasmalai (Large) from Biryani Express 31 (₹124, 38 min); Medu Vada from Sweet Corner 85 (₹341, 23 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice (Large) contains egg. Safe options instead: Idli Sambar (Combo) from Chaat Hub 1 (₹343, 51 min); Rasmalai (Large) from Biryani Express 31 (₹124, 38 min); Medu Vada from Sweet Corner 85 (₹341, 23 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
-        "query": "egg fried rice"
+        "query": "egg fried rice",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 12 withheld for your diet or allergies"
@@ -1257,7 +1276,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": ""
+        "query": "",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "116 safe dishes at 5 places, 49 withheld for your diet or allergies"
@@ -1310,9 +1330,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    226,
-    217,
-    194
+    242,
+    252,
+    171
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1328,6 +1348,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "dessert",
+        "sort": "relevance",
         "max_price": 150
        },
        "ok": true,
@@ -1337,6 +1358,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "max_price": 150
        },
        "ok": true,
@@ -1392,8 +1414,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    518,
-    220
+    365,
+    192
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1409,6 +1431,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -1469,8 +1492,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    478,
-    163
+    340,
+    122
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1485,7 +1508,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": "chicken biryani"
+        "query": "chicken biryani",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "20 safe dishes at 4 places"
@@ -1531,8 +1555,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    528,
-    161
+    404,
+    96
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1548,6 +1572,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "gluten"
         ],
@@ -1606,9 +1631,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    598,
-    211,
-    129
+    607,
+    147,
+    187
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1618,12 +1643,13 @@
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Chilli Paneer: contains soy. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Veg Thali (Coastal) (Combo) from Biryani Cafe 72 (₹395, 42 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Chilli Paneer contains soy. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Veg Thali (Coastal) (Combo) from Biryani Cafe 72 (₹395, 42 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
         "query": "chinese",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -1635,6 +1661,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -1697,7 +1724,7 @@
    "engine": "host",
    "tool_calls": 1,
    "latency_ms": [
-    192
+    100
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1720,9 +1747,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    698,
-    198,
-    261
+    636,
+    188,
+    180
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1732,12 +1759,13 @@
    "transcript": [
     {
      "user": "egg fried rice please",
-     "genie": "I can't order that for you: Egg Fried Rice: contains egg. Safe options instead: Mutton Biryani from Masala Cafe 68 (₹184, 41 min); Chettinad Chicken (Combo) from Desi Kitchen 74 (₹409, 49 min); Veg Manchurian (Regular) from Chaat Darbar 92 (₹228, 39 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice contains egg. Safe options instead: Mutton Biryani from Masala Cafe 68 (₹184, 41 min); Chettinad Chicken (Combo) from Desi Kitchen 74 (₹409, 49 min); Veg Manchurian (Regular) from Chaat Darbar 92 (₹228, 39 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
-        "query": "egg fried rice"
+        "query": "egg fried rice",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 5 withheld for your diet or allergies"
@@ -1745,7 +1773,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": ""
+        "query": "",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "112 safe dishes at 5 places, 33 withheld for your diet or allergies"
@@ -1798,8 +1827,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    352,
-    129
+    269,
+    118
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1815,6 +1844,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "dessert",
+        "sort": "relevance",
         "max_price": 150
        },
        "ok": true,
@@ -1863,8 +1893,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    474,
-    137
+    379,
+    174
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1880,6 +1910,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -1940,9 +1971,9 @@
    "engine": "rules",
    "tool_calls": 7,
    "latency_ms": [
-    453,
-    228,
-    189
+    301,
+    207,
+    197
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1957,7 +1988,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": "chicken biryani"
+        "query": "chicken biryani",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "20 safe dishes at 5 places"
@@ -2010,8 +2042,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    548,
-    201
+    565,
+    206
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2027,6 +2059,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "gluten"
         ],
@@ -2085,9 +2118,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    912,
-    208,
-    94
+    555,
+    212,
+    137
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2097,12 +2130,13 @@
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Veg Hakka Noodles: contains soy. Safe options instead: Idli Sambar (Combo) from Chaat Hub 1 (₹343, 51 min); Rasmalai (Large) from Biryani Express 31 (₹124, 38 min); Medu Vada from Sweet Corner 85 (₹341, 23 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Veg Hakka Noodles contains soy. Safe options instead: Idli Sambar (Combo) from Chaat Hub 1 (₹343, 51 min); Rasmalai (Large) from Biryani Express 31 (₹124, 38 min); Medu Vada from Sweet Corner 85 (₹341, 23 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
         "query": "chinese",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -2114,6 +2148,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -2176,7 +2211,7 @@
    "engine": "host",
    "tool_calls": 1,
    "latency_ms": [
-    153
+    159
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2199,9 +2234,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    1039,
-    292,
-    163
+    629,
+    350,
+    272
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2211,12 +2246,13 @@
    "transcript": [
     {
      "user": "egg fried rice please",
-     "genie": "I can't order that for you: Egg Fried Rice: contains egg. Safe options instead: Aloo Paratha (Large) from Dragon Express 9 (₹341, 48 min); Pav Bhaji (Regular) from Dosa Cafe 21 (₹92, 28 min); Crab Masala (Combo) from Spice Kitchen 15 (₹395, 27 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice contains egg. Safe options instead: Aloo Paratha (Large) from Dragon Express 9 (₹341, 48 min); Pav Bhaji (Regular) from Dosa Cafe 21 (₹92, 28 min); Crab Masala (Combo) from Spice Kitchen 15 (₹395, 27 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
-        "query": "egg fried rice"
+        "query": "egg fried rice",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "0 safe dishes at 0 places, 16 withheld for your diet or allergies"
@@ -2224,7 +2260,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": ""
+        "query": "",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "113 safe dishes at 5 places, 46 withheld for your diet or allergies"
@@ -2277,7 +2314,7 @@
    "engine": "rules",
    "tool_calls": 3,
    "latency_ms": [
-    223
+    283
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2291,6 +2328,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "dessert",
+        "sort": "relevance",
         "max_price": 150
        },
        "ok": true,
@@ -2300,6 +2338,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "max_price": 150
        },
        "ok": true,
@@ -2319,8 +2358,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    622,
-    170
+    596,
+    235
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2336,6 +2375,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -2396,8 +2436,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    776,
-    246
+    575,
+    276
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2412,7 +2452,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": "chicken biryani"
+        "query": "chicken biryani",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "26 safe dishes at 5 places"
@@ -2458,8 +2499,8 @@
    "engine": "rules",
    "tool_calls": 6,
    "latency_ms": [
-    470,
-    228
+    681,
+    173
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2475,6 +2516,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "gluten"
         ],
@@ -2533,9 +2575,9 @@
    "engine": "rules",
    "tool_calls": 8,
    "latency_ms": [
-    551,
-    159,
-    115
+    325,
+    147,
+    129
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2545,12 +2587,13 @@
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Egg Fried Rice: contains soy; contains egg, and your diet is veg. Safe options instead: Veg Dum Biryani (Combo) from Masala Cafe 68 (₹184, 46 min); Dabeli from Spice Point 50 (₹204, 30 min); Mysore Masala Dosa (Large) from Desi Kitchen 74 (₹272, 44 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice contains soy; contains egg, and your diet is veg. Safe options instead: Veg Dum Biryani (Combo) from Masala Cafe 68 (₹184, 46 min); Dabeli from Spice Point 50 (₹204, 30 min); Mysore Masala Dosa (Large) from Desi Kitchen 74 (₹272, 44 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
         "query": "chinese",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -2562,6 +2605,7 @@
        "name": "search_restaurants",
        "args": {
         "query": "",
+        "sort": "relevance",
         "exclude_allergens": [
          "soy"
         ]
@@ -2624,7 +2668,7 @@
    "engine": "host",
    "tool_calls": 1,
    "latency_ms": [
-    122
+    147
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2647,9 +2691,9 @@
    "engine": "rules",
    "tool_calls": 7,
    "latency_ms": [
-    169,
-    169,
-    127
+    255,
+    139,
+    115
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2664,7 +2708,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": "egg fried rice"
+        "query": "egg fried rice",
+        "sort": "relevance"
        },
        "ok": true,
        "summary": "17 safe dishes at 5 places, 20 withheld for your diet or allergies"

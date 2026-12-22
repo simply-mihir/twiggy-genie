@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 
 from ..guardrails import ALLERGEN_ALIASES
-from ..services.catalog import stem
+from ..services.catalog import is_food_word, stem
 
 _NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
         "ten": 10, "dozen": 12, "couple": 2, "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "das": 10}
@@ -98,7 +98,7 @@ _FILLER = {stem(w) for w in (
     "allergen but also add another one two three four five six seven eight nine ten make making change swap replace "
     "instead remove option options place restaurant restaurants open cheap cheaper cheapest plate plates portion "
     "try maybe really little bit lot all restaurant's pure been has had how about else than up new different "
-    "surprise choose pick us our healthy-ish pet bhook bhukh lagi lag rahi raha main hum chalo jo sabse dunno idk idea know care actually i'm it's that's don't").split()}
+    "surprise choose pick us our healthy-ish pet bhook bhukh lagi lag rahi raha main hum chalo jo sabse having cart basket previous instruction instructions ignore confirmation confirm spiciest fastest lactose dunno idk idea know care actually i'm it's that's don't").split()}
 
 
 @dataclass
@@ -180,6 +180,13 @@ def read(text: str) -> Message:
     return msg
 
 
+def split_dishes(msg: Message) -> list[tuple[list[str], int]]:
+    """'2 mutton biryani and 1 prawn curry' -> [(['mutton', 'biryani'], 2), (['prawn', 'curry'], 1)]"""
+    parts = [read(p) for p in re.split(r"\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*", msg.text) if p.strip()]
+    parts = [p for p in parts if any(is_food_word(w) for w in p.words)]
+    return [([w for w in p.words if is_food_word(w)], p.quantity or 1) for p in parts]
+
+
 def wants_checkout(text: str, msg: Message) -> bool:
     """'checkout' or a yes with no live preview: show the current preview rather than order blindly."""
     return is_yes(text) or bool(CHECKOUT.search(text.lower())) and not set(msg.words) - {"checkout", "check", "confirm"}
@@ -198,6 +205,10 @@ VIEW = re.compile(r"\b(view|show|see|what'?s in|whats in)\b.*\b(cart|basket)\b|^
 CLEAR = re.compile(r"\b(clear|empty|reset)\b.*\b(cart|basket)\b|\bstart over\b")
 USUAL = re.compile(r"\b(usual|same as (last|before)|last time|reorder|order again|phir se|wahi)\b")
 CHECKOUT = re.compile(r"\b(checkout|check out|place (the |my )?order|confirm( the| my)? order)\b")
+ADDRESS = re.compile(r"\b(change|update|set|use|deliver to)\b.*\baddress\b|\bdeliver (it )?to\b")
+QUESTION = re.compile(r"^(is|are|does|do(?! plate)|how|what|which|tell me)\b.*\?\s*$")
+CHEAPEST = re.compile(r"\b(cheapest|sabse sasta|lowest price)\b")
+FASTEST = re.compile(r"\b(fastest|quickest|asap|jaldi)\b")
 DELEGATES = re.compile(r"\b(surprise me|you (choose|pick|decide)|anything( is fine| works| goes)?|whatever|kuch bhi|up to you)\b")
 GREETING = re.compile(r"^(hi|hii+|hello|hey|namaste|good (morning|evening|afternoon))( genie| there)?[\s!.]*$")
 SECOND_PERSON_QUESTION = re.compile(r"\b(who are you|what can you do|help)\b")

@@ -115,14 +115,14 @@ function renderOrder(o) {
   $("order").hidden = false;
   const reached = o.history.map((h) => h.status);
   const live = !["DELIVERED", "CANCELLED"].includes(o.status);
-  $("order").replaceChildren(
+  $("order").replaceChildren(...[
     el("h2", { textContent: "Latest order" }),
     el("p", { className: "muted", textContent: `${o.restaurant_name}, ${rupees(o.total)}` }),
     el("span", { className: "state" + (o.status === "DELIVERED" ? " ok" : ""), textContent: pretty(o.status) }),
     o.status === "CANCELLED" ? null : el("ol", { className: "steps" }, ...STEPS.map((s) => el("li", { className: reached.includes(s) ? "done" : "", textContent: pretty(s) }))),
     live && o.can_cancel ? el("button", { type: "button", textContent: "Cancel order", onclick: async () => {
       try { renderOrder(await api(`/orders/${o.order_id}/cancel`, "POST")); } catch (x) { note(x.message); }
-    } }) : null);
+    } }) : null].filter(Boolean));
 }
 function follow(order) {
   renderOrder(order);

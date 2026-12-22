@@ -257,6 +257,11 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
                     turn.say(r.message)
                 else:
                     await turn.show_preview()
+            elif offer and msg.quantity and understand.EDIT_QTY.search(low) and not turn.cart["items"]:
+                if (await turn.act("add_to_cart", offer | {"quantity": msg.quantity})).ok:
+                    await turn.show_preview()
+            elif understand.ADDRESS.search(low):
+                turn.say("I can't change your address from chat, so nobody can redirect your food. Open Profile to update it.")
             elif over_limit and understand.is_yes(text):
                 for name, value in over_limit.items():
                     setattr(limits, name, value)
