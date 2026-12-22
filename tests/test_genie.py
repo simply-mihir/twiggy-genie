@@ -73,6 +73,16 @@ def test_multi_turn_edits():
     assert c.orders == [] and c.cart["items"][0]["quantity"] == 2
 
 
+def test_going_over_your_own_limit_takes_two_separate_yeses():
+    c = Chat()
+    c.say("masala dosa under 400")
+    reply = c.say("make it two")
+    assert "over the ₹400 limit" in reply and "over that limit this time" in reply
+    assert "Shall I place this order?" in c.say("yes") and c.orders == []
+    c.say("yes")
+    assert c.orders[0]["items"][0]["quantity"] == 2
+
+
 def test_no_then_yes_does_not_order():
     c = Chat()
     c.say("masala dosa")

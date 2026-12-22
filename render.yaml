@@ -1,0 +1,13 @@
+# Render blueprint: one web service; bring a Postgres URL (Neon and Supabase have free tiers).
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /healthz
+    envVars:
+      - {key: DATABASE_URL, sync: false}
+      - {key: LLM_BASE_URL, sync: false}
+      - {key: LLM_API_KEY, sync: false}
+      - {key: LLM_MODEL, sync: false}

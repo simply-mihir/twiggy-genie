@@ -80,7 +80,7 @@ def check_dish(dish, diet: str, allergens: list[str] | set[str]) -> list[dict]:
         "jain": kind == "veg" and dish.jain_friendly,
     }[diet]
     if not diet_ok:
-        what = "not Jain-friendly" if diet == "jain" and kind == "veg" else {"egg": "contains egg"}.get(kind, "non-veg")
+        what = "is not Jain-friendly" if diet == "jain" and kind == "veg" else {"egg": "contains egg"}.get(kind, "is non-veg")
         reasons.append({"rule": "diet", "message": f"{what}, and your diet is {diet}"})
     return reasons
 

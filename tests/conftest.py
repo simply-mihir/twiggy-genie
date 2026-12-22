@@ -10,7 +10,7 @@ with socket.socket() as _s:
     _s.bind(("127.0.0.1", 0))
     PORT = _s.getsockname()[1]
 
-if "TEST_DATABASE_URL" in os.environ:
+if os.environ.get("TEST_DATABASE_URL"):
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
 else:
     os.environ["DATABASE_URL"] = f"sqlite:///{tempfile.mkdtemp()}/test.db"

@@ -103,11 +103,24 @@ class Turn:
 
     # --- checkout, never delegated ---
 
+    async def show_preview(self) -> None:
+        """Preview, and if the user's own limit is in the way, ask whether to raise it. Raising is not ordering."""
+        problem = await self.preview()
+        if not problem:
+            return
+        over = self.state.get("over_limit")
+        self.say(f"{problem} " + ("Shall I go over that limit this time? I'll show you the order before placing it."
+                                  if over else "What would you like to change?"))
+
     async def preview(self) -> str | None:
         """Preview the cart and ask. Returns the problem if a limit does not hold."""
+        self.state.pop("over_limit", None)
         self.state.pop("pending", None)
         r = await self.act("preview_order", {"max_total": self.limits.max_total, "max_eta_minutes": self.limits.max_eta})
         if not r.ok:
+            err = r.data["error"]
+            if r.code in ("OVER_MAX_TOTAL", "OVER_MAX_ETA"):
+                self.state["over_limit"] = {"max_total": err["total"]} if r.code == "OVER_MAX_TOTAL" else {"max_eta": err["eta_minutes"]}
             return r.message
         p = r.data
         self.state["pending"] = p["confirmation_id"]
@@ -134,8 +147,7 @@ class Turn:
             self.say(f"Just to be sure, because it's a big one: ₹{err['total']:,} in total. Place it? (yes / no)")
         elif r.code in ("CONFIRMATION_EXPIRED", "CART_CHANGED", "CONFIRMATION_INVALID", "CONFIRMATION_USED") and self.cart["items"]:
             self.say("That preview is out of date, so I haven't ordered anything. Here is the current one.")
-            if problem := await self.preview():
-                self.say(problem)
+            await self.show_preview()
         else:
             self.say(f"I couldn't place it. {r.message}")
 
@@ -154,7 +166,7 @@ async def _llm(turn: Turn, history: list[dict], usage: planner_llm.Usage) -> Asy
     allowed = {t["function"]["name"] for t in tools}
     messages = [{"role": "system", "content": planner_llm.system_prompt(
         turn.user, turn.limits, turn.cart, turn.state.get("shown", []))}, *history]
-    seen_problem = False
+    may_retry = not turn.cart["items"]  # an edit the user asked for is theirs to decide, not the model's to undo
     for _ in range(settings.max_tool_rounds):
         final: dict = {}
         async for piece in planner_llm.stream_reply(messages, tools, usage):
@@ -182,16 +194,14 @@ async def _llm(turn: Turn, history: list[dict], usage: planner_llm.Usage) -> Asy
                                  "content": json.dumps(content, ensure_ascii=False)[:12000]})
             continue
         if turn.changed and turn.cart["items"]:
-            problem = await turn.preview()
-            if problem and not seen_problem:
-                seen_problem = True
+            problem = await turn.preview() if may_retry else await turn.show_preview()
+            if problem:
+                may_retry = False
                 messages.append({"role": "user", "content": f"[app] Preview refused: {problem} Fix the cart within the "
                                  "user's limits, or explain what is not possible."})
                 for e in turn.drain():
                     yield e
                 continue
-            if problem:
-                turn.say(problem)
         break
     else:
         turn.say("That took more steps than it should. Could you say it a bit more simply?")
@@ -201,8 +211,8 @@ async def _llm(turn: Turn, history: list[dict], usage: planner_llm.Usage) -> Asy
 
 async def _rules(turn: Turn, msg) -> None:
     turn.say(await RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user).run(msg))
-    if turn.changed and turn.cart["items"] and (problem := await turn.preview()):
-        turn.say(f"{problem} Tell me a new limit, or ask for something cheaper or faster.")
+    if turn.changed and turn.cart["items"]:
+        await turn.show_preview()
 
 
 async def run_turn(user: User, conversation_id: str | None, text: str, planner: str = "auto") -> AsyncIterator[dict]:
@@ -227,6 +237,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
             turn.cart = cart.data
             # A yes only counts for the question asked in the message right before it.
             pending, offer = state.pop("pending", None), state.pop("offer", None)
+            over_limit = state.pop("over_limit", None)
             asked_before = state.pop("asked", False)
             low = text.lower()
 
@@ -244,8 +255,12 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
                     turn.say(f"Your cart has items from {turn.cart['restaurant_name']}. Clear it and start with this instead?")
                 elif not r.ok:
                     turn.say(r.message)
-                elif problem := await turn.preview():
-                    turn.say(problem)
+                else:
+                    await turn.show_preview()
+            elif over_limit and understand.is_yes(text):
+                for name, value in over_limit.items():
+                    setattr(limits, name, value)
+                await turn.show_preview()
             elif understand.CLEAR.search(low):
                 for i in turn.cart["items"]:
                     await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
@@ -253,8 +268,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
             elif understand.CANCEL_ORDER.search(low):
                 await turn.cancel()
             elif turn.cart["items"] and understand.wants_checkout(text, msg):
-                if problem := await turn.preview():
-                    turn.say(problem)
+                await turn.show_preview()
             elif question := understand.clarification(msg, not turn.cart["items"], asked_before):
                 state["asked"] = True
                 turn.say(question)
@@ -273,8 +287,8 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
                     engine = "rules-fallback"
                     if turn.changed:  # the cart already moved: show it, do not add more on top
                         turn.say("My language model dropped out, so here is where your cart stands.")
-                        if turn.cart["items"] and (problem := await turn.preview()):
-                            turn.say(problem)
+                        if turn.cart["items"]:
+                            await turn.show_preview()
                     else:
                         await _rules(turn, msg)
             else:
