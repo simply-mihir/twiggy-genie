@@ -579,7 +579,9 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
         msg = await to_thread.run_sync(understand.read, text)
         limits.tighten(msg)
         state["hinglish"] = understand.is_hinglish(text, before=state.get("hinglish", False))
-        asked = state.pop("options", [])
+        asked, how_many = state.pop("options", []), state.pop("how_many", None)
+        if asked and how_many and (understand.is_yes(text) or understand.picked(text) is not None):
+            msg.quantity = how_many  # "biryani for two", an offer, "the first one": still two
         yield {"type": "meta", "conversation_id": cid}
 
         token = await to_thread.run_sync(auth.issue_token, user.id, "genie", 600)
@@ -596,7 +598,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
             if turn.seen:
                 state["shown"] = named or turn.seen[:6]
             if named and "?" in turn.reply and not state.get("pending"):
-                state["options"] = named
+                state["options"], state["how_many"] = named, msg.quantity
         state["limits"] = limits.saved()
         history += [{"role": "user", "content": text}, {"role": "assistant", "content": turn and turn.reply or "(no reply)"}]
         with CancelScope(shield=True):  # the user closing the page must not lose what was said, or keep the chat locked

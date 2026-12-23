@@ -179,6 +179,19 @@ def test_haan_after_an_outage_answers_the_models_question(fake_llm):  # noqa: F8
     assert c.cart["items"][0]["name"] in offer and c.orders == []
 
 
+def test_for_two_survives_the_question_in_between(fake_llm):  # noqa: F811
+    fake_llm["script"] = ["No biryani here. Chettinad Chicken (Special) or Butter Chicken (Special)?", 500]
+    c = Chat("auto", city="Pune")
+    c.say("chicken biryani for two")
+    c.say("yes, the first one")
+    assert [i["quantity"] for i in c.cart["items"]] == [2]
+    fake_llm["script"] = ["No biryani here. Chettinad Chicken (Special) or Butter Chicken (Special)?", "Which one?"]
+    c = Chat("llm", city="Pune")
+    c.say("chicken biryani for two")
+    c.say("yes, the first one")
+    assert "read by code: 2" in fake_llm["seen"][-1]["messages"][0]["content"]
+
+
 def test_haan_to_an_open_question_is_not_a_dish(fake_llm):  # noqa: F811
     fake_llm["script"] = ["Would you like something light?", 500]
     c = Chat("auto")

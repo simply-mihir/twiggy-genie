@@ -121,7 +121,7 @@ def run_intent(url: str, intent: dict) -> dict:
         if after["user"] == "yes, the first one" and after["cart"]:
             d = DISHES[after["cart"][0]["dish_id"]]
             offered = (d["name"].split(" (")[0], RESTAURANTS[d["restaurant_id"]]["name"])
-            if not any(o in before["reply"] for o in offered):
+            if not any(o.lower() in before["reply"].lower() for o in offered):
                 failures.append(f"added {d['name']}, which it had not offered")
     if "Spice House 7" in intent["text"] and (first["cart"] or "Spice House 7" not in first["reply"]):
         failures.append("did not say that Spice House 7 does not exist")
