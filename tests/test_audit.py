@@ -455,6 +455,11 @@ def test_health_does_not_wake_the_database(monkeypatch):
     assert httpx.get(f"{BASE}/healthz").json()["ok"] and httpx.get(f"{BASE}/readyz").status_code == 500
 
 
+def test_a_refusal_is_plain_json_on_the_wire():
+    r = Mcp(eval_token()).rpc("tools/call", {"name": "place_order", "arguments": {"confirmation_id": "made-up"}}).json()["result"]
+    assert r["isError"] and json.loads(r["content"][0]["text"])["error"]["code"] == "CONFIRMATION_INVALID"
+
+
 def test_the_schema_matches_the_models():
     from alembic.autogenerate import compare_metadata
     from alembic.migration import MigrationContext

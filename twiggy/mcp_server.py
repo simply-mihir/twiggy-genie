@@ -11,9 +11,8 @@ from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
-from mcp_types import ToolAnnotations
+from mcp_types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
 from .config import settings
@@ -74,7 +73,8 @@ def _tool(title: str, **hints):
                     limit(f"mcp:{token.token}", settings.mcp_calls_per_minute)
                 return fn(*args, **kwargs)
             except TwiggyError as e:
-                raise ToolError(json.dumps(e.as_dict(), ensure_ascii=False)) from None
+                # Returned, not raised: the SDK would put "Error executing tool ..." in front of the JSON.
+                return CallToolResult(is_error=True, content=[TextContent(type="text", text=json.dumps(e.as_dict(), ensure_ascii=False))])
 
         mcp.tool(title=title, annotations=ToolAnnotations(title=title, open_world_hint=False, **hints))(inner)
         return fn
