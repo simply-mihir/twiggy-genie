@@ -102,7 +102,7 @@ The grader shares no code with the agent. `--url` points it at a deployment, `--
 
 | Set and planner | Chats | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
 |---|---|---|---|---|---|---|
-| Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 5.9 | 1.6 s / 14.2 s | $0.0021 |
+| Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 38 (95%) | 0 | 6 | 1.7 s / 37.5 s | $0.0024 |
 | Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.2 s / 0.3 s | $0 |
 | Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 30 (100%) | 0 | 7.7 | 1.5 s / 14.1 s | $0.0030 |
 | Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.3 s / 0.4 s | $0 |
@@ -110,7 +110,7 @@ The grader shares no code with the agent. `--url` points it at a deployment, `--
 Read these with care:
 
 - **The first run is the honest one.** The conversations were written before any of them was run. They first scored 25 of 30 with Gemini and 21 of 30 with the rules, with no violations. We then fixed what failed, so today's scores show that nothing regressed more than how Genie handles new wording. Five checks were also too strict (they rejected a valid offer, for example a milder mutton biryani when asked for something less spicy) and were relaxed. The first Gemini run on the intents scored 34 of 40.
-- **LLM results vary between runs.** Recent full runs on the intents have scored between 38 and 40.
+- **LLM results vary between runs.** Recent full runs on the intents have scored between 38 and 40. In the one shown, other traffic was using the same free quota, and the rules finished two chats. Those two are the misses. In #29, "for two" was forgotten after an offer; that is fixed and tested, but Gemini has not been rerun on it. In #40, the grader missed an offer because it compared upper and lower case; that is fixed too.
 - **The slow tail is mostly the free tier.** The evals wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the rules answer.
 - **Cost is what the paid tier would charge** per chat, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 
