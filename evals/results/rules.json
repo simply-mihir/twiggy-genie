@@ -2,12 +2,13 @@
  "summary": {
   "engine": "rules",
   "model": null,
+  "set": "intents",
   "intents": 40,
   "task_success": 40,
   "constraint_violations": 0,
   "avg_tool_calls": 5.6,
-  "latency_ms_p50": 356,
-  "latency_ms_p95": 520,
+  "latency_ms_p50": 205,
+  "latency_ms_p95": 348,
   "avg_cost_usd": 0.0,
   "avg_tokens": 0,
   "fell_back_to_rules": 0
@@ -24,8 +25,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    830,
-    416
+    665,
+    347
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -107,8 +108,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    830,
-    410
+    679,
+    348
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -177,20 +178,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    756,
-    457,
-    459
+    307,
+    222,
+    176
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Masala Dosa (Large)"
+    "1 x Fish Fry (Special)"
    ],
    "transcript": [
     {
      "user": "I want prawn curry",
-     "genie": "I can't order that for you: Prawn Curry (Combo) contains shellfish. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Fish Fry (Large) from Biryani Cafe 72 (₹395, 40 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Prawn Curry (Combo) contains shellfish. Safe options instead: Fish Fry (Special) from Chaat House 48 (₹478, 50 min); Chettinad Chicken (Special) from Tiffin Junction 90 (₹272, 29 min); Paneer Biryani from Masala House 60 (₹184, 36 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -205,35 +206,35 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Masala Junction 18\n• 1 × Masala Dosa (Large): ₹341\nTotal ₹341, about 58 min, to City centre, Chennai.\nShall I place this order? (yes / no)",
+     "genie": "Chaat House 48\n• 1 × Fish Fry (Special): ₹478\nTotal ₹478, about 50 min, to City centre, Chennai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0446",
+        "dish_id": "D1180",
         "quantity": 1,
         "replace_cart": false
        },
        "ok": true,
-       "summary": "1 items, ₹341"
+       "summary": "1 items, ₹478"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹341"
+       "summary": "1 items, ₹478"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Masala Junction 18! ₹341, about 58 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Chaat House 48! ₹478, about 50 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹341"
+       "summary": "placed, ₹478"
       }
      ]
     }
@@ -250,7 +251,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    530
+    137
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -275,10 +276,10 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    283,
-    518,
-    349,
-    345
+    170,
+    217,
+    141,
+    184
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -361,9 +362,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    356,
-    418,
-    240
+    156,
+    213,
+    210
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -434,8 +435,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    520,
-    357
+    287,
+    146
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -514,8 +515,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    507,
-    247
+    269,
+    208
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -579,8 +580,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    466,
-    312
+    296,
+    152
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -657,9 +658,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    338,
-    325,
-    299
+    284,
+    196,
+    256
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -740,7 +741,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    204
+    158
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -765,20 +766,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    300,
-    358,
-    315
+    286,
+    203,
+    191
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Masala Dosa (Large)"
+    "1 x Schezwan Fried Rice (Combo)"
    ],
    "transcript": [
     {
      "user": "egg fried rice please",
-     "genie": "I can't order that for you: Egg Fried Rice (Regular) contains egg. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Fish Fry (Large) from Biryani Cafe 72 (₹395, 40 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice (Regular) contains egg. Safe options instead: Schezwan Fried Rice (Combo) from Urban Point 120 (₹184, 28 min); Lemon Rice (Combo) from Tiffin Junction 90 (₹272, 26 min); Veg Thali (Coastal) (Combo) from Biryani Cafe 72 (₹395, 42 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -793,35 +794,35 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Masala Junction 18\n• 1 × Masala Dosa (Large): ₹341\nTotal ₹341, about 58 min, to City centre, Chennai.\nShall I place this order? (yes / no)",
+     "genie": "Urban Point 120\n• 1 × Schezwan Fried Rice (Combo): ₹184\nTotal ₹184, about 28 min, to City centre, Chennai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0446",
+        "dish_id": "D2989",
         "quantity": 1,
         "replace_cart": false
        },
        "ok": true,
-       "summary": "1 items, ₹341"
+       "summary": "1 items, ₹184"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹341"
+       "summary": "1 items, ₹184"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Masala Junction 18! ₹341, about 58 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Urban Point 120! ₹184, about 28 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹341"
+       "summary": "placed, ₹184"
       }
      ]
     }
@@ -838,8 +839,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    379,
-    324
+    272,
+    135
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -906,8 +907,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    440,
-    355
+    241,
+    164
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -986,9 +987,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    262,
-    424,
-    299
+    168,
+    194,
+    218
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1059,8 +1060,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    485,
-    285
+    274,
+    165
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1137,9 +1138,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    385,
-    346,
-    368
+    213,
+    209,
+    367
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1150,7 +1151,7 @@
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Veg Manchurian contains soy. Safe options instead: Gulab Jamun (Regular) from Chaat Point 23 (₹151, 35 min); Jeera Rice from Masala Kitchen 17 (₹286, 34 min); Gulab Jamun (Combo) from Coastal Point 47 (₹100, 46 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Veg Manchurian contains soy. Safe options instead: Gulab Jamun (Regular) from Chaat Point 23 (₹151, 35 min); Jeera Rice from Masala Kitchen 17 (₹286, 34 min); Dabeli (Special) from Green Cafe 77 (₹143, 30 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1220,7 +1221,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    152
+    115
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1245,20 +1246,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    271,
-    383,
-    317
+    359,
+    187,
+    236
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Idli Sambar (Combo)"
+    "1 x Schezwan Fried Rice"
    ],
    "transcript": [
     {
      "user": "egg fried rice please",
-     "genie": "I can't order that for you: Egg Fried Rice (Large) contains egg. Safe options instead: Idli Sambar (Combo) from Chaat Hub 1 (₹343, 51 min); Rasmalai (Large) from Biryani Express 31 (₹124, 38 min); Medu Vada from Sweet Corner 85 (₹341, 23 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice (Large) contains egg. Safe options instead: Schezwan Fried Rice from Royal Co 19 (₹286, 40 min); Lemon Rice (Special) from Chaat Hub 1 (₹286, 46 min); Jeera Rice (Regular) from Tadka Cafe 73 (₹409, 31 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1273,35 +1274,35 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Chaat Hub 1\n• 1 × Idli Sambar (Combo): ₹343\nTotal ₹343, about 51 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "Royal Co 19\n• 1 × Schezwan Fried Rice: ₹286\nTotal ₹286, about 40 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0011",
+        "dish_id": "D0452",
         "quantity": 1,
         "replace_cart": false
        },
        "ok": true,
-       "summary": "1 items, ₹343"
+       "summary": "1 items, ₹286"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹343"
+       "summary": "1 items, ₹286"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Chaat Hub 1! ₹343, about 51 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Royal Co 19! ₹286, about 40 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹343"
+       "summary": "placed, ₹286"
       }
      ]
     }
@@ -1318,9 +1319,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    363,
-    366,
-    288
+    306,
+    231,
+    184
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1394,8 +1395,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    460,
-    335
+    304,
+    169
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1474,8 +1475,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    446,
-    338
+    265,
+    170
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1539,8 +1540,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    541,
-    342
+    284,
+    155
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1617,9 +1618,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    452,
-    405,
-    329
+    194,
+    195,
+    182
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1700,7 +1701,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    268
+    132
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1725,20 +1726,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    341,
-    419,
-    275
+    216,
+    212,
+    208
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Mutton Biryani"
+    "1 x Schezwan Fried Rice (Large)"
    ],
    "transcript": [
     {
      "user": "egg fried rice please",
-     "genie": "I can't order that for you: Egg Fried Rice contains egg. Safe options instead: Mutton Biryani from Masala Cafe 68 (₹184, 41 min); Chettinad Chicken (Combo) from Desi Kitchen 74 (₹409, 49 min); Veg Manchurian (Regular) from Chaat Darbar 92 (₹228, 39 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice contains egg. Safe options instead: Schezwan Fried Rice (Large) from Chaat Darbar 92 (₹343, 32 min); Lemon Rice (Regular) from Desi Kitchen 74 (₹272, 44 min); Veg Dum Biryani (Combo) from Tiffin Co 116 (₹228, 36 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1753,35 +1754,35 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Masala Cafe 68\n• 1 × Mutton Biryani: ₹184\nTotal ₹184, about 41 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "Chaat Darbar 92\n• 1 × Schezwan Fried Rice (Large): ₹343\nTotal ₹343, about 32 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D1677",
+        "dish_id": "D2282",
         "quantity": 1,
         "replace_cart": false
        },
        "ok": true,
-       "summary": "1 items, ₹184"
+       "summary": "1 items, ₹343"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹184"
+       "summary": "1 items, ₹343"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Masala Cafe 68! ₹184, about 41 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Chaat Darbar 92! ₹343, about 32 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹184"
+       "summary": "placed, ₹343"
       }
      ]
     }
@@ -1798,8 +1799,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    443,
-    351
+    265,
+    157
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1866,8 +1867,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    479,
-    297
+    268,
+    219
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1946,9 +1947,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    249,
-    436,
-    315
+    174,
+    237,
+    204
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2019,8 +2020,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    516,
-    287
+    287,
+    142
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2097,9 +2098,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    370,
-    364,
-    255
+    206,
+    196,
+    191
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2180,7 +2181,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    229
+    122
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2205,20 +2206,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    340,
-    397,
-    386
+    200,
+    179,
+    192
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Aloo Paratha (Large)"
+    "1 x Schezwan Fried Rice (Combo)"
    ],
    "transcript": [
     {
      "user": "egg fried rice please",
-     "genie": "I can't order that for you: Egg Fried Rice contains egg. Safe options instead: Aloo Paratha (Large) from Dragon Express 9 (₹341, 48 min); Pav Bhaji (Regular) from Dosa Cafe 21 (₹92, 28 min); Crab Masala (Combo) from Spice Kitchen 15 (₹395, 27 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice contains egg. Safe options instead: Schezwan Fried Rice (Combo) from Royal Point 3 (₹277, 37 min); Jeera Rice from Tadka Express 33 (₹231, 28 min); Veg Thali (Coastal) (Large) from Spice Kitchen 15 (₹395, 29 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -2233,35 +2234,35 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Dragon Express 9\n• 1 × Aloo Paratha (Large): ₹341\nTotal ₹341, about 48 min, to City centre, Delhi.\nShall I place this order? (yes / no)",
+     "genie": "Royal Point 3\n• 1 × Schezwan Fried Rice (Combo): ₹277\nTotal ₹277, about 37 min, to City centre, Delhi.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0224",
+        "dish_id": "D0063",
         "quantity": 1,
         "replace_cart": false
        },
        "ok": true,
-       "summary": "1 items, ₹341"
+       "summary": "1 items, ₹277"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹341"
+       "summary": "1 items, ₹277"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Dragon Express 9! ₹341, about 48 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Royal Point 3! ₹277, about 37 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹341"
+       "summary": "placed, ₹277"
       }
      ]
     }
@@ -2278,7 +2279,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    287
+    219
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2314,8 +2315,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    449,
-    341
+    286,
+    162
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2394,8 +2395,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    502,
-    244
+    302,
+    189
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2459,8 +2460,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    501,
-    463
+    351,
+    174
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2537,9 +2538,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    452,
-    241,
-    203
+    301,
+    213,
+    168
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2620,7 +2621,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    386
+    134
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2645,9 +2646,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    173,
-    223,
-    140
+    147,
+    169,
+    138
    ],
    "cost_usd": 0.0,
    "tokens": 0,

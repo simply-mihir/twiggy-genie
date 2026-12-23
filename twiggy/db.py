@@ -47,6 +47,7 @@ class User(Base):
     lat: Mapped[float] = mapped_column(Float)
     lng: Mapped[float] = mapped_column(Float)
     budget: Mapped[int] = mapped_column(Integer)
+    budget_set: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")  # chosen by the user, not our default
     created_at: Mapped[float] = mapped_column(Float, default=time.time)
     __table_args__ = (CheckConstraint("diet in ('veg','jain','eggetarian','nonveg')", name="diet_valid"),)
 
@@ -187,6 +188,7 @@ class Conversation(Base):
     messages: Mapped[list] = mapped_column(JSON, default=list)
     state: Mapped[dict] = mapped_column(JSON, default=dict)
     updated_at: Mapped[float] = mapped_column(Float, default=time.time)
+    busy_until: Mapped[float] = mapped_column(Float, default=0, server_default="0")  # a turn is running: the next one waits
 
 
 engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=10)

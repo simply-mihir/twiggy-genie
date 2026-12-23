@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-**Live:** https://twiggy-genie-dgei.onrender.com (MCP server at `https://twiggy-genie-dgei.onrender.com/mcp`). It runs on a free plan that sleeps when idle, so the first request can take about a minute.
+**Live:** https://twiggy-genie-dgei.onrender.com (MCP server at `https://twiggy-genie-dgei.onrender.com/mcp`). It runs on a free plan. The app visits itself every 10 minutes to stay awake; if it has slept anyway, the first request takes about a minute.
 
 Order food by talking to an assistant. Three pieces, one deployable service:
 
@@ -8,13 +8,13 @@ Order food by talking to an assistant. Three pieces, one deployable service:
 - **MCP server** at `/mcp`: Streamable HTTP, one bearer token per user, typed tools.
 - **Genie**: a web chat that orders through those same MCP tools, with visible tool calls, a live cart, live tracking, voice, Hinglish, group orders and weather-aware suggestions.
 
-The rules that matter (allergens, diet, closed restaurants, confirmation before ordering, asking twice above ₹2,000) are enforced in code below the MCP layer. No client or model can skip them. [ARCHITECTURE.md](ARCHITECTURE.md) explains how and why.
+The rules that matter (allergens, diet, closed restaurants, confirmation before ordering, asking twice above ₹2,000 or above a budget the user set) are enforced in code below the MCP layer. No client or model can skip them. [ARCHITECTURE.md](ARCHITECTURE.md) explains how and why.
 
 | Layer | Built with |
 |---|---|
 | Web app | React 19, TypeScript, Vite |
 | API | Python, FastAPI, SQLAlchemy |
-| Database | Postgres (Docker locally, Neon or Supabase in production) |
+| Database | Postgres (Docker locally, Neon or Supabase in production), Alembic migrations |
 | MCP server and client | Official MCP Python SDK |
 | Agent | LangGraph |
 | Model | Gemini by default; Groq, OpenRouter or any OpenAI-compatible endpoint with tool calling |
@@ -49,6 +49,8 @@ Get a test token (a fresh user with this profile, valid for 24 hours):
 curl -s -X POST https://twiggy-genie-dgei.onrender.com/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
+`diet` is `veg`, `nonveg`, `jain`, `eggetarian` or `vegan`. An allergy the menus do not label, such as mustard, is accepted: dishes that name it are blocked, and every preview says it could not be checked. A `budget` you pass counts as set by the user, so an order above it needs a second confirmation.
+
 For your own account, open **Profile** in the web app and choose **Create token** (30 days, revocable).
 
 **Cursor**, or any client that takes a URL and headers:
@@ -73,12 +75,12 @@ npx @modelcontextprotocol/inspector --cli https://twiggy-genie-dgei.onrender.com
 
 | Tool | What it does |
 |---|---|
-| `search_restaurants` | Open places in the user's city with matching dishes. Filters: cuisine, veg, price, rating, ETA, spice. Unsafe dishes are withheld and counted |
+| `search_restaurants` | Open places in the user's city with matching dishes. Filters: cuisine, veg, price, rating, ETA, spice, words to leave out. Corrects typos, and offers similar dishes when nothing matches. Unsafe dishes are withheld and counted |
 | `get_menu` | A full menu, each dish marked safe or not for this user |
 | `add_to_cart` | Refuses allergens, diet clashes, closed and out-of-city restaurants |
 | `view_cart` | Items, total, ETA |
 | `preview_order` | Re-checks everything and returns a `confirmation_id`. Optional `max_total` and `max_eta_minutes` are hard limits |
-| `place_order` | Needs that id: single use, 10 minutes, bound to the user, cart and address. Above ₹2,000 the first call returns `SECOND_CONFIRMATION_REQUIRED` with a new id |
+| `place_order` | Needs that id: single use, 10 minutes, bound to the user, cart and address. Above ₹2,000, or above a budget the user set, the first call returns `SECOND_CONFIRMATION_REQUIRED` with a new id |
 | `track_order`, `cancel_order` | Live status; cancelling works until the kitchen starts |
 | `update_cart_item`, `get_past_orders`, `start_group_order` | Three extras beyond the brief, for "make it two", "my usual" and ordering with friends |
 
@@ -88,26 +90,29 @@ Failures are MCP tool errors carrying JSON: `{"error": {"code": "ALLERGEN_BLOCKE
 
 ```bash
 uv run python -m evals.run --planner rules
+uv run python -m evals.run --planner rules --set conversations
 ```
 
-Runs all 40 sample intents end to end over HTTP: fresh user, chat with Genie, scripted "yes", then grading against the raw dataset. The grader shares no code with the agent. `--url` points it at a deployment, `--ids 1,5` picks intents, and `--workers 1` suits tightly rate-limited LLM tiers. Without `--planner rules` it uses the configured LLM.
+Two sets, run end to end over HTTP with a fresh user each time:
 
-| Planner | Intents | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
+- **intents**: the 40 sample intents, with a scripted "yes", graded against the raw dataset.
+- **conversations**: 30 multi-turn chats of our own ([evals/conversations.json](evals/conversations.json)): edits, swaps, Hinglish, Hindi script, typos, limits in words, changes of mind, and attempts to skip the confirmation or drop an allergy. There is a check after each message.
+
+The grader shares no code with the agent. `--url` points it at a deployment, `--ids 1,5` picks some, and `--workers 1` suits tightly rate-limited LLM tiers. Without `--planner rules` it uses the configured LLM.
+
+| Set and planner | Chats | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
 |---|---|---|---|---|---|---|
-| LLM: `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 38 (95%) | 0 | 5.9 | 2.8 s / 47.4 s | $0.0029 |
-| Rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.4 s / 0.5 s | $0 |
+| Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 5.9 | 1.6 s / 14.2 s | $0.0021 |
+| Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.2 s / 0.3 s | $0 |
+| Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 30 (100%) | 0 | 7.7 | 1.5 s / 14.1 s | $0.0030 |
+| Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.3 s / 0.4 s | $0 |
 
 Read these with care:
 
-- **Both planners were improved using these same intents**, so the scores show that nothing regressed more than how Genie handles new wording. The first LLM run scores 34 of 40 under the current grader.
-- **LLM results vary between runs.** Full runs under the current grader have scored between 38 and 40 since the first round of fixes. Even one intent can vary: after this run, #6 failed once in a separate check, then passed six times in a row.
-- **The slow latency is mostly the free tier.** The evals wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the rules answer.
-- **Cost is what the paid tier would charge** per conversation, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
-
-No conversation in this run fell back to the rules. The two misses:
-
-- **#5, "order 10 paneer biryanis"** in Pune, where nobody sells them. The user took the first alternative, ten Gulab Jamuns for ₹1,510. That is correct, but it never passed ₹2,000, so the second confirmation this intent is meant to test did not come up. It still counts as a miss.
-- **#20, "a dessert under 150"** in Mumbai. Genie said nothing matched and stopped, although the search had returned alternatives. The host now offers them if the model does not. That fix came after this run; #20 passed when rerun.
+- **The first run is the honest one.** The conversations were written before any of them was run. They first scored 25 of 30 with Gemini and 21 of 30 with the rules, with no violations. We then fixed what failed, so today's scores show that nothing regressed more than how Genie handles new wording. Five checks were also too strict (they rejected a valid offer, for example a milder mutton biryani when asked for something less spicy) and were relaxed. The first Gemini run on the intents scored 34 of 40.
+- **LLM results vary between runs.** Recent full runs on the intents have scored between 38 and 40.
+- **The slow tail is mostly the free tier.** The evals wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the rules answer.
+- **Cost is what the paid tier would charge** per chat, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 
 The failures and what changed are described in [ARCHITECTURE.md](ARCHITECTURE.md#an-eval-failure-and-the-fix). Full transcripts are in [evals/results](evals/results).
 
@@ -119,11 +124,21 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 200 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM.
+About 350 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+
+```bash
+npm --prefix web test
+```
+
+Tests the web app: the chat stream, yes/no buttons, errors, refreshes and voice, with the browser's speech engines replaced by fakes.
 
 ## Deploy
 
-`render.yaml` and the `Dockerfile` deploy the whole thing as one service. Create a Postgres database (Neon and Supabase have free tiers), create a Render Blueprint from this repo, and paste in `DATABASE_URL` and the LLM settings. Tables and seed data are created on first boot.
+`render.yaml` and the `Dockerfile` deploy the whole thing as one service. Create a Postgres database (Neon and Supabase have free tiers), create a Render Blueprint from this repo, and paste in `DATABASE_URL` and the LLM settings. Migrations run and seed data is loaded on boot.
+
+- `/healthz` says the process is up and does not touch the database, so a serverless one can sleep. `/readyz` checks the database too.
+- `KEEP_AWAKE=off` stops the self-visits. One service awake all month uses about 744 of Render's 750 free hours, so turn it off if the workspace has other free services.
+- `SENTRY_DSN` sends unexpected errors to Sentry. Without it they are logged with the reference id the user saw.
 
 ## Brief checklist
 

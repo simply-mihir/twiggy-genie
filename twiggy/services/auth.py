@@ -13,7 +13,7 @@ from ..config import AREAS, CITIES, CITY_ALIASES, settings
 from ..db import Cart, Token, User, read, write
 from ..errors import TwiggyError
 from ..geo import distance_km
-from ..guardrails import ALLERGENS, normalize_allergens, normalize_diet
+from ..guardrails import ALLERGENS, implied_by_diet, normalize_allergens, normalize_diet
 
 _SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 
@@ -36,13 +36,18 @@ def _digest(token: str) -> str:
 
 
 def clean_profile(*, diet: str, allergens: list[str], city: str, budget: int | None, address: str | None,
-                  area: str | None = None, lat: float | None = None, lng: float | None = None) -> dict:
-    """Validate a profile. Rejects what the guardrails could not enforce, instead of ignoring it."""
+                  area: str | None = None, lat: float | None = None, lng: float | None = None, keep_unknown: bool = False) -> dict:
+    """Validate a profile. Rejects what the guardrails could not enforce, instead of ignoring it.
+
+    keep_unknown accepts an allergen no menu labels. It is matched against dish names, and every search and
+    preview says that it cannot be checked any better than that."""
     d = normalize_diet(diet)
     if not d:
         raise TwiggyError("INVALID_DIET", "Diet must be veg, jain, eggetarian or nonveg.", 422)
-    known, unknown = normalize_allergens(allergens)
-    if unknown:
+    known, unknown = normalize_allergens([*allergens, *implied_by_diet(diet)])
+    if keep_unknown:
+        known = [*known, *sorted({" ".join(u.lower().split()) for u in unknown})]
+    elif unknown:
         raise TwiggyError(
             "UNSUPPORTED_ALLERGEN",
             f"Our menus do not label {', '.join(unknown)}, so we cannot keep you safe from it.",
@@ -62,7 +67,7 @@ def clean_profile(*, diet: str, allergens: list[str], city: str, budget: int | N
             raise TwiggyError("LOCATION_OUTSIDE_CITY", f"That location is not in {c}.", 422)
         point = (lat, lng)
     return {
-        "diet": d, "allergens": known, "city": c, "budget": budget or settings.default_budget,
+        "diet": d, "allergens": known, "city": c, "budget": budget or settings.default_budget, "budget_set": bool(budget),
         "address": (address or "").strip() or f"{area or 'City centre'}, {c}", "area": area, "lat": point[0], "lng": point[1],
     }
 
@@ -114,7 +119,6 @@ def login(email: str, password: str) -> tuple[User, str]:
 
 def create_eval_user(profile: dict) -> str:
     with write() as s:
-        s.execute(delete(Token).where(Token.expires_at < time.time()))
         user = _new_user(s, name="Eval user", **profile)
         return _issue(s, user.id, "eval", settings.eval_token_hours * 3600)
 

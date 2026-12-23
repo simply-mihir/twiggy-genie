@@ -92,6 +92,7 @@ class PreviewOut(CartOut):
     delivery_address: str = Field(description="From the user's profile. No tool can change it")
     over_budget: bool
     requires_second_confirmation: bool
+    unchecked_allergens: list[str] = Field(default=[], description="The user's allergies that no menu labels. Tell them to ask the restaurant")
     warnings: list[str]
 
 

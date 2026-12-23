@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import secrets
 import time
 from contextlib import asynccontextmanager
 from typing import Annotated
@@ -12,7 +13,7 @@ from fastapi import Cookie, Depends, FastAPI, Header, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 
 from .config import AREAS, CITIES, ROOT, settings
@@ -24,9 +25,14 @@ from .mcp_server import mcp, mcp_app
 from .ratelimit import limit
 from .schemas import CartOut, GroupOut, MenuOut, OrderOut, PastOrders, PreviewOut, SearchOut
 from .seed import seed
-from .services import auth, catalog, checkout, groups, orders, suggest
+from .services import auth, catalog, checkout, groups, housekeeping, orders, suggest
 
 log = logging.getLogger("twiggy")
+if settings.sentry_dsn:
+    import sentry_sdk
+
+    # Messages and profiles hold allergies and addresses, so no request bodies, users or local variables are sent.
+    sentry_sdk.init(settings.sentry_dsn, send_default_pii=False, max_request_body_size="never", include_local_variables=False)
 _mcp = mcp_app()
 
 
@@ -34,8 +40,12 @@ _mcp = mcp_app()
 async def lifespan(_: FastAPI):
     await to_thread.run_sync(seed)
     suggest.warm_up()
-    async with mcp.session_manager.run():
-        yield
+    chores = asyncio.create_task(housekeeping.run())
+    try:
+        async with mcp.session_manager.run():
+            yield
+    finally:
+        chores.cancel()
 
 
 app = FastAPI(title="Twiggy Commerce API", version="1.0.0", lifespan=lifespan)
@@ -53,9 +63,26 @@ async def _bad_input(_: Request, e: RequestValidationError):
     return JSONResponse({"error": {"code": "INVALID_INPUT", "message": f"{where}: {first['msg']}"}}, status_code=422)
 
 
+def _too_many(request: Request) -> TwiggyError | None:
+    """/mcp is limited per token inside the tools. This is the wall in front of it, for requests with no valid token."""
+    ip = _ip(request)
+    if request.url.path != "/mcp" or ip in ("127.0.0.1", "::1"):  # Genie itself
+        return None
+    try:
+        limit(f"mcp-ip:{ip}", settings.mcp_requests_per_minute)
+    except TwiggyError as e:
+        return e
+
+
 @app.middleware("http")
 async def _headers(request: Request, call_next):
-    response = await call_next(request)
+    if refused := _too_many(request):
+        return JSONResponse(refused.as_dict(), status_code=refused.status, headers={"Retry-After": "60"})
+    try:
+        response = await call_next(request)
+    except Exception:
+        ref = _broke(f"{request.method} {request.url.path}")
+        response = JSONResponse({"error": {"code": "INTERNAL", "message": f"Something broke on our side. Reference: {ref}."}}, status_code=500)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     if not request.url.path.startswith(("/docs", "/openapi")):
@@ -89,8 +116,16 @@ Me = Annotated[User, Depends(current_user)]
 WebMe = Annotated[User, Depends(web_user)]
 
 
+def _broke(where: str) -> str:
+    """Log the current exception under a short reference that the user can quote."""
+    ref = secrets.token_hex(4)
+    log.exception("[%s] %s failed", ref, where)
+    return ref
+
+
 def _ip(request: Request) -> str:
-    return request.client.host if request.client else "?"
+    sent = request.headers.get(settings.client_ip_header, "") if settings.client_ip_header else ""
+    return sent.strip()[:45] or (request.client.host if request.client else "?")
 
 
 # --- auth and profile -------------------------------------------------------------------------
@@ -191,17 +226,34 @@ def delete_token(token_id: str, user: WebMe):
 
 
 class EvalProfile(BaseModel):
+    """Lenient about form (null, "peanut, soy", 499.5), strict about meaning."""
+
     diet: str = Field("nonveg", max_length=20)
     allergens: list[Annotated[str, Field(max_length=40)]] = Field(default=[], max_length=20)
     city: str = Field("Bengaluru", max_length=40)
     budget: int | None = None
+
+    @field_validator("allergens", mode="before")
+    @classmethod
+    def _list(cls, v):
+        return [] if v is None else [x for x in v.split(",") if x.strip()] if isinstance(v, str) else v
+
+    @field_validator("diet", "city", mode="before")
+    @classmethod
+    def _default(cls, v, info):
+        return cls.model_fields[info.field_name].default if v is None else v
+
+    @field_validator("budget", mode="before")
+    @classmethod
+    def _whole(cls, v):
+        return int(v) if isinstance(v, float) and 0 <= v < 1e9 else v
 
 
 @app.post("/api/eval/token")
 def eval_token(body: EvalProfile, request: Request):
     """Contract endpoint: a fresh user with this profile, and a bearer token for /mcp."""
     limit(f"eval:{_ip(request)}", 240)
-    return {"token": auth.create_eval_user(auth.clean_profile(**body.model_dump(), address=None))}
+    return {"token": auth.create_eval_user(auth.clean_profile(**body.model_dump() | {"budget": body.budget or None}, address=None, keep_unknown=True))}
 
 
 # --- commerce ---------------------------------------------------------------------------------
@@ -409,9 +461,9 @@ async def chat(body: ChatIn, user: Me):
         except TwiggyError as e:
             yield _sse({"type": "error", **e.as_dict()["error"]})
         except Exception:
-            log.exception("chat turn failed")
+            ref = _broke("chat turn")
             yield _sse({"type": "error", "code": "INTERNAL", "message": "Something broke on our side. Nothing was "
-                        "ordered unless you see an order number above. Please try again."})
+                        f"ordered unless the order panel shows it. Please try again. (Reference: {ref})"})
 
     return StreamingResponse(stream(), **_STREAM)
 
@@ -433,10 +485,17 @@ def suggestions(user: Me):
 
 @app.get("/healthz")
 def healthz():
-    with read() as s:
-        s.execute(text("SELECT 1"))
+    """Is the process up? Asked every few seconds, so it leaves the database alone and lets it sleep when idle."""
     return {"ok": True, "time": time.time(), "llm": settings.llm_enabled,
             "model": settings.llm_model if settings.llm_enabled else None}
+
+
+@app.get("/readyz")
+def readyz():
+    """Can it serve? Checks the database as well."""
+    with read() as s:
+        s.execute(text("SELECT 1"))
+    return {"ok": True}
 
 
 DIST = ROOT / "web/dist"  # the React build

@@ -14,7 +14,7 @@ from ..config import settings
 from ..db import Cart, CartItem, Confirmation, Dish, Group, Order, User, read, write
 from ..errors import TwiggyError
 from ..geo import travel_minutes
-from ..guardrails import check_dish, stricter_diet
+from ..guardrails import ALLERGENS, check_dish, stricter_diet
 from ..schemas import CartLine, CartOut, OrderOut, PreviewOut
 from . import orders
 
@@ -164,6 +164,15 @@ def _validated_cart(cart: Cart, user: User, constraints: dict) -> CartOut:
     return out
 
 
+def _needs_second_yes(total: int, user: User) -> str | None:
+    """Why this order takes two separate confirmations, or None. A budget the user never chose is only mentioned."""
+    if total > settings.reconfirm_above:
+        return f"₹{total} is above ₹{settings.reconfirm_above}"
+    if user.budget_set and total > user.budget:
+        return f"₹{total} is over the ₹{user.budget} budget the user set"
+    return None
+
+
 def preview(user: User, *, max_total: int | None = None, max_eta_minutes: int | None = None,
             diet: str | None = None, exclude_allergens: list[str] | None = None) -> PreviewOut:
     constraints = {"max_total": max_total, "max_eta_minutes": max_eta_minutes, "diet": diet,
@@ -172,15 +181,19 @@ def preview(user: User, *, max_total: int | None = None, max_eta_minutes: int | 
         cart, user = _lock_cart(s, user.id), s.get(User, user.id)
         out = _validated_cart(cart, user, constraints)
         row = _confirm(s, user, out, constraints, stage=1)
-        big, over = out.total > settings.reconfirm_above, out.total > user.budget
+        twice, over = _needs_second_yes(out.total, user), out.total > user.budget
+        unchecked = [a for a in user.allergens if a not in ALLERGENS]
         warnings = []
         if over:
             warnings.append(f"₹{out.total} is above the user's usual budget of ₹{user.budget}. Point this out.")
-        if big:
-            warnings.append(f"Above ₹{settings.reconfirm_above}: place_order will ask the user a second time.")
+        if twice:
+            warnings.append(f"{twice}: place_order will ask the user a second time.")
+        if unchecked:
+            warnings.append(f"No menu labels {', '.join(unchecked)}: tell the user this allergy could not be checked.")
         return PreviewOut(
             **out.model_dump(), confirmation_id=row.id, expires_in_seconds=settings.confirmation_ttl_s,
-            delivery_address=user.address, over_budget=over, requires_second_confirmation=big, warnings=warnings,
+            delivery_address=user.address, over_budget=over, requires_second_confirmation=bool(twice), warnings=warnings,
+            unchecked_allergens=unchecked,
         )
 
 
@@ -209,7 +222,8 @@ def place(user: User, confirmation_id: str) -> OrderOut:
         )
         if claimed.rowcount != 1:
             raise TwiggyError("CONFIRMATION_USED", "This confirmation was already used.", 409)
-        if out.total > settings.reconfirm_above and row.stage == 1:
+        why = _needs_second_yes(out.total, user)
+        if why and row.stage == 1:
             second_ask = _confirm(s, user, out, row.constraints, stage=2)
         else:
             order = orders.create(s, user, out, row.id, now, prep=max(i.dish.prep_minutes for i in cart.items))
@@ -220,7 +234,7 @@ def place(user: User, confirmation_id: str) -> OrderOut:
     # Raised after commit: the first id is spent and the second one exists.
     raise TwiggyError(
         "SECOND_CONFIRMATION_REQUIRED",
-        f"Not placed yet. ₹{out.total} is above ₹{settings.reconfirm_above}. Ask the user to confirm this amount "
+        f"Not placed yet. {why}. Ask the user to confirm this amount "
         "again; only if they say yes, call place_order with the new confirmation_id.",
         409, confirmation_id=second_ask.id, total=out.total, expires_in_seconds=settings.confirmation_ttl_s,
     )

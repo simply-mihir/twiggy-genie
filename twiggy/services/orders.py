@@ -14,6 +14,7 @@ from ..db import Dish, Order, User, read, write
 from ..errors import TwiggyError
 from ..guardrails import check_dish
 from ..schemas import CartLine, CartOut, OrderOut, PastOrders
+from .catalog import tokens
 
 LIFECYCLE = ("PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED")
 CANCELLABLE = ("PLACED", "ACCEPTED")
@@ -83,12 +84,14 @@ def cancel(user: User, order_id: str) -> OrderOut:
         return order_out(order, now)
 
 
-def past(user: User, limit: int = 5) -> PastOrders:
+def past(user: User, limit: int = 5, restaurant: str = "") -> PastOrders:
     with read() as s:
         rows = list(s.scalars(
             select(Order).where(Order.user_id == user.id, Order.cancelled_at.is_(None))
             .order_by(Order.placed_at.desc()).limit(50)
         ))
+        if place := set(tokens(restaurant.replace("'s", ""))):
+            rows = [o for o in rows if place <= set(tokens(o.restaurant.name))]
         counts = Counter(i["dish_id"] for o in rows for i in o.items if not i.get("added_by"))
         usual = []
         for dish_id, _ in counts.most_common(10):

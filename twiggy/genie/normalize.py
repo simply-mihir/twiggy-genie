@@ -1,0 +1,107 @@
+"""Puts a message into one form before anything reads it: lower case, Latin letters, digits for amounts.
+
+'₹1.5k' and 'dedh hazaar' become 1500, and 'मूंगफली से एलर्जी' becomes 'moongfali se allergy', so that every rule
+in understand.py is written once and holds for all of them.
+"""
+
+import re
+import unicodedata
+
+# Words whose meaning matters. Anything else in Devanagari is spelled out letter by letter, so an allergy we
+# have no word for is still noticed.
+_HINDI_WORDS = """
+हाँ haan|हां haan|हा haan|हाँजी haanji|हांजी haanji|जी ji|ठीक theek|सही sahi|पक्का pakka|बिल्कुल bilkul|नहीं nahi|नही nahi|ना na|न na|मत mat
+कर kar|करो karo|करदो kardo|दो do|दे de|देना dena|दीजिए dijiye|दीजिये dijiye|कीजिए kijiye|कीजिये kijiye|भेज bhej|बना bana|रहने rehne
+ऑर्डर order|आर्डर order|ओर्डर order|रद्द cancel|कैंसल cancel|कैंसिल cancel|कन्फर्म confirm|कार्ट cart|दिखाओ show|दिखाइए show|हटाओ hata|हटा hata|बदलो badal|बदल badal
+बिरयानी biryani|बिरियानी biryani|चिकन chicken|मुर्गा chicken|मुर्ग chicken|मटन mutton|पनीर paneer|अंडा anda|अंडे anda|अण्डा anda|मछली machli|झींगा jhinga|झींगे jhinga
+केकड़ा crab|चावल rice|राइस rice|फ्राइड fried|दाल dal|मखनी makhani|डोसा dosa|दोसा dosa|इडली idli|सांभर sambar|सांबर sambar|वड़ा vada|बड़ा vada|पाव pav|भाजी bhaji
+थाली thali|खिचड़ी khichdi|पराठा paratha|परांठा paratha|पूरी puri|पुरी puri|पानी pani|छोले chole|भटूरे bhature|नूडल्स noodles|नूडल noodles|मंचूरियन manchurian
+सलाद salad|मिठाई dessert|मीठा dessert|डेजर्ट dessert|गुलाब gulab|जामुन jamun|रसमलाई rasmalai|मसाला masala|करी curry|चाट chaat|भेल bhel|ब्राउनी brownie|बटर butter|रोल roll
+मूंगफली moongfali|मूँगफली moongfali|दूध doodh|डेयरी dairy|नट्स nuts|मेवे nuts|काजू kaju|बादाम badam|पिस्ता pistachio|अखरोट walnut|गेहूं wheat|गेहूँ wheat|मैदा maida
+आटा atta|ग्लूटेन gluten|सोया soya|मक्खन butter|घी ghee|दही curd|सीफूड seafood|तिल sesame|सरसों mustard|प्याज onion|लहसुन garlic|मशरूम mushroom
+एलर्जी allergy|अलर्जी allergy|ऐलर्जी allergy|एलर्जिक allergic|शाकाहारी vegetarian|शुद्ध shudh|वेज veg|वेजिटेरियन vegetarian|जैन jain|मांसाहारी non-veg|नॉनवेज non-veg|मांस meat
+के ke|का ka|की ki|को ko|से se|में mein|है hai|हूँ hoon|हूं hoon|और aur|या ya|भी bhi|अंदर andar|कम kam|बजट budget|रुपये rupees|रुपए rupees|रुपया rupees|रूपये rupees
+मिनट minute|घंटा ghanta|घंटे ghante|सौ sau|हजार hazaar|एक ek|तीन teen|चार chaar|पांच paanch|पाँच paanch|छह chhe|छः chhe|सात saat|आठ aath|नौ nau|दस das|डेढ़ dedh|ढाई dhai
+मुझे mujhe|मेरा mera|मेरी meri|मेरे mere|हमें humein|चाहिए chahiye|चाहिये chahiye|कुछ kuch|तीखा teekha|तीखी teekhi|मसालेदार masaledar|मिर्च mirch|बिना bina|बगैर bagair
+लिए liye|अच्छा accha|अच्छी acchi|खाना khana|सस्ता sasta|जल्दी jaldi|कहाँ kahan|कहां kahan|पहला first|पहली first|पहले first|दूसरा second|दूसरी second|तीसरा third|तीसरी third
+वाला wala|वाली wali|मौसम mausam|बारिश baarish|लोग log|लोगों logon|प्लेट plate|हल्का light|मैं main|यह yeh|ये yeh
+"""
+
+
+def _bare(word: str) -> str:
+    return unicodedata.normalize("NFKC", word).replace("\u093c", "")  # the dot below, which people leave out
+
+
+_HINDI = {_bare(k): v for k, v in (pair.split() for pair in re.split(r"[|\n]+", _HINDI_WORDS.strip()))}
+_CONSONANTS = dict(zip("कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसहळ", (
+    "k kh g gh n ch chh j jh n t th d dh n t th d dh n p ph b bh m y r l v sh sh s h l").split(), strict=True))
+_VOWELS = dict(zip("अआइईउऊऋएऐओऔऑऍ", "a aa i ee u oo ri e ai o au o a".split(), strict=True))
+_SIGNS = dict(zip("ािीुूृेैोौॉॅ", "aa i ee u oo ri e ai o au o a".split(), strict=True)) | {"ं": "n", "ँ": "n", "ः": "h", "्": ""}
+
+
+def _spell(word: str) -> str:
+    out = ""
+    for i, c in enumerate(word):
+        after = word[i + 1:i + 2]
+        if c in _CONSONANTS:
+            out += _CONSONANTS[c] + ("a" if after and (after in _CONSONANTS or after in "ंँ") else "")
+        else:
+            out += _VOWELS.get(c) or _SIGNS.get(c, "")
+    return out
+
+
+_GIVE = r"(कर|दे|भेज|बना|ला|हटा|मंगवा|मँगवा|मंगा|रख|बता|दिखा|बदल)"  # 'कर दो' is a request, 'दो डोसा' is two
+
+
+def _hindi(text: str) -> str:
+    if not re.search(r"[\u0900-\u097f]", text):
+        return text
+    text = _bare(text).replace("।", ". ")
+    text = re.sub(rf"(?<![\u0900-\u097f]){_GIVE}\s*दो(?![\u0900-\u097f])", r"\1 do ", text)
+    text = re.sub(r"(?<![\u0900-\u097f])दो(?![\u0900-\u097f])", " 2 ", text)
+    return re.sub(r"[\u0900-\u0965\u0970-\u097f]+", lambda m: f" {_HINDI.get(m.group(0)) or _spell(m.group(0))} ", text)
+
+
+_UNITS = dict(one=1, two=2, three=3, four=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, eleven=11, twelve=12, fifteen=15,
+              ek=1, do=2, teen=3, char=4, chaar=4, paanch=5, panch=5, chhe=6, saat=7, aath=8, nau=9, das=10, dedh=1.5, dhai=2.5) | {"a": 1}
+_TENS = dict(twenty=20, thirty=30, forty=40, fourty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90)
+_SCALE = {"hundred": 100, "sau": 100, "thousand": 1000, "hazaar": 1000, "hazar": 1000, "hajar": 1000, "k": 1000}
+_U, _T = "|".join(_UNITS), "|".join(_TENS)
+_SMALL = rf"(?:(?:{_T})(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|\d{{1,2}})"
+_BIG = re.compile(rf"(?<![\w.])(?:(\d+(?:\.\d+)?)\s*(k|hundred|sau|thousand|hazaar|hazar|hajar)|(?:({_U}|{_T})\s+)?(hundred|sau|thousand|hazaar|hazar|hajar))"
+                  rf"(?:\s+(?:and\s+)?({_SMALL})(?=\s*(?:$|[.,;!?]|rs\b|rupees?\b|bucks\b|ke\b|se\b|for\b|please\b)))?(?![\w])")
+
+
+def _small(word: str) -> int:
+    if word.isdigit():
+        return int(word)
+    return sum(_TENS.get(w) or _UNITS[w] for w in re.split(r"[ -]", word))
+
+
+def _amount(m: re.Match) -> str:
+    count = float(m[1]) if m[1] else (_UNITS | _TENS).get(m[3], 1)
+    return str(round(count * _SCALE[m[2] or m[4]]) + (_small(m[5]) if m[5] else 0))
+
+
+def _numbers(text: str) -> str:
+    text = re.sub(r"\bhalf (?:a )?dozen\b", "6", text)
+    text = re.sub(r"\b(\d{1,2}|two|three|four) dozen\b", lambda m: str(12 * _small(m[1])), text)
+    text = re.sub(r"\b(?:an? |one |ek )?(?:dozen|darjan)\b", "12", text)
+    text = re.sub(r"\ba couple(?: of)?\b", "2", text)
+    text = re.sub(r"\b(?:three|3) quarters? of an hour\b|\bpaune? ghant[ae]\b", "45 minutes", text)
+    text = re.sub(r"\b(?:a )?quarter of an hour\b", "15 minutes", text)
+    text = _BIG.sub(_amount, text)
+    return re.sub(rf"\b(?:{_T})(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?\b", lambda m: str(_small(m[0])), text)
+
+
+_THUMBS = {"👍": " yes ", "👌": " yes ", "✅": " yes ", "🆗": " ok ", "💯": " yes ", "👎": " no ", "❌": " no ", "🚫": " no "}
+
+
+def normalize(text: str) -> str:
+    t = unicodedata.normalize("NFKC", text).lower().replace("’", "'").replace("‘", "'")
+    t = re.sub("[\u200b-\u200f\u2060\ufe0f\U0001f3fb-\U0001f3ff]", "", t)  # invisible marks and skin tones
+    t = re.sub(r"\b(is|are|was)n'?t\b", r"\1 not", t)
+    for sign, word in _THUMBS.items():
+        t = t.replace(sign, word)
+    t = "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() and unicodedata.digit(c, None) is not None else c for c in t)
+    return re.sub(r"\s+", " ", _numbers(re.sub(r"\s+", " ", _hindi(t)))).strip()

@@ -23,6 +23,13 @@ def _db_url() -> str:
     return url
 
 
+_PRICES = {"gemini-3.5-flash-lite": (0.30, 2.50)}  # USD per million tokens in and out, on the paid tier
+
+
+def _price() -> tuple[float, float]:
+    return _PRICES.get(_env("LLM_MODEL").split(",")[0].strip(), (0, 0))
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = field(default_factory=_db_url)
@@ -61,14 +68,25 @@ class Settings:
     session_days: int = 7
     mcp_token_days: int = 30
     eval_token_hours: int = 24
+    mcp_calls_per_minute: int = 300  # per token
+    mcp_requests_per_minute: int = 1500  # per address, before the token is even looked at
+    # Behind a proxy that sets this header itself, it names the real client. X-Forwarded-For can be made up.
+    # Render serves everything through Cloudflare, which overwrites CF-Connecting-IP.
+    client_ip_header: str = field(default_factory=lambda: _env("CLIENT_IP_HEADER", "cf-connecting-ip" if _env("RENDER") else ""))
     rate_limits: bool = field(default_factory=lambda: _env("RATE_LIMITS", "on") != "off")
+
+    # Housekeeping
+    keep_awake: bool = field(default_factory=lambda: _env("KEEP_AWAKE", "on" if _env("RENDER") else "off") != "off")
+    guest_days: int = 7  # test users from /api/eval/token
+    chat_days: int = 90
+    sentry_dsn: str = field(default_factory=lambda: _env("SENTRY_DSN"))
 
     # LLM: any OpenAI-compatible endpoint (Gemini, Groq, OpenRouter, ...)
     llm_base_url: str = field(default_factory=lambda: _env("LLM_BASE_URL"))
     llm_api_key: str = field(default_factory=lambda: _env("LLM_API_KEY"))
     llm_model: str = field(default_factory=lambda: _env("LLM_MODEL"))
-    llm_price_in: float = field(default_factory=lambda: float(_env("LLM_PRICE_IN_PER_M", "0")))
-    llm_price_out: float = field(default_factory=lambda: float(_env("LLM_PRICE_OUT_PER_M", "0")))
+    llm_price_in: float = field(default_factory=lambda: float(_env("LLM_PRICE_IN_PER_M", str(_price()[0]))))
+    llm_price_out: float = field(default_factory=lambda: float(_env("LLM_PRICE_OUT_PER_M", str(_price()[1]))))
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "10")))
     llm_hedge_s: float = field(default_factory=lambda: float(_env("LLM_HEDGE_S", "2.5")))  # then also ask the backup
     llm_max_retries: int = field(default_factory=lambda: int(_env("LLM_MAX_RETRIES", "1")))

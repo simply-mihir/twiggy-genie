@@ -3,13 +3,14 @@
 import functools
 import re
 from collections import defaultdict
+from difflib import get_close_matches
 
 from sqlalchemy import select
 
 from ..db import Dish, Restaurant, User, read
 from ..errors import TwiggyError
 from ..geo import distance_km, travel_minutes
-from ..guardrails import check_dish, sanitize, stricter_diet
+from ..guardrails import ALLERGENS, check_dish, sanitize, stricter_diet
 from ..schemas import DishOut, MenuOut, RestaurantHit, RestaurantOut, SearchOut
 
 # Words that describe a wish, not a dish. They are covered by the typed filters.
@@ -19,7 +20,19 @@ _NOISE = set(
     "veg vegetarian nonveg jain free cheap quick fast restaurant restaurants style item items option options".split()
 )
 _SYNONYMS = {"dosai": "dosa", "biriyani": "biryani", "briyani": "biryani", "shrimp": "prawn", "sweet": "dessert", "meetha": "dessert", "mithai": "dessert", "murgh": "chicken", "murg": "chicken", "anda": "egg",
-             "chawal": "rice", "machli": "fish", "gosht": "mutton"}
+             "chawal": "rice", "machli": "fish", "gosht": "mutton", "idly": "idli", "daal": "dal", "vadai": "vada", "wada": "vada",
+             "poori": "puri", "bhajji": "bhaji", "parantha": "paratha", "biriani": "biryani", "jhinga": "prawn", "chaawal": "rice"}
+
+# What kind of eating a word means, including things nobody here sells: someone who asked for pizza would
+# rather hear about a kathi roll than about dal.
+_KIND = {w: kind for kind, words in {
+    "rice": "biryani rice khichdi pulao pulav risotto thali", "noodles": "noodle manchurian schezwan chow chowmein momo pasta ramen hakka kung pao sushi soup spaghetti",
+    "bread": "paratha bhature naan roti kulcha chapati", "south": "dosa idli vada upma uttapam pongal medu sambar",
+    "curry": "curry masala makhani paneer josh kadai chettinad korma tikka kofta butter dal kebab tandoori",
+    "sweet": "dessert brownie jamun rasmalai custard chikki cake icecream ice cream kheer halwa jalebi chocolate pastry kulfi donut cookie",
+    "snack": "puri bhaji pav chaat dabeli roll bhel kathi pizza burger sandwich wrap samosa fries pakora frankie taco",
+    "light": "salad bowl sprout quinoa millet healthy smoothie oats", "seafood": "prawn crab fish lobster seafood",
+}.items() for w in words.split()}
 
 
 def stem(word: str) -> str:
@@ -48,6 +61,55 @@ def is_food_word(word: str) -> bool:
     return word in _food_words()
 
 
+_MEATS = {"chicken", "mutton", "prawn", "fish", "crab", "meat", "kebab", "tandoori", "nonveg"}
+
+
+@functools.cache
+def _known_words() -> tuple[str, ...]:
+    """Words a query can be corrected to, and words that need no correcting."""
+    with read() as s:
+        names = [*s.scalars(select(Restaurant.name))]
+    return tuple(sorted(_food_words() | {t for n in names for t in tokens(n)} | set(_KIND)))
+
+
+def fix_typos(words: list[str]) -> tuple[list[str], dict[str, str]]:
+    """'panner biryani' -> paneer biryani, and what was changed so that nobody is corrected in silence."""
+    known, fixed = _known_words(), {}
+    for w in words:
+        if len(w) > 4 and w not in known and (near := get_close_matches(w, known, 1, 0.82)) and is_food_word(near[0]):
+            fixed[w] = near[0]
+    return list(dict.fromkeys(fixed.get(w, w) for w in words)), fixed
+
+
+def sounds_like_food(word: str) -> bool:
+    """A word on some menu here, one we know from elsewhere (pizza), or a typo of either."""
+    return is_food_word(word) or word in _KIND or bool(fix_typos([word])[1])
+
+
+@functools.cache
+def _profile(words: frozenset[str]) -> tuple[frozenset[str], frozenset[str], float | None]:
+    """What a wish is like: its kinds of food, the cuisines that serve it anywhere, and its usual spice."""
+    with read() as s:
+        same = [d for d in s.scalars(select(Dish)) if words <= set(tokens(f"{d.name} {d.restaurant.cuisine}"))]
+    kinds = {_KIND[w] for w in words if w in _KIND}
+    spice = sum(d.spice_level for d in same) / len(same) if same else None
+    return frozenset(kinds), frozenset(d.restaurant.cuisine for d in same), spice
+
+
+def _likeness(d: Dish, wanted: list[str]) -> float:
+    """How close a dish comes to a wish it does not match. 0 means nothing in common."""
+    kinds, cuisines, spice = _profile(frozenset(wanted))
+    name = set(tokens(d.name))
+    score = 4.0 * len(name & set(wanted))
+    if kinds & {_KIND[w] for w in name if w in _KIND}:
+        score += 3
+    if d.restaurant.cuisine in cuisines:
+        score += 2
+    if d.veg_type == "nonveg" and _MEATS & set(wanted):
+        score += 2
+    return score - (abs(d.spice_level - spice) / 5 if score and spice is not None else 0)
+
+
 def _names_restaurant(shared: set[str]) -> bool:
     """Names mislead: 'Dosa Junction 7' sells desserts. One food word in common is not a request for that place."""
     return len(shared) > 1 or bool(shared - _food_words())
@@ -74,8 +136,10 @@ def search(
     user: User, *, query: str = "", cuisine: str | None = None, veg_only: bool = False, diet: str | None = None,
     exclude_allergens: list[str] | None = None, min_price: int | None = None, max_price: int | None = None,
     min_rating: float | None = None, max_eta_minutes: int | None = None, min_spice: int | None = None,
-    max_spice: int | None = None, sort: str = "relevance", limit: int = 5, dishes_per_restaurant: int = 3,
+    max_spice: int | None = None, exclude_words: list[str] | None = None, sort: str = "relevance", limit: int = 5,
+    dishes_per_restaurant: int = 3, like: list[str] | None = None,
 ) -> SearchOut:
+    """`like` ranks by closeness to a wish that has no match; it is how alternatives are chosen."""
     diet = stricter_diet(user.diet, diet)
     allergens = sorted({*user.allergens, *(exclude_allergens or [])})
     conditions = [Restaurant.city == user.city, Restaurant.is_open.is_(True)]
@@ -89,12 +153,15 @@ def search(
             conditions.append(clause(value))
     if veg_only:
         conditions.append(Dish.veg_type == "veg")
-    wanted = query_tokens(query)
+    wanted, fixed = fix_typos(query_tokens(query))
+    unwanted = [t for e in exclude_words or [] if (t := set(tokens(e)))]
     with read() as s:
         dishes = list(s.scalars(select(Dish).join(Dish.restaurant).where(*conditions)))
         shut = [] if not wanted else [
             r.name for r in s.scalars(select(Restaurant).where(Restaurant.city == user.city, Restaurant.is_open.is_(False)))
             if set(wanted) <= set(tokens(r.name)) and _names_restaurant(set(wanted))]
+
+    dishes = [d for d in dishes if not any(t <= set(tokens(d.name)) for t in unwanted)]
 
     travel: dict[str, int] = {}
     for d in dishes:
@@ -126,17 +193,28 @@ def search(
     for d in safe:
         groups[d.restaurant_id].append(d)
 
+    likeness = {d.id: _likeness(d, like) for d in safe} if like else {}
+
     def dish_key(d: Dish):
+        if like:
+            return (-likeness[d.id], -d.rating, d.price)
         eta = d.prep_minutes + travel[d.restaurant_id]
         return {"price": (d.price, -d.rating), "eta": (eta, -d.rating)}.get(sort, (-d.rating, d.price))
 
     def group_key(ds: list[Dish]):
         r = ds[0].restaurant
+        if like:
+            return (-likeness[ds[0].id], -(r.rating + ds[0].rating), r.id)
         return {
             "price": (ds[0].price,), "eta": (ds[0].prep_minutes + travel[r.id],), "rating": (-r.rating,),
         }.get(sort, (-(r.rating + ds[0].rating),)) + (r.id,)
 
     ranked = sorted((sorted(ds, key=dish_key) for ds in groups.values()), key=group_key)
+    if like:  # three places with the same dish are one idea, not three
+        seen: set[str] = set()
+        base = lambda ds: ds[0].name.split(" (")[0]  # noqa: E731  "Fish Fry (Large)" is Fish Fry
+        fresh = [ds for ds in ranked if not (base(ds) in seen or seen.add(base(ds)))]
+        ranked = fresh + [ds for ds in ranked if ds not in fresh]
     hits = []
     for ds in ranked[:limit]:
         distinct = [d for i, d in enumerate(ds) if d.name not in {e.name for e in ds[:i]}]
@@ -159,17 +237,22 @@ def search(
         note = "Every match clashes with the user's diet or allergens. Explain that and offer from alternatives."
     else:
         note = f"Nothing in {user.city} matches these filters. Say so and offer from alternatives."
+    if fixed:
+        note = f"Read {', '.join(f'{a!r} as {b!r}' for a, b in fixed.items())}. {note}"
+    if unchecked := [a for a in allergens if a not in ALLERGENS]:
+        note += f" No menu labels {', '.join(unchecked)}, so that allergy is NOT checked: tell the user to ask the restaurant."
     if shut:
         note = f"{', '.join(shut)} is closed and cannot take orders. {note}"
     alternatives, cuisines = [], []
     if not hits:
         if query or cuisine or min_spice or max_spice or min_rating:
-            alternatives = search(user, diet=diet, exclude_allergens=allergens, max_price=max_price,
-                                  max_eta_minutes=max_eta_minutes, limit=3, dishes_per_restaurant=1).restaurants
+            alternatives = search(user, diet=diet, exclude_allergens=allergens, max_price=max_price, veg_only=veg_only,
+                                  max_eta_minutes=max_eta_minutes, exclude_words=exclude_words, limit=3, dishes_per_restaurant=1,
+                                  like=[*wanted, *query_tokens(cuisine or "")] or None).restaurants
         if wanted and not blocked:
             # Say which filter is in the way, so nobody has to search again to find out.
             sold = lambda **f: [h for r in [search(user, query=query, diet=diet, exclude_allergens=allergens,  # noqa: E731
-                                                   veg_only=veg_only, limit=3, **f)] if r.match == "exact" for h in r.restaurants]
+                                                   exclude_words=exclude_words, veg_only=veg_only, limit=3, **f)] if r.match == "exact" for h in r.restaurants]
             limits = dict(min_price=min_price, max_price=max_price, min_rating=min_rating, max_eta_minutes=max_eta_minutes,
                           min_spice=min_spice, max_spice=max_spice)
             if cuisine and (elsewhere := sold(**limits, sort=sort)):
@@ -185,8 +268,8 @@ def search(
     applied = {"city": user.city, "diet": diet, "exclude_allergens": allergens, "open_now": True}
     applied |= {k: v for k, v in dict(
         query=query, cuisine=cuisine, veg_only=veg_only, min_price=min_price, max_price=max_price,
-        min_rating=min_rating, max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice,
-    ).items() if v not in (None, "", False)}
+        min_rating=min_rating, max_eta_minutes=max_eta_minutes, min_spice=min_spice, max_spice=max_spice, exclude_words=exclude_words,
+    ).items() if v not in (None, "", False, [])}
     return SearchOut(restaurants=hits, match=match, blocked_for_user=len(blocked), blocked_examples=examples[:3],
                      closed_restaurants=shut,
                      alternatives=alternatives, cuisines_available=cuisines,

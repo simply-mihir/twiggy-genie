@@ -27,12 +27,13 @@ One Python service (FastAPI and the official MCP SDK), which also serves the bui
 | An allergy no menu labels ("mustard") | Genie stops, says it cannot check, and repeats that on every preview |
 | "Under ₹300", "in 30 minutes" | `preview_order` issues no confirmation id above the limit |
 | Confirmation | See below |
-| Above ₹2,000 | The first confirmation id is spent to obtain a second one, so two asks cannot be collapsed into one |
+| Above ₹2,000, or above a budget the user set | The first confirmation id is spent to obtain a second one, so two asks cannot be collapsed into one |
+| Two messages at once | A conversation is leased to one turn at a time, so neither overwrites the other's limits. The lease expires if a process dies |
 | Closed, or another city | Checked on add, preview and place |
 | Injected restaurant text | Descriptions are cut at the first instruction-like sentence. More important, there is nothing for an injection to use: no tool takes an address, no flag skips confirmation, and the model holds no ordering tool |
 | One order per yes | The cart row is locked, the id is consumed atomically, and a unique constraint backs it up |
 
-Labels are double-checked against dish names, so a dish called "Peanut Chikki" is blocked for a peanut allergy even if its allergen list is wrong. Allergens the menus do not label, such as mustard, are refused at sign-up and called out in chat instead of silently ignored.
+Labels are double-checked against dish names, so a dish called "Peanut Chikki" is blocked for a peanut allergy even if its allergen list is wrong. Allergens the menus do not label, such as mustard, are refused at sign-up. A test token keeps them: dishes that name them are blocked, and every preview says what could not be checked.
 
 ## Why the confirmation id lives in code
 
@@ -59,6 +60,8 @@ flowchart LR
 
 `route` is plain code. The model runs only in `think`, and there is no edge from it to `place`.
 
+Two shortcuts save model calls. When a message plainly names one dish and the cart is empty, the host searches first and hands the model the results. When the model then adds that one dish without trouble, the host writes the closing line itself. An ordinary order takes one model call instead of three.
+
 ## How Genie decides to ask or act
 
 Code decides first (`understand.clarification`). It asks in two cases:
@@ -70,7 +73,9 @@ Anything more specific is enough to act on, because acting is cheap: it only fil
 
 ## Two planners
 
-The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the cart so that a limit breaks, it gets one chance to fix that. The rule planner covers the common requests without a model. It takes over if every configured model fails before the cart has changed; if the cart has already changed, Genie shows it instead of adding more. Both use the same guarded tool caller, so neither can break a rule.
+The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the cart so that a limit breaks, it gets one chance to fix that. The rule planner covers the common requests without a model, in English, Hinglish and Hindi script. It takes over if every configured model fails before the cart has changed; if the cart has already changed, Genie shows it instead of adding more. Both use the same guarded tool caller, so neither can break a rule. What was offered in the last reply is stored by the host, not the planner, so "haan" or "the second one" still works when the planner changes in between.
+
+The model can also report a price limit it understood and the parser did not. It can only tighten the limit that the code found.
 
 ## Group orders
 
@@ -126,14 +131,25 @@ The run after that lost **#17** to a reply that broke off after "Chinese dishes"
 - "No, make it two" was taken as a plain no.
 - The web app had no way to set a location, so every ETA started from the city centre.
 
+**A full review before submission** tried wordings nobody had tested, mostly against the rule planner, and found 17 gaps. The ones that mattered:
+
+- **Limits and allergies in unusual words were missed**: "under ₹1.5k", "three hundred", "dedh hazaar", "I am celiac", or any allergy in Hindi script. Messages are now normalised before parsing: numbers in words, Devanagari and emoji all become the plain form the parser knows. A misspelt allergen counts as that allergen.
+- **"Biryani but no chicken" searched for chicken.** Foods left out are now a filter, not a search word.
+- **"Haan" after the model failed was searched for as a dish.** The host now remembers what it offered.
+- **Two messages sent at once could lose an allergy**, because both turns saved the chat. Each turn now holds a lease.
+- **A made-up `X-Forwarded-For` reset the rate limit.**
+
+To check the fixes on wording they were not written for, 30 new conversations were written before running any of them (`evals/conversations.json`). The first run scored 21 with the rule planner and 25 with Gemini, with no violations. Most rule-planner misses had one cause: everyday words such as "feed" or "grandmother" were searched for as dishes. Now words it cannot place are dropped, and it says so.
+
 In the evals and those conversations, no safety rule broke: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
 
 ## Scaling, and known limits
 
 The service is stateless apart from the database (MCP runs in stateless mode; conversations are rows), so it scales by adding instances. Search reads one city's dishes per query through an index, about 500 rows here. A much larger catalogue would need full-text and geographic indexes.
 
-- Rate limits are per process. With several instances, put them at the proxy or in Redis.
-- Tables are created at boot. The first schema change needs a migration tool such as Alembic.
+- Rate limits are per process: by account, by token, and by the address Cloudflare reports (`X-Forwarded-For` can be made up, so it is ignored). With several instances, put them at the proxy or in Redis.
+- Migrations run at boot under a database lock. With large tables, run them as a separate deploy step.
+- Expired tokens, old test users and old chats are deleted daily by whichever instance gets the lock.
 - Live tracking polls the database once a second per open stream, and an open group page every 3 seconds. Postgres LISTEN/NOTIFY would replace that at scale.
 - `/api/eval/token` is public because the brief requires it. It only creates throwaway users, is rate limited, and its tokens last 24 hours.
 - A shared group link lets anyone who has it join. The owner sees every name and dish before ordering.

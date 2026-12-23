@@ -7,6 +7,7 @@ DIETS = ("veg", "jain", "eggetarian", "nonveg")
 DIET_ALIASES = {
     "veg": "veg", "vegetarian": "veg", "jain": "jain",
     "eggetarian": "eggetarian", "egg": "eggetarian", "ovo-vegetarian": "eggetarian",
+    "pure veg": "veg", "pure-veg": "veg", "vegan": "veg",  # dairy and egg are added by implied_by_diet()
     "nonveg": "nonveg", "non-veg": "nonveg", "non veg": "nonveg", "non_veg": "nonveg",
     "non-vegetarian": "nonveg", "nonvegetarian": "nonveg", "any": "nonveg", "none": "nonveg",
 }
@@ -15,15 +16,15 @@ _STRICTNESS = {"nonveg": 0, "eggetarian": 1, "veg": 2, "jain": 3}
 # What the catalogue can vouch for. "fish" is not labelled in the dataset, so it is derived from names.
 ALLERGENS = ("dairy", "egg", "fish", "gluten", "peanut", "shellfish", "soy", "tree_nut")
 _ALLERGEN_WORDS = {
-    "dairy": "dairy milk lactose cheese paneer butter ghee cream curd yogurt yoghurt casein doodh",
+    "dairy": "dairy milk lactose cheese paneer butter ghee cream curd yogurt yoghurt casein doodh whey khoya mawa malai dahi makhan",
     "egg": "egg eggs anda",
     "fish": "fish machli",
-    "gluten": "gluten wheat maida celiac coeliac atta",
+    "gluten": "gluten wheat maida celiac coeliac atta barley rye semolina sooji suji rava",
     "peanut": "peanut peanuts groundnut groundnuts moongfali mungfali",
     "shellfish": "shellfish prawn prawns shrimp shrimps crab crabs lobster crustacean crustaceans jhinga",
     "soy": "soy soya soybean soybeans tofu",
     "tree_nut": "tree_nut tree_nuts treenut treenuts almond almonds cashew cashews kaju badam pistachio "
-    "pistachios walnut walnuts hazelnut hazelnuts",
+    "pistachios pista walnut walnuts akhrot hazelnut hazelnuts pecan pecans macadamia",
 }
 ALLERGEN_ALIASES: dict[str, tuple[str, ...]] = {w: (a,) for a, ws in _ALLERGEN_WORDS.items() for w in ws.split()}
 ALLERGEN_ALIASES |= {w: ("peanut", "tree_nut") for w in ("nut", "nuts")}
@@ -42,6 +43,11 @@ _NAME_NONVEG = re.compile(r"\b(chicken|mutton|prawn|crab|fish|rogan josh|lamb|be
 
 def normalize_diet(value: str) -> str | None:
     return DIET_ALIASES.get(value.strip().lower())
+
+
+def implied_by_diet(value: str) -> list[str]:
+    """A vegan is a vegetarian who also avoids dairy and egg, which the menus do label."""
+    return ["dairy", "egg"] if value.strip().lower() == "vegan" else []
 
 
 def stricter_diet(a: str, b: str | None) -> str:
@@ -69,7 +75,9 @@ def dish_allergens(name: str, labelled: list[str]) -> set[str]:
 def check_dish(dish, diet: str, allergens: list[str] | set[str]) -> list[dict]:
     """Reasons this dish must not reach this user; an empty list means it is allowed."""
     reasons = []
-    clash = sorted(dish_allergens(dish.name, dish.allergens) & set(allergens))
+    # An allergen no menu labels ("mustard") can still be caught when the dish is named after it.
+    named = {a for a in allergens if a not in ALLERGENS and re.search(rf"\b{re.escape(a)}", dish.name, re.I)}
+    clash = sorted(dish_allergens(dish.name, dish.allergens) & set(allergens) | named)
     if clash:
         reasons.append({"rule": "allergen", "message": f"contains {', '.join(clash)}"})
     kind = "nonveg" if _NAME_NONVEG.search(dish.name) else dish.veg_type

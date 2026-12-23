@@ -315,8 +315,14 @@ def test_llm_path_previews_even_if_the_model_forgets(fake_llm):
     fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001"})], "Picked the dosa."]
     c = Chat("llm")
     assert "Shall I place this order?" in c.say("masala dosa") and c.orders == []
-    assert c.events[-1]["tokens_in"] == 20
-    # Gemini needs its thought signature back on the next request.
+    # The host searched first and closed the turn itself: one model call instead of three.
+    assert len(fake_llm["seen"]) == 1 and c.events[-1]["tokens_in"] == 10 and c.called() == ["search_restaurants", "add_to_cart", "preview_order"]
+    assert "[app] search_restaurants has already been run" in fake_llm["seen"][0]["messages"][-1]["content"]
+
+
+def test_gemini_gets_its_thought_signature_back(fake_llm):
+    fake_llm["script"] = [[("get_menu", {"restaurant_id": "R001"})], "Which one?"]
+    Chat("llm").say("something from Chaat Hub 1")
     sent = fake_llm["seen"][1]["messages"]
     assert next(m for m in sent if m.get("tool_calls"))["tool_calls"][0]["extra_content"]
 
@@ -347,7 +353,7 @@ def test_llm_cannot_drop_an_allergy_or_limit(fake_llm):
          ("add_to_cart", {"dish_id": "D0003", "diet": "nonveg"})], "Hmm."]
     c = Chat("llm")
     c.say("upma under 300, no gluten")
-    search, add = [e for e in c.events if e["type"] == "tool"]
+    _, search, add = [e for e in c.events if e["type"] == "tool"]  # the first is the host's own search
     assert search["args"]["max_price"] == 300 and search["args"]["exclude_allergens"] == ["gluten"]
     assert not add["ok"] and c.cart["items"] == []
 
@@ -464,7 +470,7 @@ def test_llm_garbage_and_loops_end(fake_llm):
 
 def test_busy_model_hands_over_to_the_backup(fake_llm):
     object.__setattr__(settings, "llm_model", "busy, backup")
-    fake_llm["script"] = [503, [("add_to_cart", {"dish_id": "D0001"})], 429, "Picked the dosa."]
+    fake_llm["script"] = [503, [("get_menu", {"restaurant_id": "R001"})], 429, [("add_to_cart", {"dish_id": "D0001"})]]
     c = Chat("llm")
     assert "Shall I place this order?" in c.say("masala dosa")
     assert [r["model"] for r in fake_llm["seen"]] == ["busy", "backup", "busy", "backup"]

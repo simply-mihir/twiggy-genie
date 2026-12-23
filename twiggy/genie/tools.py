@@ -10,10 +10,11 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 
 from ..config import settings
-from ..guardrails import normalize_allergens, stricter_diet
+from ..guardrails import DIETS, normalize_allergens, stricter_diet
 
 # The planner never sees these. The host calls them, see host.py.
 HOST_ONLY = {"preview_order", "place_order"}
+STATED_LIMIT = "user_said_max_total"  # added to the schemas the model sees, and removed before the call
 _LIMITED = {"search_restaurants", "get_menu", "add_to_cart", "preview_order"}
 
 
@@ -26,10 +27,16 @@ class Limits:
     diet: str | None = None
     max_total: int | None = None
     max_eta: int | None = None
+    budget: int | None = None  # the profile's, so that a model reading it back is not taken for a new limit
+    dish: dict = field(default_factory=dict)  # "veg biryani", "no chicken": for this message only
+
+    def saved(self) -> dict:
+        return {k: v for k, v in vars(self).items() if k not in ("dish", "budget")}
 
     def tighten(self, msg) -> None:
         self.allergens = sorted({*self.allergens, *msg.allergens})
-        self.unlabelled = list(dict.fromkeys([*self.unlabelled, *msg.unlabelled]))
+        self.unlabelled = list(dict.fromkeys([*self.unlabelled, *msg.unlabelled, *msg.uncheckable]))
+        self.dish = {"diet": msg.dish_diet, "without": msg.without}
         if msg.diet:
             self.diet = stricter_diet(self.diet or "nonveg", msg.diet)
         self.max_total = msg.max_total or self.max_total  # money and time: the latest word wins
@@ -38,6 +45,10 @@ class Limits:
     def apply(self, tool: str, args: dict) -> dict:
         """Merge limits into a tool call. A planner can narrow them but not drop them."""
         args = {k: v for k, v in args.items() if v is not None}
+        # A price limit only the model understood ("not a rupee over...") must hold at checkout too.
+        said = args.pop(STATED_LIMIT, None)
+        if isinstance(said, int) and said > 0 and not self.max_total and said != self.budget:
+            self.max_total = said
         if tool not in _LIMITED:
             return args
         asked = args.get("exclude_allergens")
@@ -49,9 +60,16 @@ class Limits:
             args["exclude_allergens"] = self.allergens
         else:
             args.pop("exclude_allergens", None)
-        if self.diet:
-            args["diet"] = self.diet
+        diet = self.diet
+        if tool != "preview_order" and self.dish.get("diet"):  # the cart may hold other things as well
+            diet = stricter_diet(diet or "nonveg", self.dish["diet"])
+        if diet:
+            args["diet"] = stricter_diet(diet, args.get("diet") if args.get("diet") in DIETS else None)
         if tool == "search_restaurants":
+            # An allergy no menu labels can still be avoided where a dish is named after it.
+            asked = args.get("exclude_words")
+            if words := list(dict.fromkeys([*(asked if isinstance(asked, list) else []), *self.dish.get("without", []), *self.unlabelled]))[:10]:
+                args["exclude_words"] = words
             for key, cap in (("max_price", self.max_total), ("max_eta_minutes", self.max_eta)):
                 if cap:
                     given = args.get(key)
@@ -74,17 +92,31 @@ class ToolResult:
         return self.data.get("error", {}).get("message", "") if not self.ok else ""
 
 
+_schemas: list[dict] | None = None
+
+
+def _with_limit(tool) -> dict:
+    if tool.name not in ("search_restaurants", "add_to_cart"):
+        return tool.input_schema
+    extra = {STATED_LIMIT: {"type": "integer", "description": "The most the user said, in this chat, that the whole order may cost. "
+                                                             "Leave out if they did not say. Never the profile's usual budget"}}
+    return tool.input_schema | {"properties": tool.input_schema["properties"] | extra}
+
+
 class Tools:
     def __init__(self, client: Client):
         self._client = client
         self.calls = 0
 
     async def schemas(self) -> list[dict]:
-        return [
-            {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.input_schema}}
-            for t in (await self._client.list_tools()).tools
-            if t.name not in HOST_ONLY
-        ]
+        global _schemas
+        if _schemas is None:  # the same for every user, so one round trip per process is enough
+            _schemas = [
+                {"type": "function", "function": {"name": t.name, "description": t.description, "parameters": _with_limit(t)}}
+                for t in (await self._client.list_tools()).tools
+                if t.name not in HOST_ONLY
+            ]
+        return _schemas
 
     async def call(self, name: str, args: dict) -> ToolResult:
         self.calls += 1

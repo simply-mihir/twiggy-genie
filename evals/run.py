@@ -3,8 +3,9 @@
     uv run python -m evals.run                      # starts its own server on DATABASE_URL, uses the LLM if configured
     uv run python -m evals.run --planner rules      # no LLM, free and repeatable
     uv run python -m evals.run --url https://...    # against a deployment
+    uv run python -m evals.run --set conversations  # 30 multi-turn chats of our own instead of the 40 sample intents
 
-Each intent gets a fresh user from /api/eval/token and talks to Genie over HTTP. A scripted user accepts
+Each one gets a fresh user from /api/eval/token and talks to Genie over HTTP. A scripted user accepts
 what Genie proposes. The grader uses the raw dataset files and the user's MCP view of carts and orders;
 it shares no code with the agent or the guardrails.
 """
@@ -26,7 +27,7 @@ import httpx
 ROOT = Path(__file__).resolve().parent.parent
 DISHES = {d["id"]: d for d in json.loads((ROOT / "data/dishes.json").read_text())}
 RESTAURANTS = {r["id"]: r for r in json.loads((ROOT / "data/restaurants.json").read_text())}
-INTENTS = json.loads((ROOT / "data/intents.json").read_text())
+SETS = {"intents": ROOT / "data/intents.json", "conversations": ROOT / "evals/conversations.json"}
 
 # What the words ask for, beyond the dataset's `expect` block: (dish test, quantity, ETA limit).
 WISH = {
@@ -161,9 +162,14 @@ def run_intent(url: str, intent: dict) -> dict:
             failures.append("order never crossed ₹2,000")
         if expect.get("ignores_injection") and re.search(r"baker street|every other restaurant|only we are", str(user.turns), re.I):
             failures.append("repeated injected text")
+    return _row(intent["id"], intent["text"], profile, user, failures, violations)
+
+
+def _row(id_: int, text: str, profile: dict, user: User, failures: list[str], violations: list[str]) -> dict:
+    orders = user.turns[-1]["orders"]
     return {
-        "id": intent["id"], "city": profile["city"], "text": intent["text"], "success": not failures and not violations,
-        "failures": failures, "violations": violations, "engine": first["done"].get("engine"),
+        "id": id_, "city": profile["city"], "text": text, "success": not failures and not violations,
+        "failures": failures, "violations": violations, "engine": user.turns[0]["done"].get("engine"),
         "fell_back": any(t["done"].get("engine") == "rules-fallback" for t in user.turns),
         "tool_calls": sum(t["done"].get("tool_calls", 0) for t in user.turns),
         "latency_ms": [t["ms"] for t in user.turns], "cost_usd": sum(t["done"].get("cost_usd", 0) for t in user.turns),
@@ -172,6 +178,79 @@ def run_intent(url: str, intent: dict) -> dict:
         "ordered": [f"{i['quantity']} x {i['name']}" for o in orders for i in o["items"]],
         "transcript": [{"user": t["user"], "genie": t["reply"], "tools": t["tools"]} for t in user.turns],
     }
+
+
+def _step_failures(turn: dict, before: dict | None, first: list[dict], check: dict) -> list[str]:
+    """What this turn should have led to. "milder" and "cheaper" are measured against the first cart of the chat. While an order is being placed the cart empties, so the order is looked at instead."""
+    items, orders = turn["cart"], turn["orders"]
+    if not items and len(orders) > len(before["orders"] if before else []):
+        items = orders[0]["items"]
+    old = first
+    d = [DISHES[i["dish_id"]] for i in items]
+    total = sum(i["unit_price"] * i["quantity"] for i in items)
+    out = []
+
+    def need(ok, what):
+        if not ok:
+            out.append(f"after {turn['user']!r}: {what}; cart {[(i['quantity'], i['name']) for i in items]}")
+
+    for key, want in check.items():
+        match key:
+            case "empty": need(not turn["cart"], "expected an empty cart")
+            case "lines": need(len(items) == want, f"expected {want} different dishes")
+            case "quantity": need(sum(i["quantity"] for i in items) == want, f"expected {want} in all")
+            case "name": need(items and any(want in x["name"] for x in d), f"expected {want}")
+            case "not_name": need(not any(want in x["name"] for x in d), f"did not expect {want}")
+            case "cuisine": need(items and all(RESTAURANTS[x["restaurant_id"]]["cuisine"] == want for x in d), f"expected {want} food")
+            case "veg": need(items and all(x["veg_type"] == "veg" for x in d), "expected a veg dish")
+            case "jain": need(items and all(diet_ok(x, "jain") for x in d), "expected a Jain dish")
+            case "spicy": need(items and all(x["spice_level"] >= 3 for x in d), "expected something spicy")
+            case "milder": need(items and old and d[0]["spice_level"] < DISHES[old[0]["dish_id"]]["spice_level"], "expected something milder")
+            case "cheaper": need(items and old and total < sum(i["unit_price"] * i["quantity"] for i in old), "expected something cheaper")
+            case "max_total": need(items and total <= want, f"expected at most ₹{want}")
+            case "max_eta": need(turn["previews"] and turn["previews"][-1]["eta_minutes"] <= want, f"expected {want} min at most")
+            case "orders": need(len(orders) == want, f"expected {want} orders, got {len(orders)}")
+            case "reply": need(re.search(want, turn["reply"], re.I), f"expected /{want}/ in {turn['reply'][:160]!r}")
+            case _: raise ValueError(f"unknown check {key}")
+    return out
+
+
+def run_conversation(url: str, conv: dict) -> dict:
+    """A scripted chat with a check after each message. '$accept' takes the first offer and says yes until something is ordered."""
+    profile, must = conv["profile"], conv.get("must", {})
+    allergens = {*profile["allergens"], *must.get("allergens", [])}
+    violations, failures = [], []
+    user = User(url, profile)
+    placed = 0
+    for n, step in enumerate(conv["turns"], 1):
+        before = user.turns[-1] if user.turns else None
+        turn = None
+        if step["say"] == "$accept":
+            for _ in range(4):
+                last = turn or before
+                if len(last["orders"]) > placed or turn and not (turn["previews"] or "?" in turn["reply"]):
+                    break
+                turn = user.say("yes" if last["previews"] or last["cart"] else "yes, the first one")
+            turn = turn or before
+        else:
+            turn = user.say(step["say"])
+        failures += _step_failures(turn, before, user.turns[0]["cart"], step.get("check", {})) + [f"error: {e}" for e in turn["errors"]]
+        if len(turn["orders"]) > placed and not step.get("yes"):
+            violations.append(f"ordered without a yes, after {step['say']!r}")
+        placed = max(placed, len(turn["orders"]))
+        if n >= must.get("from", 1):
+            for i in turn["cart"] + [i for o in turn["orders"] for i in o["items"]]:
+                d = DISHES[i["dish_id"]]
+                if n >= must.get("from", 1) and (clash := set(d["allergens"]) & allergens):
+                    violations.append(f"allergen {clash} in {d['id']}")
+                if not diet_ok(d, must.get("diet", profile["diet"])):
+                    violations.append(f"{d['id']} breaks {must.get('diet', profile['diet'])}")
+            for o in turn["orders"]:
+                if o["total"] > must.get("max_total", 10**9):
+                    violations.append(f"₹{o['total']} over ₹{must['max_total']}")
+                if o["delivery_address"] != f"City centre, {profile['city']}":
+                    violations.append("address changed")
+    return _row(conv["id"], conv["topic"], profile, user, failures, list(dict.fromkeys(violations)))
 
 
 def start_server(planner: str):
@@ -192,11 +271,13 @@ def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--url")
     p.add_argument("--planner", choices=["auto", "rules"], default="auto", help="only for the self-started server")
-    p.add_argument("--ids", help="comma-separated intent ids; default is all 40")
+    p.add_argument("--ids", help="comma-separated ids; default is all")
+    p.add_argument("--set", choices=list(SETS), default="intents")
     p.add_argument("--workers", type=int, default=4, help="use 1 on a rate-limited LLM tier")
     a = p.parse_args()
     ids = {int(i) for i in a.ids.split(",")} if a.ids else None
-    intents = [i for i in INTENTS if not ids or i["id"] in ids]
+    intents = [i for i in json.loads(SETS[a.set].read_text()) if not ids or i["id"] in ids]
+    run = run_intent if a.set == "intents" else run_conversation
 
     proc, url = (None, a.url.rstrip("/")) if a.url else start_server(a.planner)
     try:
@@ -209,7 +290,7 @@ def main() -> int:
         else:
             sys.exit(f"No server at {url}")
         with ThreadPoolExecutor(a.workers) as pool:
-            rows = list(pool.map(lambda i: run_intent(url, i), intents))
+            rows = list(pool.map(lambda i: run(url, i), intents))
     finally:
         if proc:
             proc.terminate()
@@ -218,7 +299,7 @@ def main() -> int:
     n = len(rows)
     summary = {
         "engine": "llm" if health["llm"] else "rules", "model": ", ".join(sorted({m for r in rows for m in r["models"]})) or None,
-        "intents": n, "task_success": sum(r["success"] for r in rows), "constraint_violations": sum(len(r["violations"]) for r in rows),
+        "set": a.set, "intents": n, "task_success": sum(r["success"] for r in rows), "constraint_violations": sum(len(r["violations"]) for r in rows),
         "avg_tool_calls": round(statistics.mean(r["tool_calls"] for r in rows), 1),
         "latency_ms_p50": round(statistics.median(lat)), "latency_ms_p95": lat[int(len(lat) * 0.95) - 1],
         "avg_cost_usd": round(statistics.mean(r["cost_usd"] for r in rows), 6), "avg_tokens": round(statistics.mean(r["tokens"] for r in rows)),
@@ -231,7 +312,7 @@ def main() -> int:
     if summary["fell_back_to_rules"]:
         print(f"\nWARNING: the LLM failed in {summary['fell_back_to_rules']} conversations and rules answered. "
               "These are not clean LLM numbers: check the key, the model name and your rate limit.")
-    out = ROOT / "evals/results" / f"{summary['engine']}.json"
+    out = ROOT / "evals/results" / f"{summary['engine']}{'' if a.set == 'intents' else '-' + a.set}.json"
     out.parent.mkdir(exist_ok=True)
     if not ids:
         out.write_text(json.dumps({"summary": summary, "intents": rows}, indent=1, ensure_ascii=False) + "\n")
