@@ -178,7 +178,7 @@ _LOW = (r"(?:no|not|nothing|zero|without|bina|less|low|lower|kam|minimal|little|
         r"(?: (?:handle|take|stand|like|want|eat|do|tolerate|have|enjoy))?)")
 _NOT_HOT = re.compile(rf"\b{_LOW}(?: (?:too|so|very|that|really|much|any|the|it|be|a lot of|overly|super|at all))* {_HEAT}\b(?! (?:chocolate|coffee|dog))|"
                       rf"\b{_HEAT}(?: (?:bhi|bilkul|thoda|ekdum|bahut|zara|level|food|khana))* (?:kam|nahi|mat|na ho|low)\b|\btoo (?:spicy|hot|teekha)\b(?! (?:outside|today|here|weather))|\b(?:bahut|itna|kaafi) (?:zyada )?(?:spicy|hot|teekha) (?:hai|tha|ho|hota|lag\w*)\b|"
-                      r"\b(?:bland|gentle|soothing|halka|phulka|saada|sada|easy on (?:the|my) (?:stomach|tummy)|child[ -]friendly|kid[ -]friendly)\b")
+                      r"\b(?:bland|gentle|soothing|halka[ -]phulka|halka|phulka|saada|sada|easy on (?:the|my) (?:stomach|tummy)|child[ -]friendly|kid[ -]friendly)\b")
 _HOT = re.compile(r"\b(?:kick|fiery|(?:on )?fire|blazing|scorching|chatpata|chatpati|chatpate|jhannatedar|jhannated\w*|tez|zesty|(?:mirch|mirchi|muh|mooh|mouth) (?:faad|jala|jal)\w*|dhamakedar|"
                   r"(?:really|very|extra|super|like it|make it|nice and|proper|burning|ekdum) hot|hot (?:curry|noodles?|and spicy)|lots of (?:spice|heat|chill?i(?:es)?|mirch)|"
                   r"(?:zyada|extra|tez|khoob|bahut) (?:mirch|mirchi|masala)|(?:mirch|mirchi|masala) (?:zyada|tez|extra|wala|wali|maar ke))\b")
@@ -555,15 +555,15 @@ def read(text: str) -> Message:
     if each:
         rest = _cut(rest, each)
 
+    if m := _UNWELL.search(rest):
+        msg.max_spice = 2
+        rest = f"{rest[:m.start()]} . {' '.join(w for w in m[0].split() if is_food_word(stem(w)))} {rest[m.end():]}"
     if m := _NOT_HOT.search(rest) or _LESS_SPICY.search(rest):
         msg.max_spice = 2
         rest = _cut(rest, m)
     elif m := _HOT.search(rest) or _MORE_SPICY.search(rest):
-        msg.min_spice = 3
+        msg.min_spice, msg.max_spice = 3, None
         rest = _cut(rest, m)
-    elif m := _UNWELL.search(rest):
-        msg.max_spice = 2
-        rest = f"{rest[:m.start()]} . {' '.join(w for w in m[0].split() if is_food_word(stem(w)))} {rest[m.end():]}"
 
     if m := re.search(r"\bfrom\s+(?!(?:my|our|your|his|her|their|this|that)\b)(?:the\s+)?([a-z][\w' ]*?)(?=\s*(?:[,.;!?]|$|\b(?:whatever|under|for|with|please|and)\b))", rest):
         if m.group(1) not in ("there", "here", "them", "home", "anywhere", "somewhere", "same place", "it"):

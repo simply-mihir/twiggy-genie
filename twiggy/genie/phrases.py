@@ -38,6 +38,8 @@ _PHRASES = {
     # --- asking and offering ---
     "ask_mood": ("Happy to help! What are you in the mood for: a cuisine or dish, or something spicy, light or sweet?",
                  "Zaroor! Kya khane ka mann hai: koi dish ya cuisine, ya kuch spicy, light ya meetha?"),
+    "unsure": ("I didn't catch what to change, so here is your order again. To change it, name a dish, a quantity or a limit.",
+               "Samajh nahi aaya kya badalna hai, isliye order phir se dekh lein. Badalne ke liye dish, quantity ya limit batayein."),
     "ask_empty": ("Your cart is empty, so there's nothing to change yet. What would you like to order?",
                   "Aapka cart abhi khaali hai, to badalne ke liye kuch nahi hai. Kya order karna chahenge?"),
     "ask_which": ("Which one would you like: {what}?", "Inmein se kaunsa chahiye: {what}?"),

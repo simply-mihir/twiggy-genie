@@ -315,8 +315,9 @@ async def route(_: State, runtime: Run) -> dict:
         return {"next": "suggest"}
     # "haan" or "tell me more about it" is about what we just offered; it is not a vague wish.
     answering = yes or bool(c.asked) or understand.picked(text) is not None
-    if not answering and understand.clarification(msg, empty, asked_before):
-        return {"next": "ask"}
+    if not answering and (question := understand.clarification(msg, empty, asked_before)):
+        # Shown an order, they said something we cannot act on ("yes but no onions"). Do not start from scratch.
+        return {"next": "unsure" if c.pending and question == "ask_mood" else "ask"}
     return {"next": "think" if c.planner == "llm" or c.planner == "auto" and settings.llm_enabled else "rules"}
 
 
@@ -394,6 +395,13 @@ async def ask(_: State, runtime: Run) -> None:
     c = runtime.context
     c.turn.state["asked"] = True
     c.turn.say(c.turn.phrase(understand.clarification(c.msg, not c.turn.cart["items"], False)))
+
+
+async def unsure(_: State, runtime: Run) -> None:
+    c, turn = runtime.context, runtime.context.turn
+    if not c.msg.uncheckable:  # those are named on the preview itself
+        turn.say(turn.phrase("unsure"))
+    await turn.show_preview()
 
 
 async def suggest_now(_: State, runtime: Run) -> None:
@@ -548,7 +556,7 @@ async def rules(_: State, runtime: Run) -> None:
 
 
 _HOST_NODES = {"place": place, "decline": decline, "unlabelled": unlabelled, "accept_offer": accept_offer, "address": address,
-               "raise_limit": raise_limit, "clear": clear, "cancel": cancel, "group": group, "preview": preview, "ask": ask,
+               "raise_limit": raise_limit, "clear": clear, "cancel": cancel, "group": group, "preview": preview, "ask": ask, "unsure": unsure,
                "suggest": suggest_now, "rules": rules}
 
 

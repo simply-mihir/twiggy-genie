@@ -126,9 +126,9 @@ uv run python -m evals.phrases
 
 | Phrases | Half | All read right | Limits read right (allergy, diet, price, time) |
 |---|---|---|---|
-| Ours (280) | unseen | 120 of 133 (90%), was 63 | 131 of 133 (98%), was 110 |
+| Ours (280) | unseen | 121 of 133 (91%), was 63 | 131 of 133 (98%), was 110 |
 | Gemini's (300) | unseen | 125 of 150 (83%) | 138 of 150 (92%) |
-| Both | seen | 293 of 297 (99%) | 295 of 297 (99%) |
+| Both | seen | 294 of 297 (99%) | 295 of 297 (99%) |
 
 - The fairest comparison is the second batch from Gemini, scored before anyone read it: orders read right went from 104 to 111 of 120, and answers from 14 to 17 of 20. Edits scored 29 of 40.
 - Some labels in Gemini's unseen half are wrong, and were left that way.

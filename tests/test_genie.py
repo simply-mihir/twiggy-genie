@@ -229,7 +229,8 @@ def test_cancel_only_cancels_what_was_meant():
     c.say("cancel the idli")
     assert c.cart["items"] == [] and len(c.orders) == 1
     c.say("idli sambar")
-    c.say("hmm")
+    assert "haven't cancelled" not in c.say("cancel") and len(c.orders) == 1  # an answer to the preview: nothing is cancelled
+    c.say("can I cancel later?")
     assert "empty your cart, or cancel" in c.say("cancel") and len(c.orders) == 1
 
 

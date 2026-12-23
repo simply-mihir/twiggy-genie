@@ -102,3 +102,18 @@ def test_make_it_something_else_is_a_swap():
     c.say("chicken biryani for two")
     c.say("nah make it paneer")
     assert [i["quantity"] for i in c.cart["items"]] == [2] and "Paneer" in c.cart["items"][0]["name"]
+
+
+def test_a_yes_with_a_wish_shows_the_order_again():
+    c = Chat(city="Mumbai")
+    c.say("chicken biryani")
+    reply = c.say("yes but no onions")
+    assert c.orders == [] and "onion" in reply and "Shall I place this order?" in reply and "in the mood" not in reply
+    assert "didn't catch" in c.say("hmm it is what it is") and c.orders == []
+    c.say("yes")
+    assert len(c.orders) == 1
+
+
+def test_an_upset_stomach_is_not_searched_for():
+    msg = understand.read("pet ka haal bura hai, kuch halka phulka")
+    assert (msg.max_spice, msg.words) == (2, [])
