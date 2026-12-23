@@ -1,5 +1,7 @@
 # Twiggy Genie
 
+**Live:** https://twiggy-genie-dgei.onrender.com (MCP server at `https://twiggy-genie-dgei.onrender.com/mcp`). It runs on a free plan that sleeps when idle, so the first request can take about a minute.
+
 Order food by talking to an assistant. Three pieces, one deployable service:
 
 - **Commerce API**: restaurants, menus, carts, orders and an order-status simulator, seeded from the dataset.
@@ -39,10 +41,12 @@ To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_B
 
 ## Connect an MCP client
 
+These examples use the live server. For a local one, replace the address with `http://localhost:8080`.
+
 Get a test token (a fresh user with this profile, valid for 24 hours):
 
 ```bash
-curl -s -X POST http://localhost:8080/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+curl -s -X POST https://twiggy-genie-dgei.onrender.com/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
 ```
 
 For your own account, open **Profile** in the web app and choose **Create token** (30 days, revocable).
@@ -50,19 +54,19 @@ For your own account, open **Profile** in the web app and choose **Create token*
 **Cursor**, or any client that takes a URL and headers:
 
 ```json
-{"mcpServers": {"twiggy": {"url": "http://localhost:8080/mcp", "headers": {"Authorization": "Bearer YOUR_TOKEN"}}}}
+{"mcpServers": {"twiggy": {"url": "https://twiggy-genie-dgei.onrender.com/mcp", "headers": {"Authorization": "Bearer YOUR_TOKEN"}}}}
 ```
 
 **Claude Desktop**, through the `mcp-remote` bridge:
 
 ```json
-{"mcpServers": {"twiggy": {"command": "npx", "args": ["-y", "mcp-remote", "http://localhost:8080/mcp", "--header", "Authorization: Bearer YOUR_TOKEN"]}}}
+{"mcpServers": {"twiggy": {"command": "npx", "args": ["-y", "mcp-remote", "https://twiggy-genie-dgei.onrender.com/mcp", "--header", "Authorization: Bearer YOUR_TOKEN"]}}}
 ```
 
 **MCP Inspector**:
 
 ```bash
-npx @modelcontextprotocol/inspector --cli http://localhost:8080/mcp --transport http --header "Authorization: Bearer YOUR_TOKEN" --method tools/list
+npx @modelcontextprotocol/inspector --cli https://twiggy-genie-dgei.onrender.com/mcp --transport http --header "Authorization: Bearer YOUR_TOKEN" --method tools/list
 ```
 
 ### Tools

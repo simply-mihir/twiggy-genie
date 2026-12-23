@@ -31,7 +31,10 @@ class Chat:
 
         self.events = asyncio.run(go())
         self.cid = self.events[0]["conversation_id"]
-        return "".join(e["text"] for e in self.events if e["type"] == "delta")
+        shown = ""  # what the web app ends up displaying
+        for e in self.events:
+            shown = shown + e["text"] if e["type"] == "delta" else e["text"] if e["type"] == "replace" else shown
+        return shown
 
     def called(self):
         return [e["name"] for e in self.events if e["type"] == "tool"]
@@ -376,6 +379,22 @@ def test_a_reply_cut_off_by_an_outage_is_withdrawn(fake_llm, monkeypatch):
     c = Chat("auto")
     c.say("masala dosa")
     assert {"type": "replace", "text": ""} in c.events and c.events[-1]["engine"] == "rules-fallback"
+
+
+def test_a_claim_to_have_added_a_dish_is_checked_against_the_cart(fake_llm):
+    """Regression from the live site: Gemini said 'cart mein add kar diya' after calling only get_menu."""
+    fake_llm["script"] = [[("get_menu", {"restaurant_id": "R001"})], "Yeh lo, Masala Dosa cart mein add kar diya hai.",
+                          [("add_to_cart", {"dish_id": "D0001"})], "I've added it."]
+    c = Chat("llm")
+    reply = c.say("haan")
+    assert "Yeh lo" not in reply and {"type": "ask"} in c.events
+    assert any(e["type"] == "replace" and e["text"] == "" for e in c.events)
+
+
+def test_a_repeated_false_claim_is_replaced_by_the_truth(fake_llm):
+    fake_llm["script"] = ["I've added Masala Dosa to your cart.", "I have added Masala Dosa."]
+    c = Chat("llm")
+    assert c.say("masala dosa please") == "Sorry, I haven't added anything yet. Which dish would you like?"
 
 
 def test_an_offer_ends_with_a_question_and_is_remembered_with_ids(fake_llm):

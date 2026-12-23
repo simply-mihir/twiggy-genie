@@ -115,6 +115,8 @@ The most useful rule-planner failures came after the evals reached 40 of 40, fro
 
 The run after that lost **#17** to a reply that broke off after "Chinese dishes". A reply the provider did not finish is now withdrawn from the screen and asked for again.
 
+**The first chat on the live site** found one more: Gemini said it had added a dish without calling `add_to_cart`. The host now compares such claims with the cart. A false one is withdrawn and the model gets one more try; after that, the host says nothing was added.
+
 **A later review of the code** found gaps no eval covered, each now fixed and tested:
 
 - "Allergic to mustard and peanuts" lost the peanuts, because the parser expected a known allergen first. It now reads the whole list and reports what it cannot check.

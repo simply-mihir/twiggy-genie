@@ -23,6 +23,8 @@ _PHRASES = {
     "over_limit": ("Shall I go over that limit this time? I'll show you the order before placing it.",
                    "Is baar limit se upar chalein? Order karne se pehle main dikha dunga."),
     "pick": ("Which one would you like?", "Inmein se kaunsa chahiye?"),
+    "not_added": ("Sorry, I haven't added anything yet. Which dish would you like?",
+                  "Sorry, abhi kuch add nahi hua hai. Kaunsi dish chahiye?"),
     "change": ("What would you like to change?", "Kya badalna chahenge?"),
     "cleared": ("Your cart is empty. What would you like?", "Cart khaali hai. Kya khayenge?"),
     "address": ("I can't change your address from chat, so nobody can redirect your food. Open Profile to update it.",

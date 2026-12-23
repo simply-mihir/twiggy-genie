@@ -35,6 +35,9 @@ log = logging.getLogger("twiggy.genie")
 _CLAIMS_PLACED = re.compile(r"\border (?:has been |is |was )?(?:now )?(?:placed|confirmed)\b|\bplaced (?:your|the) order\b"
                             r"|\border (?:ho gaya|kar diya|place (?:ho|kar))", re.I)
 
+_CLAIMS_ADDED = re.compile(r"\bi(?:['’]ve| have)?(?: just| now)? added\b|\b(?:has|have) been added to (?:your|the) cart\b"
+                           r"|\b(?:add|daal) (?:kar )?(?:diya|di|diye)\b", re.I)
+
 
 def _load(user_id: str, conversation_id: str | None) -> tuple[str, list, dict]:
     if conversation_id:
@@ -128,6 +131,11 @@ class Turn:
         text = ("\n\n" if self.reply else "") + text
         self.reply += text
         self.emit({"type": "delta", "text": text})
+
+    def withdraw(self, back_to: str = "") -> None:
+        if self.reply != back_to:
+            self.reply = back_to
+            self.emit({"type": "replace", "text": back_to})
 
     def phrase(self, key: str, **values) -> str:
         return say(key, self.hinglish, **values)
@@ -366,15 +374,10 @@ async def think(state: State, runtime: Run) -> dict:
         return {"next": END}
     final, said_before = {}, turn.reply
 
-    def take_back():
-        if turn.reply != said_before:
-            turn.reply = said_before
-            turn.emit({"type": "replace", "text": said_before})
-
     try:
         async for piece in planner_llm.stream_reply([*state.get("messages", []), *new], c.tools, c.usage):
             if piece is None:
-                take_back()
+                turn.withdraw(said_before)
             elif isinstance(piece, dict):
                 final = piece
             else:
@@ -385,10 +388,10 @@ async def think(state: State, runtime: Run) -> dict:
             raise
         log.warning("LLM unavailable, using rules: %s", type(e).__name__)
         c.engine = "rules-fallback"
-        take_back()
+        turn.withdraw(said_before)
         return {"next": "rules"}
     if final.get("tool_calls"):
-        take_back()  # thinking aloud between tools is not part of the answer
+        turn.withdraw(said_before)  # thinking aloud between tools is not part of the answer
     return {"next": "tools" if final.get("tool_calls") else "check", "messages": [*new, final], "rounds": state.get("rounds", 0) + 1}
 
 
@@ -421,6 +424,14 @@ async def check(state: State, runtime: Run) -> dict:
         elif problem := await turn.preview():
             return {"next": "think", "retried": True, "messages": [{"role": "user", "content": (
                 f"[app] Preview refused: {problem} Fix the cart within the user's limits, or explain what is not possible.")}]}
+    elif not turn.changed and _CLAIMS_ADDED.search(turn.reply):
+        # It says it added something, but no tool did. Never let that stand: the next turn would believe it too.
+        turn.withdraw()
+        if not state.get("retried"):
+            return {"next": "think", "retried": True, "messages": [{"role": "user", "content": (
+                "[app] Your reply was withdrawn: you said you added something, but you called no cart tool and the cart "
+                "did not change. Call add_to_cart now if the user asked for it, or answer without claiming it.")}]}
+        turn.say(turn.phrase("not_added"))
     elif not turn.cart["items"] and "?" not in turn.reply and turn.offered():
         turn.say(turn.phrase("pick"))
     if _CLAIMS_PLACED.search(turn.reply):
