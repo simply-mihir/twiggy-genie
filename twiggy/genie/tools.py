@@ -14,7 +14,8 @@ from ..guardrails import DIETS, normalize_allergens, stricter_diet
 
 # The planner never sees these. The host calls them, see host.py.
 HOST_ONLY = {"preview_order", "place_order"}
-STATED_LIMIT = "user_said_max_total"  # added to the schemas the model sees, and removed before the call
+STATED_TIME = "user_said_max_minutes"
+STATED_LIMIT = "user_said_max_total"  # both added to the schemas the model sees, and removed before the call
 _LIMITED = {"search_restaurants", "get_menu", "add_to_cart", "preview_order"}
 
 
@@ -28,10 +29,16 @@ class Limits:
     max_total: int | None = None
     max_eta: int | None = None
     budget: int | None = None  # the profile's, so that a model reading it back is not taken for a new limit
+    heard: dict = field(default_factory=dict)  # what the model searched with this turn, for the rules if it drops out
     dish: dict = field(default_factory=dict)  # "veg biryani", "no chicken": for this message only
 
     def saved(self) -> dict:
-        return {k: v for k, v in vars(self).items() if k not in ("dish", "budget")}
+        return {k: v for k, v in vars(self).items() if k not in ("dish", "budget", "heard")}
+
+    def take_over(self) -> None:
+        """The model failed halfway. What it had already understood is still what the user said."""
+        self.max_eta = self.max_eta or self.heard.get("max_eta_minutes")
+        self.dish = self.dish | {"max_price": self.heard.get("max_price")}
 
     def tighten(self, msg) -> None:
         self.allergens = sorted({*self.allergens, *msg.allergens})
@@ -49,6 +56,9 @@ class Limits:
         said = args.pop(STATED_LIMIT, None)
         if isinstance(said, int) and said > 0 and not self.max_total and said != self.budget:
             self.max_total = said
+        soon = args.pop(STATED_TIME, None)
+        if isinstance(soon, int) and 5 <= soon <= 720 and not self.max_eta:
+            self.max_eta = soon
         if tool not in _LIMITED:
             return args
         asked = args.get("exclude_allergens")
@@ -66,6 +76,9 @@ class Limits:
         if diet:
             args["diet"] = stricter_diet(diet, args.get("diet") if args.get("diet") in DIETS else None)
         if tool == "search_restaurants":
+            self.heard = {k: args[k] for k in ("max_eta_minutes", "max_price") if isinstance(args.get(k), int)}
+            if self.dish.get("max_price"):
+                args["max_price"] = min(self.dish["max_price"], args.get("max_price") or 10**6)
             # An allergy no menu labels can still be avoided where a dish is named after it.
             asked = args.get("exclude_words")
             if words := list(dict.fromkeys([*(asked if isinstance(asked, list) else []), *self.dish.get("without", []), *self.unlabelled]))[:10]:
@@ -99,7 +112,8 @@ def _with_limit(tool) -> dict:
     if tool.name not in ("search_restaurants", "add_to_cart"):
         return tool.input_schema
     extra = {STATED_LIMIT: {"type": "integer", "description": "The most the user said, in this chat, that the whole order may cost. "
-                                                             "Leave out if they did not say. Never the profile's usual budget"}}
+                                                             "Leave out if they did not say. Never the profile's usual budget"},
+             STATED_TIME: {"type": "integer", "description": "The most minutes the user said, in this chat, that they can wait. Leave out if they did not say"}}
     return tool.input_schema | {"properties": tool.input_schema["properties"] | extra}
 
 

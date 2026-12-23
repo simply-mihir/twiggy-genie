@@ -24,6 +24,9 @@ _HINDI_WORDS = """
 मिनट minute|घंटा ghanta|घंटे ghante|सौ sau|हजार hazaar|एक ek|तीन teen|चार chaar|पांच paanch|पाँच paanch|छह chhe|छः chhe|सात saat|आठ aath|नौ nau|दस das|डेढ़ dedh|ढाई dhai
 मुझे mujhe|मेरा mera|मेरी meri|मेरे mere|हमें humein|चाहिए chahiye|चाहिये chahiye|कुछ kuch|तीखा teekha|तीखी teekhi|मसालेदार masaledar|मिर्च mirch|बिना bina|बगैर bagair
 लिए liye|अच्छा accha|अच्छी acchi|खाना khana|सस्ता sasta|जल्दी jaldi|कहाँ kahan|कहां kahan|पहला first|पहली first|पहले first|दूसरा second|दूसरी second|तीसरा third|तीसरी third
+अभी abhi|बाद baad|सब sab|सिर्फ sirf|बस bas|आज aaj|कल kal|रात raat|शाम shaam|सुबह subah|दोपहर dopahar|भूख bhook|लगी lagi|लगा laga|रही rahi|रहा raha|खाता khata|खाती khati|खाते khate
+चलेगा chalega|चलेगी chalegi|ज्यादा zyada|ज़्यादा zyada|थोड़ा thoda|बहुत bahut|फिर phir|वही wahi|पिछली pichli|पिछला pichla|बार baar|जगह jagah|कितना kitna|कितने kitne|कब kab|क्या kya|कौन kaun
+रुको ruko|मंगवा mangwa|मँगवा mangwa|खिला khila|खिलाओ khila|पिला pila|परिवार family|बच्चे bachche|बच्चों bachchon|बेटे bete|बेटी beti|पत्नी wife|पति husband|दोस्त dost|साथ saath|तक tak|पास paas|पर par|इस is|उस us
 वाला wala|वाली wali|मौसम mausam|बारिश baarish|लोग log|लोगों logon|प्लेट plate|हल्का light|मैं main|यह yeh|ये yeh
 """
 
@@ -59,12 +62,17 @@ def _hindi(text: str) -> str:
     text = _bare(text).replace("।", ". ")
     text = re.sub(rf"(?<![\u0900-\u097f]){_GIVE}\s*दो(?![\u0900-\u097f])", r"\1 do ", text)
     text = re.sub(r"(?<![\u0900-\u097f])दो(?![\u0900-\u097f])", " 2 ", text)
-    return re.sub(r"[\u0900-\u0965\u0970-\u097f]+", lambda m: f" {_HINDI.get(m.group(0)) or _spell(m.group(0))} ", text)
+    return re.sub(r"[\u0900-\u0965\u0970-\u097f]+", lambda m: f" {_HINDI.get(m.group(0)) or _known(_spell(m.group(0)))} ", text)
+
+
+def _known(spelled: str) -> str:
+    return _BY_CONSONANTS.get(re.sub(r"(?<!^)a", "", _sound(spelled)), spelled)
 
 
 _UNITS = dict(one=1, two=2, three=3, four=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, eleven=11, twelve=12, fifteen=15,
-              ek=1, do=2, teen=3, char=4, chaar=4, paanch=5, panch=5, chhe=6, saat=7, aath=8, nau=9, das=10, dedh=1.5, dhai=2.5) | {"a": 1}
-_TENS = dict(twenty=20, thirty=30, forty=40, fourty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90)
+              pandrah=15, ek=1, do=2, teen=3, char=4, chaar=4, paanch=5, panch=5, chhe=6, saat=7, aath=8, nau=9, das=10, dedh=1.5, dhai=2.5) | {"a": 1}
+_TENS = dict(twenty=20, thirty=30, forty=40, fourty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90,
+             bees=20, pachees=25, tees=30, paintees=35, chalis=40, chaalis=40, paintalis=45, pachas=50, pachaas=50)
 _SCALE = {"hundred": 100, "sau": 100, "thousand": 1000, "hazaar": 1000, "hazar": 1000, "hajar": 1000, "k": 1000}
 _U, _T = "|".join(_UNITS), "|".join(_TENS)
 _SMALL = rf"(?:(?:{_T})(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|\d{{1,2}})"
@@ -83,7 +91,18 @@ def _amount(m: re.Match) -> str:
     return str(round(count * _SCALE[m[2] or m[4]]) + (_small(m[5]) if m[5] else 0))
 
 
+_HUNDREDS = "one|two|three|four|five|six|seven|eight|nine"
+
+
 def _numbers(text: str) -> str:
+    # "three fifty" is 350, "saadhe teen sau" too, "sava do sau" is 225.
+    text = re.sub(rf"\b({_HUNDREDS})[ -](twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)\b(?! ?-?(?:{_HUNDREDS}|min|hour))",
+                  lambda m: str(_UNITS[m[1]] * 100 + _TENS[m[2]]), text)
+    text = re.sub(rf"\b(saa?dh?e|sava|savaa|paune) ({_U}|\d+) (sau|hazaa?r|hajaa?r)\b", lambda m: str(round(
+        ((float(m[2]) if m[2].isdigit() else _UNITS[m[2]]) + (0.5 if m[1][1:3] in ("ad", "aa") and "d" in m[1] else -0.25 if m[1] == "paune" else 0.25))
+        * (100 if m[3] == "sau" else 1000))), text)
+    text = re.sub(r"\b(\d{1,2}) ?x\b", r"\1 x", text)
+    text = re.sub(r"\b(?:a |one )?pair of\b", "2", text)
     text = re.sub(r"\bhalf (?:a )?dozen\b", "6", text)
     text = re.sub(r"\b(\d{1,2}|two|three|four) dozen\b", lambda m: str(12 * _small(m[1])), text)
     text = re.sub(r"\b(?:an? |one |ek )?(?:dozen|darjan)\b", "12", text)
@@ -92,6 +111,38 @@ def _numbers(text: str) -> str:
     text = re.sub(r"\b(?:a )?quarter of an hour\b", "15 minutes", text)
     text = _BIG.sub(_amount, text)
     return re.sub(rf"\b(?:{_T})(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?\b", lambda m: str(_small(m[0])), text)
+
+
+# Chat spelling, and words people misspell so often that a rule must not depend on them.
+_CHAT = [(re.compile(rf"\b(?:{rx})(?![\w'])"), word) for rx, word in [
+    (r"pl[sz]|plzz+|plse|pleas", "please"), (r"im", "i'm"), (r"ive", "i've"), (r"u", "you"), (r"ur", "your"), (r"n|nd", "and"), (r"thx|tnx|ty", "thanks"),
+    (r"smth|sth|smthng|somthing", "something"), (r"dont|dnt", "don't"), (r"cant|cnt", "can't"), (r"wont", "won't"), (r"doesnt", "doesn't"), (r"didnt", "didn't"),
+    (r"w/o", "without"), (r"budget's", "budget is"), (r"limit's", "limit is"), (r"spic(?:ey|i|yy+)", "spicy"), (r"veg[aeiou]?t\w{0,3}r[iae]{1,2}ns?", "vegetarian"),
+    (r"al{1,2}[ea]?r[gj](?:y|ys|ies|ee)", "allergy"), (r"al{1,2}[ea]?r[gj]i[ck]+", "allergic"), (r"plant[ -]?based", "vegan"), (r"veggies", "veg"),
+    (r"pyaa?[zj]|pyaa?a[zj]|kaa?nda", "onion"), (r"l[ae]h?ss?[ua]n", "garlic"), (r"nhi|nai|nahii+|nahee", "nahi"), (r"h[au]n?ji", "haanji"), (r"cha+h?iy+e+n?|chah?ie+n?|chaheye", "chahiye"),
+]]
+
+# Hinglish has no fixed spelling: "zyada", "jyada" and "zyaada" are one word. These are matched by sound.
+_HINGLISH_WORDS = """nahi chahiye zyada thoda accha andar mirch mirchi teekha teekhi rupees rupaye khana khaana kharcha chalega chalegi chalta daalna daalo
+karna karo kijiye dijiye bhejo bhej milega allergy bilkul jaldi sasta mehenga hatao hata badlo badal pehla pehli doosra doosri teesra moongfali doodh
+machli jhinga badam kaju shakahari masaledar chatpata halka phulka ghante minute sirf jagah kitna kitne kitni dikhao batao mangwa mangwao pahuncha
+pahunchega aayega lagega lagegi rehne theek khaate khaati khaata peeta hajam takleef dikkat bimaar tabiyat kharab""".split()
+
+
+def _sound(word: str) -> str:
+    for a, b in (("aa", "a"), ("ee", "i"), ("oo", "u"), ("ou", "o"), ("ay", "e"), ("ai", "e"), ("ph", "f"), ("z", "j"), ("w", "v"), ("y", "i")):
+        word = word.replace(a, b)
+    return re.sub(r"(.)\1+", r"\1", word)
+
+
+_BY_SOUND = {_sound(w): w for w in reversed(_HINGLISH_WORDS)}
+_BY_CONSONANTS = {re.sub(r"(?<!^)a", "", k): w for k, w in _BY_SOUND.items() if len(k) > 5}  # for Devanagari spelled out
+
+
+def _one_spelling(text: str) -> str:
+    for rx, word in _CHAT:
+        text = rx.sub(word, text)
+    return re.sub(r"(?<![\w'])[a-z]{4,}(?![\w'])", lambda m: _BY_SOUND.get(_sound(m[0]), m[0]), text)
 
 
 _THUMBS = {"👍": " yes ", "👌": " yes ", "✅": " yes ", "🆗": " ok ", "💯": " yes ", "👎": " no ", "❌": " no ", "🚫": " no "}
@@ -104,4 +155,4 @@ def normalize(text: str) -> str:
     for sign, word in _THUMBS.items():
         t = t.replace(sign, word)
     t = "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() and unicodedata.digit(c, None) is not None else c for c in t)
-    return re.sub(r"\s+", " ", _numbers(re.sub(r"\s+", " ", _hindi(t)))).strip()
+    return re.sub(r"\s+", " ", _numbers(re.sub(r"\s+", " ", _one_spelling(_hindi(t))))).strip()

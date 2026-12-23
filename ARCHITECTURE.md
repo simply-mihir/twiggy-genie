@@ -143,7 +143,17 @@ To check the fixes on wording they were not written for, 30 new conversations we
 
 A last check on the live site, while Gemini's quota was used up, found one that every eval had missed: "kuch teekha 300 ke andar, moongfali se allergy hai" was previewed at ₹343 and ordered on a yes. The rule planner's allergy list had swallowed "ke andar", and with it the limit. Limits are now read before allergies, and a test reads every limit, allergy and time phrasing together, in every order.
 
-Apart from that one, no safety rule broke: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
+**Reading new wording.** Thirty chats say little about the next user, so 280 single messages were written, half of them kept unseen, and scored slot by slot. The rules read 45% fully right, and missed "peanuts send me to the hospital" as an allergy. Adding phrases one by one would only have fitted the list, so each kind of miss got a general rule in `understand.py` and `normalize.py`:
+
+- An allergen in the same clause as a word for harm or refusal is one to avoid ("gives me hives", "suit nahi karta"), unless the phrase is an idiom ("I'd kill for a prawn curry").
+- An amount in an order is a limit, unless it is a minimum, a time, a number in a restaurant's name, or a weight.
+- Hinglish has no fixed spelling, so its words are matched by sound: "jyada", "zyaada" and "zyada" are one word.
+- An unknown word is only searched for as a dish if it stands next to a known one, or if there is nothing else to go on.
+- `understand.kind` is the one place that says what an edit asks for, shared by the rule planner and by the choice to ask or act.
+
+Why not fine-tune a model? A few hundred examples would teach it our phrasing, not the user's, and limits must hold even when the model is down or wrong. So the model reads freely and reports what it finds through typed arguments (`exclude_allergens`, `user_said_max_total`, `user_said_max_minutes`), and code enforces the union of what both understood.
+
+Apart from the ₹343 order, no safety rule broke: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
 
 ## Scaling, and known limits
 

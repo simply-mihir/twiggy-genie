@@ -116,6 +116,25 @@ Read these with care:
 - **The slow tail is mostly the free tier.** The evals wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the rules answer.
 - **Cost is what the paid tier would charge** per chat, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 
+### New wording
+
+```bash
+uv run python -m evals.phrases
+```
+
+580 single messages in English, Hinglish and Hindi, scored slot by slot without a model: allergies, diet, price, time, quantity, spice, edits, yes and no. We wrote 280 of them; `gemini-3-flash-preview` wrote the other 300, so that they are not all in our own style. A hash of the text puts each in one of two halves. The code was improved on the "seen" half; misses in the "unseen" half are never printed.
+
+| Phrases | Half | All read right | Limits read right (allergy, diet, price, time) |
+|---|---|---|---|
+| Ours (280) | unseen | 120 of 133 (90%), was 63 | 131 of 133 (98%), was 110 |
+| Gemini's (300) | unseen | 125 of 150 (83%) | 138 of 150 (92%) |
+| Both | seen | 293 of 297 (99%) | 295 of 297 (99%) |
+
+- The fairest comparison is the second batch from Gemini, scored before anyone read it: orders read right went from 104 to 111 of 120, and answers from 14 to 17 of 20. Edits scored 29 of 40.
+- Some labels in Gemini's unseen half are wrong, and were left that way.
+- None of the phrases that are not a yes is read as one.
+- This is the reading done by code. When a model is available, it reads the message too, and a limit that only it understood is enforced as well.
+
 The failures and what changed are described in [ARCHITECTURE.md](ARCHITECTURE.md#an-eval-failure-and-the-fix). Full transcripts are in [evals/results](evals/results).
 
 Seven of the intents have no literal answer in the data (no open biryani place in Delhi or Pune, no desserts in Mumbai or Hyderabad, no Chinese in Hyderabad), and "Spice House 7" does not exist. Success there means saying so and offering a safe alternative, or ordering nothing when nothing fits.
@@ -126,7 +145,7 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 360 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+About 400 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
 
 ```bash
 npm --prefix web test

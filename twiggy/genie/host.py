@@ -451,6 +451,7 @@ async def think(state: State, runtime: Run) -> dict:
             raise
         log.warning("LLM unavailable, using rules: %s", type(e).__name__)
         c.engine = "rules-fallback"
+        turn.limits.take_over()
         turn.withdraw(said_before)
         return {"next": "rules"}
     if final.get("tool_calls"):

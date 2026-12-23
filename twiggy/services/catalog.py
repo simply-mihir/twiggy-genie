@@ -57,6 +57,12 @@ def _food_words() -> frozenset[str]:
     return frozenset(t for n in names for t in tokens(n))
 
 
+@functools.cache
+def restaurant_names() -> frozenset[str]:
+    with read() as s:
+        return frozenset(n.lower() for n in s.scalars(select(Restaurant.name)))
+
+
 def is_food_word(word: str) -> bool:
     return word in _food_words()
 
@@ -76,7 +82,7 @@ def fix_typos(words: list[str]) -> tuple[list[str], dict[str, str]]:
     """'panner biryani' -> paneer biryani, and what was changed so that nobody is corrected in silence."""
     known, fixed = _known_words(), {}
     for w in words:
-        if len(w) > 4 and w not in known and (near := get_close_matches(w, known, 1, 0.82)) and is_food_word(near[0]):
+        if len(w) > 4 and w not in known and w != "mustard" and (near := get_close_matches(w, known, 1, 0.82)) and is_food_word(near[0]):
             fixed[w] = near[0]
     return list(dict.fromkeys(fixed.get(w, w) for w in words)), fixed
 

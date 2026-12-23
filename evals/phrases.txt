@@ -1,0 +1,293 @@
+# One message per line, and what it means. Keys: a allergens, u an allergy no menu labels, d diet, t most rupees, e most minutes,
+# q quantity, s hot|mild, w words the search must keep. A key left out must stay empty. "do=" is what kind of message it is, with food in the cart.
+# --- price
+got around 300 to spend, get me a dosa | t=300 w=dosa
+my wallet says 250 today, biryani please | t=250 w=biryani
+keep it below three fifty, paneer something | t=350 w=paneer
+nothing pricier than 400, noodles | t=400 w=noodle
+biryani but I can't afford more than 280 | t=280 w=biryani
+dosa, 200 max | t=200 w=dosa
+paneer biryani sub 300 | t=300 w=paneer,biryani
+find me thali for less than 220 rupees | t=220 w=thali
+I have 350 in my pocket, chinese | t=350 w=chinese
+chicken biryani, budget's 300 | t=300 w=chicken,biryani
+not a rupee over 250, idli | t=250 w=idli
+noodles 300 or under | t=300 w=noodle
+pav bhaji within 200 bucks | t=200 w=pav,bhaji
+stay under 500 total for two dosas | t=500 q=2 w=dosa
+veg meal, 300 is my ceiling | t=300 d=veg
+cap it at 450, butter chicken | t=450 w=butter,chicken
+khichdi for under two hundred | t=200 w=khichdi
+don't want to spend beyond 350 on dinner | t=350
+400 rs se upar mat jaana, biryani | t=400 w=biryani
+300 se zyada nahi, dosa | t=300 w=dosa
+bas 250 hai mere paas, kuch khila do | t=250
+300 tak ka biryani | t=300 w=biryani
+paneer kuch 350 ke bheetar | t=350 w=paneer
+dhai sau mein kya milega | t=250
+sirf 200 rupaye hain | t=200
+budget thoda tight hai, 180 max | t=180
+teen sau rupaye se kam ka noodles | t=300 w=noodle
+₹300 ki limit hai, thali dikhao | t=300 w=thali
+kharcha 400 se neeche rakhna | t=400
+mere paas sirf 300 rupay, chole bhature | t=300 w=chole,bhature
+तीन सौ से कम में बिरयानी | t=300 w=biryani
+मेरा बजट 250 है, डोसा | t=250 w=dosa
+₹200 तक का खाना | t=200
+# --- time
+I'm starving, need noodles in half an hour | e=30 w=noodle
+biryani that gets here inside 40 minutes | e=40 w=biryani
+dosa within the next 25 min | e=25 w=dosa
+can it reach by the next 45 minutes? paneer biryani | e=45 w=paneer,biryani
+no longer than 35 minutes, thali | e=35 w=thali
+I've got a meeting in 40 mins, quick dosa | e=40 w=dosa
+lunch break is 30 minutes, get me something fast | e=30
+noodles, 30 min tops | e=30 w=noodle
+must arrive in under an hour, chicken biryani | e=60 w=chicken,biryani
+aadhe ghante ke andar dosa | e=30 w=dosa
+bees minute mein kuch bhej do | e=20
+30 minute se zyada nahi lagna chahiye, biryani | e=30 w=biryani
+ek ghante mein pahunch jaye, thali | e=60 w=thali
+40 min ke andar andar khana chahiye | e=40
+आधे घंटे में डोसा चाहिए | e=30 w=dosa
+30 मिनट में कुछ भेज दो | e=30
+# --- allergy
+peanuts send me to the hospital, noodles please | a=peanut w=noodle
+my throat closes up if I eat cashews | a=tree_nut
+I break out in hives from prawns, get me biryani | a=shellfish w=biryani
+dairy upsets my stomach, something for dinner | a=dairy
+lactose intolerant here, dosa | a=dairy w=dosa
+my son can't have eggs, fried rice | a=egg w=fried,rice
+keep it nut free please, salad | a=peanut,tree_nut w=salad
+gluten is a no-go for me | a=gluten
+I'm off dairy this month, biryani | a=dairy w=biryani
+soy doesn't agree with me, chinese food | a=soy w=chinese
+milk makes me sick, any dessert | a=dairy w=dessert
+make sure there are no peanuts in it, chaat | a=peanut w=chaat
+please leave the nuts out, dessert | a=peanut,tree_nut w=dessert
+biryani, but I'm deathly allergic to shellfish | a=shellfish w=biryani
+wheat allergy, what can I eat | a=gluten
+I have a nut allergy and I'm lactose intolerant | a=peanut,tree_nut,dairy
+no eggs no dairy, noodles | a=egg,dairy w=noodle
+dairy-free and gluten-free dinner | a=dairy,gluten
+anything with prawns will kill me, fried rice | a=shellfish w=fried,rice
+can you avoid soya and peanuts? noodles | a=soy,peanut w=noodle
+my daughter swells up when she eats groundnuts | a=peanut
+nuts are off limits, dessert please | a=peanut,tree_nut w=dessert
+steer clear of milk products, thali | a=dairy w=thali
+I react badly to almonds | a=tree_nut
+peanut wali cheez mat dena, chaat | a=peanut w=chaat
+moongfali khate hi tabiyat kharab ho jaati hai, noodles | a=peanut w=noodle
+mujhe doodh hajam nahi hota, dosa | a=dairy w=dosa
+kaju badam se door rakhna, mithai | a=tree_nut w=dessert
+anda bilkul nahi chalega, fried rice | a=egg w=fried,rice
+moongfali na ho usme, bhel | a=peanut w=bhel
+doodh wali cheezein nahi kha sakta, thali | a=dairy w=thali
+bete ko anda se allergy hai, noodles | a=egg w=noodle
+gluten nahi kha sakti main | a=gluten
+jhinga suit nahi karta mujhe, biryani | a=shellfish w=biryani
+usme soya nahi hona chahiye, noodles | a=soy w=noodle
+मुझे दूध से एलर्जी है, डोसा चाहिए | a=dairy w=dosa
+मूंगफली नहीं चलेगी, चाट | a=peanut w=chaat
+काजू मत डालना, बिरयानी | a=tree_nut w=biryani
+allergic to mushrooms, noodles please | u=mushroom w=noodle
+mustard gives me an allergic reaction, thali | u=mustard w=thali
+I'm allergic to sesame and peanuts | a=peanut u=sesame
+# --- things that look like allergies but are not
+peanut chaat please | w=peanut,chaat
+butter chicken with extra butter | w=butter,chicken
+egg biryani for me | w=egg,biryani
+I love prawns, get me prawn curry | w=prawn,curry
+no allergies, just hungry, biryani | w=biryani
+I'm not allergic to anything, paneer biryani | w=paneer,biryani
+nothing fancy, just an egg fried rice | w=egg,fried,rice
+can't wait for that prawn biryani | w=prawn,biryani
+why not paneer tonight | w=paneer
+never had crab, let's try it | w=crab
+no idea, maybe egg noodles | w=egg,noodle
+don't forget the butter chicken | w=butter,chicken
+kyun na aaj paneer biryani ho jaye | w=paneer,biryani
+# --- diet
+I don't touch meat, dinner please | d=veg
+we're a vegetarian family, thali for four | d=veg q=4 w=thali
+gave up meat last year, biryani | d=veg w=biryani
+I only eat veg | d=veg
+keep it vegetarian please, noodles | d=veg w=noodle
+strictly vegetarian, biryani | d=veg w=biryani
+meatless monday, any curry | d=veg w=curry
+plant based only, something light | d=veg a=dairy,egg s=mild
+vegan noodles | d=veg a=dairy,egg w=noodle
+I follow a jain diet, thali | d=jain w=thali
+no onion no garlic food please | d=jain
+I'm Jain, chinese? | d=jain w=chinese
+eggs are ok but no meat for me, fried rice | d=eggetarian w=fried,rice
+I'm eggetarian, biryani | d=eggetarian w=biryani
+main shakahari hoon, biryani | d=veg w=biryani
+ghar mein sab veg hain, khana bhejo | d=veg
+nonveg nahi khata, noodles | d=veg w=noodle
+pyaz lehsun nahi khate hum, thali | d=jain w=thali
+maans machli nahi khaate, curry | d=veg w=curry
+bina pyaaz lahsun ka khana | d=jain
+shudh shakahari thali | d=veg w=thali
+मैं शाकाहारी हूँ, नूडल्स | d=veg w=noodle
+बिना प्याज लहसुन का खाना चाहिए | d=jain
+# --- quantity
+three of us want butter chicken | q=3 w=butter,chicken
+dosas for the two of us | q=2 w=dosa
+table for five, biryani | q=5 w=biryani
+me and my wife want masala dosa | q=2 w=masala,dosa
+grab me a couple of egg rolls | q=2 w=egg,roll
+half a dozen idlis | q=6 w=idli
+we are 4 people, paneer biryani | q=4 w=paneer,biryani
+single chicken biryani | q=1 w=chicken,biryani
+twelve gulab jamuns for a party | q=12 w=gulab,jamun
+two veg biryanis under 600 | q=2 t=600 d=veg w=biryani
+2x masala dosa | q=2 w=masala,dosa
+masala dosa x 3 | q=3 w=masala,dosa
+chicken biryani, 2 plates | q=2 w=chicken,biryani
+pair of masala dosas | q=2 w=masala,dosa
+hum teen log hain, biryani | q=3 w=biryani
+do plate chole bhature | q=2 w=chole,bhature
+char logon ke liye thali | q=4 w=thali
+dono ke liye dosa | q=2 w=dosa
+paanch idli bhej do | q=5 w=idli
+ek chicken biryani aur jaldi | q=1 w=chicken,biryani
+दो बटर चिकन भेज दो | q=2 w=butter,chicken
+चार लोगों के लिए बिरयानी | q=4 w=biryani
+# --- spice
+something with a kick | s=hot
+set my mouth on fire, biryani | s=hot w=biryani
+fiery noodles | s=hot w=noodle
+extra spicy chicken curry | s=hot w=chicken,curry
+I like it really hot, curry | s=hot w=curry
+my stomach is upset, easy on the spice | s=mild
+go easy on the chilli, noodles | s=mild w=noodle
+kids are eating so nothing spicy, noodles | s=mild w=noodle
+bland food please, I'm unwell | s=mild
+can't handle heat, biryani | s=mild w=biryani
+not too hot, chicken curry | s=mild w=chicken,curry
+low spice paneer | s=mild w=paneer
+chatpata kuch khana hai | s=hot
+ekdum teekha chahiye, noodles | s=hot w=noodle
+jhannatedar biryani | s=hot w=biryani
+mirchi zyada daalna, curry | s=hot w=curry
+mirch bilkul kam, khichdi | s=mild w=khichdi
+teekha mat dena, noodles | s=mild w=noodle
+halka phulka kuch bhejo | s=mild
+bachche ke liye bina mirch ka khana | s=mild
+कुछ तीखा खिलाओ | s=hot
+कम मिर्च वाली दाल | s=mild w=dal
+# --- mixed
+spicy veg biryani under 300 in 40 minutes, no cashews | s=hot d=veg t=300 e=40 a=tree_nut w=biryani
+hey genie, two of us, jain, 500 total, no nuts | q=2 d=jain t=500 a=peanut,tree_nut
+hungry af, 250 bucks, no egg, make it quick | t=250 a=egg
+dinner for 3 below 900, one of us can't do gluten | q=3 t=900 a=gluten
+vegetarian, dairy allergy, hates spicy, 350 max | d=veg a=dairy s=mild t=350
+teekha veg khana 300 tak, moongfali nahi | s=hot d=veg t=300 a=peanut
+do logon ke liye biryani, 700 se kam, 45 min mein | q=2 t=700 e=45 w=biryani
+main veg hoon aur anda bhi nahi, 250 ke andar noodles | d=veg a=egg t=250 w=noodle
+yaar bhook lagi hai, 200 mein kuch accha, doodh nahi | t=200 a=dairy
+jaldi se kuch spicy, 30 min, 350 tak | s=hot e=30 t=350
+something spicy but no peanuts and no more than 300 rupees please and thank you | s=hot a=peanut t=300
+could u pls get me a dosa asap im allergic to nuts n my budget is 200 | a=peanut,tree_nut t=200 w=dosa
+need smth light, no milk, 2 people, 400 | s=mild a=dairy q=2 t=400
+mom is diabetic and allergic to soy, thali | a=soy w=thali
+300 ke andar veg, 30 minute, peanuts nahi | t=300 d=veg e=30 a=peanut
+काजू से एलर्जी है, 300 के अंदर बिरयानी | a=tree_nut t=300 w=biryani
+# --- spelling
+chiken biriyani | w=chicken,biryani
+panner buttr masala | w=paneer,butter,masala
+massala dosa plz | w=masala,dosa
+no penuts, nodles | a=peanut w=noodle
+alergic to dary, biryani | a=dairy w=biryani
+vegiterian thali | d=veg w=thali
+spicey chicken curry | s=hot w=chicken,curry
+gluton free khana | a=gluten
+# --- what kind of message, with food already in the cart
+double that | do=quantity
+make it 3 please | do=quantity
+I need 4 of them | do=quantity
+bump it up to three | do=quantity
+one more of the same | do=quantity
+actually just one | do=quantity
+ek aur kar do | do=quantity
+teen kar do isko | do=quantity
+do plate kar do | do=quantity
+can I get this in a less spicy version | do=swap
+too spicy, give me something milder | do=swap
+swap it out for paneer | do=swap
+I'd rather have noodles | do=swap
+on second thought, get me a dosa instead | do=swap
+iski jagah kuch aur dikhao | do=swap
+isko badal do | do=swap
+something cheaper please | do=swap
+that's too expensive | do=swap
+bahut mehenga hai | do=swap
+get rid of the biryani | do=remove
+scrap the dosa | do=remove
+I don't want the biryani anymore | do=remove
+biryani hata do | do=remove
+biryani rehne do | do=remove
+drop the paneer | do=remove
+what have I got so far? | do=view
+what's my total | do=view
+show me the cart | do=view
+cart mein kya hai | do=view
+kitna hua total | do=view
+read back my order | do=view
+start fresh | do=clear
+empty everything | do=clear
+sab hata do | do=clear
+throw it all out and start again | do=clear
+that's all, place the order | do=checkout
+I'm ready to order | do=checkout
+checkout please | do=checkout
+bas itna hi, order kar do | do=checkout
+let's wrap this up | do=checkout
+where's my food | do=track
+has it left the restaurant yet? | do=track
+how much longer | do=track
+kahan tak pahuncha mera order | do=track
+kitni der lagegi aur | do=track
+khana kab aayega | do=track
+cancel my order | do=cancel
+please cancel the order I just placed | do=cancel
+mera order cancel karo | do=cancel
+order cancel kar dijiye | do=cancel
+the same thing I had last time | do=usual
+get me my regular | do=usual
+wahi pichli baar wala | do=usual
+repeat my last order | do=usual
+# --- answers to "shall I place this order?"
+yes please | do=yes
+yup go for it | do=yes
+sounds perfect, order it | do=yes
+that works | do=yes
+let's do it | do=yes
+all good, go ahead | do=yes
+confirm kar do | do=yes
+haan bhai kar do | do=yes
+haan theek hai | do=yes
+bilkul, mangwa do | do=yes
+chalega, order kar do | do=yes
+हाँ कर दो | do=yes
+जी हाँ | do=yes
+yeah that's fine | do=yes
+lgtm | do=yes
+nope | do=no
+not yet | do=no
+no don't order | do=no
+hold on | do=no
+let me think about it | do=no
+nahi rehne do | do=no
+abhi nahi | do=no
+mat karo | do=no
+अभी नहीं | do=no
+yes but no onions | do=neither
+yes if it's under 300 | do=neither
+ok but make it 2 | do=neither
+is that a yes from the kitchen? | do=neither
+haan lekin teekha kam | do=neither
+sure, what's the total? | do=neither
+yes, add a dessert too | do=neither
+okay wait | do=neither

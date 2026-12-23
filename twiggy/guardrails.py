@@ -16,18 +16,18 @@ _STRICTNESS = {"nonveg": 0, "eggetarian": 1, "veg": 2, "jain": 3}
 # What the catalogue can vouch for. "fish" is not labelled in the dataset, so it is derived from names.
 ALLERGENS = ("dairy", "egg", "fish", "gluten", "peanut", "shellfish", "soy", "tree_nut")
 _ALLERGEN_WORDS = {
-    "dairy": "dairy milk lactose cheese paneer butter ghee cream curd yogurt yoghurt casein doodh whey khoya mawa malai dahi makhan",
-    "egg": "egg eggs anda",
-    "fish": "fish machli",
-    "gluten": "gluten wheat maida celiac coeliac atta barley rye semolina sooji suji rava",
-    "peanut": "peanut peanuts groundnut groundnuts moongfali mungfali",
-    "shellfish": "shellfish prawn prawns shrimp shrimps crab crabs lobster crustacean crustaceans jhinga",
-    "soy": "soy soya soybean soybeans tofu",
+    "dairy": "dairy milk lactose cheese paneer butter ghee cream curd yogurt yoghurt casein doodh whey khoya mawa malai dahi makhan makkhan doodh dudh chaach chhaas lassi buttermilk ghee paneer chhena rabri curds cheeses creams milks",
+    "egg": "egg eggs anda ande andey andon andaa omelette omelet",
+    "fish": "fish fishes machli machhli machhi machi macchi machchi tuna salmon pomfret surmai rohu hilsa ilish anchovy anchovies sardine sardines basa",
+    "gluten": "gluten wheat maida celiac coeliac atta barley rye semolina sooji suji rava gehu gehun genhu maide seitan couscous bulgur",
+    "peanut": "peanut peanuts groundnut groundnuts moongfali mungfali mungphali moongphali mumfali moomfali singdana shengdana",
+    "shellfish": "shellfish prawn prawns shrimp shrimps crab crabs lobster crustacean crustaceans jhinga jhinge jheenga jhingaa kekda kekra scampi crayfish mussel mussels clam clams oyster oysters squid",
+    "soy": "soy soya soybean soybeans tofu soyabean soyabeans edamame tempeh miso",
     "tree_nut": "tree_nut tree_nuts treenut treenuts almond almonds cashew cashews kaju badam pistachio "
-    "pistachios pista walnut walnuts akhrot hazelnut hazelnuts pecan pecans macadamia",
+    "pistachios pista walnut walnuts akhrot hazelnut hazelnuts pecan pecans macadamia macadamias kajoo kaaju kaju badaam pistas chestnut chestnuts pine_nut pine_nuts brazil_nut brazil_nuts",
 }
 ALLERGEN_ALIASES: dict[str, tuple[str, ...]] = {w: (a,) for a, ws in _ALLERGEN_WORDS.items() for w in ws.split()}
-ALLERGEN_ALIASES |= {w: ("peanut", "tree_nut") for w in ("nut", "nuts")}
+ALLERGEN_ALIASES |= {w: ("peanut", "tree_nut") for w in ("nut", "nuts", "mewa", "meva", "mewe", "dry_fruit", "dry_fruits", "dryfruit", "dryfruits")}
 ALLERGEN_ALIASES |= {"seafood": ("fish", "shellfish")}
 
 # Second opinion on the labels: if the name gives an allergen away, the label cannot hide it.

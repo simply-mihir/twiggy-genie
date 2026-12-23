@@ -56,22 +56,23 @@ class RulePlanner:
             return answer
         if u.GREETING.match(t) or u.SECOND_PERSON_QUESTION.search(t) and not msg.words:
             return self.say("hello")
-        if u.VIEW.search(t):
+        kind = u.kind(msg.text, msg)
+        if kind == "view":
             return self._describe_cart()
-        if u.TRACK.search(t):
+        if kind == "track":
             r = await self.act("track_order", {})
             if not r.ok:
                 return self.say("track_none")
             return self.say("track", restaurant=r.data["restaurant_name"], status=r.data["status"].replace("_", " ").lower())
-        if u.USUAL.search(t):
+        if kind == "usual":
             return await self._usual(msg)
         if items:
-            if u.SWAP.search(t) or u.CHEAPER.search(t) or (re.search(r"\b(spicier|less spicy|milder)\b", t) and not msg.words):
+            if kind == "swap":
                 return await self._swap(msg)
-            if u.REMOVE.search(t) or msg.without and not msg.words and self._line(msg.without, only_named=True):
+            if kind == "remove" and (u.REMOVE.search(t) or self._line(msg.without, only_named=True)):
                 return await self._remove(msg)
-            if u.EDIT_QTY.search(t):
-                return await self._quantity(msg)
+            if kind == "quantity" and (not any(map(u.is_food_word, msg.words)) or self._line(msg.words, only_named=True)):
+                return await self._quantity(msg)  # "two more naan" with no naan in the cart is a new dish, below
         if u.QUESTION.search(t) and msg.words:
             return await self._answer(msg)
         dishes = u.split_dishes(msg)
@@ -160,7 +161,8 @@ class RulePlanner:
         line = self._line(msg.words)
         if not line:
             return self._which()
-        n = line["quantity"] * 2 if "double it" in normalize(msg.text) else msg.quantity
+        t, now = normalize(msg.text), line["quantity"]
+        n = now * 2 if u.DOUBLE.search(t) else now + more if (more := u.how_many_more(t)) else msg.quantity or now
         r = await self.act("update_cart_item", {"dish_id": line["dish_id"], "quantity": n})
         return self.say("quantity", what=f"{n} × {line['name']}") if r.ok else r.message
 
@@ -177,8 +179,8 @@ class RulePlanner:
         # "swap the paneer for chicken": words before the pivot name the old dish, after it the new one.
         before, _, after = t.partition(" for ") if " for " in t else t.partition(" with ")
         old, new = u.read(before), u.read(after) if after else Message(text="")
-        if not after and re.search(r"\binstead\b", t) and not re.search(r"\binstead of\b", t):
-            old, new = Message(text=""), replace(msg)  # "get me fish instead": only the new one is named
+        if not after and re.search(r"\bmake (?:it|that|mine|this|them)\b|\b(?:isko|ise|usko|instead|rather|prefer|second thought|changed my mind|jagah)\b", t) and not re.search(r"\binstead of\b", t):
+            old, new = Message(text=""), replace(msg)  # "get me fish instead", "I'd rather have fish": only the new one is named
         line = self._line(old.words)
         if not line:
             return self._which()
