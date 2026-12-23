@@ -34,7 +34,7 @@ _lock = threading.Lock()
 def _fetch(city: str) -> dict:
     # City centre only: the user's own location is never sent to a third party.
     lat, lng = CITIES[city]
-    now = httpx2.get("https://api.open-meteo.com/v1/forecast", timeout=2, params={
+    now = httpx2.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
         "latitude": lat, "longitude": lng, "current": "temperature_2m,precipitation,weather_code",
     }).raise_for_status().json()["current"]
     temp, code = round(now["temperature_2m"]), now["weather_code"]
@@ -48,7 +48,8 @@ def _refresh(city: str) -> None:
         _seen[city] = (time.monotonic(), _fetch(city))
         _due[city] = time.monotonic() + 1800
     except (httpx2.HTTPError, KeyError, TypeError, ValueError) as e:
-        log.info("weather unavailable: %s", type(e).__name__)
+        status = f" {e.response.status_code}" if isinstance(e, httpx2.HTTPStatusError) else ""
+        log.warning("weather for %s unavailable: %s%s", city, type(e).__name__, status)
 
 
 def weather(city: str) -> dict | None:
@@ -60,7 +61,7 @@ def weather(city: str) -> dict | None:
     with _lock:
         due = _due.get(city, 0) <= now
         if due:
-            _due[city] = now + 300  # one attempt at a time, and a pause after a failure
+            _due[city] = now + 60  # one attempt at a time, and a pause after a failure
     if due:
         threading.Thread(target=_refresh, args=(city,), daemon=True).start()
     when, value = _seen.get(city, (0, None))
