@@ -272,7 +272,8 @@ def fake_llm(monkeypatch):
             await asyncio.sleep(step[0])
             step = step[1]
         if isinstance(step, int):
-            return JSONResponse({"error": {"message": "down"}}, status_code=step)
+            message = state.get("says", "down")
+            return JSONResponse({"error": {"message": message}}, status_code=step)
         finish = None if isinstance(step, str) and step.endswith("~") else "stop"  # "~" marks a reply that breaks off
         aloud = step["content"] if isinstance(step, dict) else None
         step = step["calls"] if isinstance(step, dict) else step
@@ -305,7 +306,9 @@ def fake_llm(monkeypatch):
     object.__setattr__(settings, "llm_api_key", "k")
     object.__setattr__(settings, "llm_model", "fake")
     object.__setattr__(settings, "llm_max_retries", 0)
+    planner_llm._resting.clear()
     yield state
+    planner_llm._resting.clear()
     object.__setattr__(settings, "llm_api_key", "")
     object.__setattr__(settings, "llm_model", "")
     srv.should_exit = True

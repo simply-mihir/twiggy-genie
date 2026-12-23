@@ -5,12 +5,13 @@ from test_genie import Chat
 from test_genie import fake_llm as fake_llm  # noqa: PLC0414
 
 from evals import phrases
-from twiggy.genie import understand
+from twiggy.genie import planner_llm, understand
 from twiggy.genie.normalize import normalize
 
 
 @pytest.mark.parametrize("name,part,all_right,limits_right", [
     ("ours", "seen", 0.95, 0.98), ("ours", "unseen", 0.88, 0.97), ("gemini", "seen", 0.95, 0.97), ("gemini", "unseen", 0.80, 0.90),
+    ("indirect", "seen", 0.90, 0.90), ("indirect", "unseen", 0.55, 0.58),
 ])
 def test_new_wording_is_read_right(name, part, all_right, limits_right):
     got = phrases.score([r for r in phrases.load(name) if phrases.half(r[0]) == part], name == "ours")
@@ -117,3 +118,62 @@ def test_a_yes_with_a_wish_shows_the_order_again():
 def test_an_upset_stomach_is_not_searched_for():
     msg = understand.read("pet ka haal bura hai, kuch halka phulka")
     assert (msg.max_spice, msg.words) == (2, [])
+
+
+def test_a_model_out_of_quota_is_left_alone(fake_llm):
+    fake_llm["says"] = "You exceeded your current quota. Please retry in 12h11.6s."
+    fake_llm["script"] = [429]
+    c = Chat("auto")
+    for text in ("masala dosa", "one more"):
+        c.say(text)
+        assert c.events[-1]["engine"] == "rules-fallback"
+    assert len(fake_llm["seen"]) == 1 and [i["quantity"] for i in c.cart["items"]] == [2]
+    planner_llm._resting["fake"] = (0, planner_llm._resting["fake"][1])  # its rest is over
+    c.say("something else")
+    assert len(fake_llm["seen"]) == 2
+
+
+def test_a_short_limit_is_waited_out(fake_llm):
+    object.__setattr__(planner_llm.settings, "llm_max_retries", 2)
+    fake_llm["says"] = "Please retry in 1.2s."
+    fake_llm["script"] = [429, "Which dish?"]
+    assert "Which dish?" in Chat("llm").say("I want something from Chaat Hub 1")
+
+
+@pytest.mark.parametrize("answer,avoids", [("yes", True), ("haan", True), ("no", False), ("noodles please", True)])
+def test_an_allergen_in_a_story_gets_a_question(answer, avoids):
+    c = Chat()
+    reply = c.say("milk and I have a complicated history. noodles")
+    assert "keep dairy out" in reply and c.cart["items"] == []
+    c.say(answer)
+    searches = [e["args"] for e in c.events if e["type"] == "tool" and e["name"] == "search_restaurants"]
+    assert ("dairy" in searches[0].get("exclude_allergens", [])) == avoids and "Noodles" in c.cart["items"][0]["name"]
+    assert "Shall I place this order?" in c.say("make it two") and c.orders == []
+
+
+@pytest.mark.parametrize("text,allergens", [
+    ("moo juice and me are sworn enemies lol, get me noodles", ["dairy"]), ("last time I had prawns, I woke up in an ambulance. biryani please", ["shellfish"]),
+    ("meri aur moongfali ki kabhi nahi banti, noodles", ["peanut"]),
+])
+def test_a_feud_with_a_food_is_an_allergy(text, allergens):
+    assert understand.read(text).allergens == allergens
+
+
+def test_stories_that_ask_for_the_food_get_no_question():
+    rows = [t for name in ("ours", "gemini") for t, want in phrases.load(name) if "a" not in want and phrases.half(t) == "seen"]
+    assert not [t for t in [*rows, "ek aur badha do, teen kar do"] if understand.read(t).maybe]
+
+
+def test_an_indirect_allergy_is_read_or_asked_about():
+    """Written to be hard to spot, so a question is a fine answer. Missing one is not."""
+    rows = [(understand.read(t), set(want["a"].split(","))) for t, want in phrases.load("indirect") if "a" in want]
+    assert sum(avoid <= {*m.allergens, *m.maybe} for m, avoid in rows) >= 0.9 * len(rows)
+
+
+@pytest.mark.parametrize("text,want", [
+    ("I bought 500 peanuts at the fair yesterday, get me a mutton biryani", (None, [])), ("barely 350 bucks left, burgers", (350, [])),
+    ("no pasta today, noodles", (None, [])), ("chacha aaye hain, thali", (None, [])), ("no penuts, nodles", (None, ["peanut"])),
+])
+def test_stories_and_lookalikes_set_no_limit(text, want):
+    msg = understand.read(text)
+    assert (msg.max_total, msg.allergens) == want

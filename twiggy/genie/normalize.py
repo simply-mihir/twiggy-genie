@@ -115,7 +115,8 @@ def _numbers(text: str) -> str:
 
 # Chat spelling, and words people misspell so often that a rule must not depend on them.
 _CHAT = [(re.compile(rf"\b(?:{rx})(?![\w'])"), word) for rx, word in [
-    (r"pl[sz]|plzz+|plse|pleas", "please"), (r"im", "i'm"), (r"ive", "i've"), (r"u", "you"), (r"ur", "your"), (r"n|nd", "and"), (r"thx|tnx|ty", "thanks"),
+    (r"pl[sz]|plzz+|plse|pleas", "please"), (r"im", "i'm"), (r"ive", "i've"), (r"u", "you"), (r"ur", "your"), (r"n|nd", "and"), (r"(?:moo|cow)[ -]?juice", "milk"), (r"(?:anything |things |stuff )?with (?:gills|fins|scales)(?: (?:or|and) (?:gills|fins|scales))?", "fish"),
+    (r"(?:hen|chicken)'?s? (?:fruit|unhatched \w+)", "egg"), (r"shuddh", "shudh"), (r"aadha?|adha", "aadhe"), (r"thx|tnx|ty", "thanks"),
     (r"smth|sth|smthng|somthing", "something"), (r"dont|dnt", "don't"), (r"cant|cnt", "can't"), (r"wont", "won't"), (r"doesnt", "doesn't"), (r"didnt", "didn't"),
     (r"w/o", "without"), (r"budget's", "budget is"), (r"limit's", "limit is"), (r"spic(?:ey|i|yy+)", "spicy"), (r"veg[aeiou]?t\w{0,3}r[iae]{1,2}ns?", "vegetarian"),
     (r"al{1,2}[ea]?r[gj](?:y|ys|ies|ee)", "allergy"), (r"al{1,2}[ea]?r[gj]i[ck]+", "allergic"), (r"plant[ -]?based", "vegan"), (r"veggies", "veg"),

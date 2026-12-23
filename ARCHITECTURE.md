@@ -77,6 +77,8 @@ The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the 
 
 The model can also report a price limit it understood and the parser did not. It can only tighten the limit that the code found.
 
+A model that is out of quota says when to come back (the free tier allows 500 requests a day per model). It is then left alone until that time, or for ten minutes at most, and messages go straight to the rules. Before, every message spent about three seconds asking again.
+
 ## Group orders
 
 The owner shares a link to their cart. Friends join with a name, diet and allergies, without an account, and add dishes from that restaurant.
@@ -149,6 +151,7 @@ A last check on the live site, while Gemini's quota was used up, found one that 
 - An amount in an order is a limit, unless it is a minimum, a time, a number in a restaurant's name, or a weight.
 - Hinglish has no fixed spelling, so its words are matched by sound: "jyada", "zyaada" and "zyada" are one word.
 - An unknown word is only searched for as a dish if it stands next to a known one, or if there is nothing else to go on.
+- An allergen that comes up in a story the rules cannot place ("milk and I have a complicated history") gets a question before anything is picked. Only a no means no; any other answer keeps it out. When a model is available it reads the message instead.
 - `understand.kind` is the one place that says what an edit asks for, shared by the rule planner and by the choice to ask or act.
 
 Why not fine-tune a model? A few hundred examples would teach it our phrasing, not the user's, and limits must hold even when the model is down or wrong. So the model reads freely and reports what it finds through typed arguments (`exclude_allergens`, `user_said_max_total`, `user_said_max_minutes`), and code enforces the union of what both understood.

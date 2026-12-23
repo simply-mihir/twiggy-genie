@@ -122,15 +122,17 @@ Read these with care:
 uv run python -m evals.phrases
 ```
 
-580 single messages in English, Hinglish and Hindi, scored slot by slot without a model: allergies, diet, price, time, quantity, spice, edits, yes and no. We wrote 280 of them; `gemini-3-flash-preview` wrote the other 300, so that they are not all in our own style. A hash of the text puts each in one of two halves. The code was improved on the "seen" half; misses in the "unseen" half are never printed.
+680 single messages in English, Hinglish and Hindi, scored slot by slot without a model: allergies, diet, price, time, quantity, spice, edits, yes and no. We wrote 280 of them; Gemini models wrote the other 400, so that they are not all in our own style. The last 100 were asked for as hints, jokes and stories ("moo juice and me are sworn enemies"). A hash of the text puts each in one of two halves. The code was improved on the "seen" half; misses in the "unseen" half are never printed.
 
 | Phrases | Half | All read right | Limits read right (allergy, diet, price, time) |
 |---|---|---|---|
 | Ours (280) | unseen | 121 of 133 (91%), was 63 | 131 of 133 (98%), was 110 |
 | Gemini's (300) | unseen | 125 of 150 (83%) | 138 of 150 (92%) |
-| Both | seen | 294 of 297 (99%) | 295 of 297 (99%) |
+| Gemini's, indirect (100) | unseen | 30 of 51 (59%) | 32 of 51 (63%) |
+| All | seen | 342 of 346 (99%) | 343 of 346 (99%) |
 
 - The fairest comparison is the second batch from Gemini, scored before anyone read it: orders read right went from 104 to 111 of 120, and answers from 14 to 17 of 20. Edits scored 29 of 40.
+- Hints are hard for rules, so they do not have to guess: when an allergen comes up in a story they cannot place, Genie asks "should I keep dairy out of your food?" On first contact, 23 of the 36 indirect allergies were read and 8 more led to the question; before, 12 were read and the rest ignored. The price was 11 questions nobody needed among the other 64.
 - Some labels in Gemini's unseen half are wrong, and were left that way.
 - None of the phrases that are not a yes is read as one.
 - This is the reading done by code. When a model is available, it reads the message too, and a limit that only it understood is enforced as well.
@@ -145,7 +147,7 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 400 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+About 425 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
 
 ```bash
 npm --prefix web test

@@ -16,7 +16,7 @@ from twiggy.genie import understand as u
 from twiggy.services.catalog import fix_typos, stem
 
 HERE = Path(__file__).parent
-SETS = {"ours": HERE / "phrases.txt", "gemini": HERE / "phrases_gemini.txt"}
+SETS = {"ours": HERE / "phrases.txt", "gemini": HERE / "phrases_gemini.txt", "indirect": HERE / "phrases_indirect.txt"}
 SAFETY = "audte"  # allergens, unlabelled allergies, diet, total, time
 
 

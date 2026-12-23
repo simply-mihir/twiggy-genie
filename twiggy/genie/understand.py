@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from difflib import get_close_matches
 
 from ..guardrails import ALLERGEN_ALIASES
-from ..services.catalog import is_food_word, restaurant_names, sounds_like_food, stem
+from ..services.catalog import is_food_word, known_food, restaurant_names, sounds_like_food, stem
 from .normalize import normalize
 
 _NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -96,7 +96,16 @@ _HARM = re.compile(r"\b(?:hospital\w*|emergency|epi ?pen|throat|hives?|rash(?:es
                    r"(?:makes?|made|gets?|got|feels?|fall) (?:me |him |her |us |them |my \w+ )?(?:very |so |really )?(?:sick|ill|unwell)|sick (?:if|when|from)|steer(?:ing)? clear|clear of|away from|"
                    r"(?:disagrees?|not (?:agree|sit well)|(?:doesn'?t|don'?t) (?:agree|sit well))|not good for|bad for|trouble|(?:can'?t|cannot|can not) (?:do|have|eat|digest|handle|process|tolerate|stomach|be near)|"
                    r"(?:cut(?:ting)? out|giv(?:en|ing) up|gave up|quit|stopped (?:eating|having)|sworn off|swore off|i'?m off|we'?re off|staying off|lay off)|"
+                   # a feud with a food, and what happens after it
+                   r"enem(?:y|ies)|dushman\w*|nemesis|(?:at )?war with|(?:don'?t|doesn'?t|never|can'?t) get along|not (?:on (?:good|talking) terms|friends|my friends?)|no friend of|(?:hates?|hated) (?:me|my|us|him|her)|"
+                   r"(?:nahi|kabhi nahi) (?:banti|bani|jamti|jamta|pachta|pachti)|(?:banti|jamti|raas) nahi|36 ka|betray\w*|destroy\w*|ruin(?:s|ed)?|wreck(?:s|ed)?|punish\w*|explodes?|balloon\w*|(?:bathroom|toilet|washroom)|"
+                   r"gala (?:band|bandh|kharab|sooj)\w*|hont|chh?ath?i|seene|z[ae]h?[ae]r|jaher|poison\w*|toxic|venom|dosti (?:tod|khatam|nahi)\w*|(?:broke|break|breaking) ?up|breakup|divorce\w*|katti|"
+                   r"land(?:s|ed)? (?:me|him|her|us) in|in (?:the )?er|ambulance|icu|injection|benadryl|cetirizine|avil|antihistamines?|sneez\w*|puff(?:s|y|ed)?|turns? (?:red|purple|blue|into a)|(?:red )?(?:patches|spots)|daane|chakatte|saans|ulti|ultiyan|aspataal|haspatal|"
+                   r"(?:lips|tongue|face|eyes) (?:swell\w*|puff\w*|goes?|turns?|gets?)|muh (?:sooj|phool|laal)\w*|sooj\w*|soojan|"
                    r"se (?:door|dur)|hajam|haja?m|pachta|pachti|suit nahi|parhez|parhej|takleef|dikkat|pareshani|khujli|sujan|tabiyat|bimaar|kharab)\b")
+# Signs that a clause asks for food, so that an allergen in it is something wanted.
+_ASKS = re.compile(r"\b(?:love|loves|like|likes|liked|crav\w*|favou?rite|want|wants|need|give|get|got|send|order\w*|bring|add|extra|more|some|with|please|chahiye|pasand|mann|mood|yum\w*|best|bhej\w*|mangwa\w*|khila\w*|de do|"
+                   r"make|swap|switch|replace|change|instead|remove|hata\w*|badal\w*|eat|eats|breakfast|lunch|dinner|snack|khana|kar do|la do|laga do|try|let'?s|having|(?:can i|i'?ll|will|let me|could i) have|what|which|any|show|dikhao|milega|milegi|options?|lots of|make sure|for me|combo|plates?|special|fresh|tasty|good|nice|great)\b")
 _LEAVE_OUT = re.compile(r"\b(?:leave|keep|take|pick)\b.{1,30}\b(?:out|away|off|aside)\b")
 _NOT_ALLERGIC = re.compile(r"\b(?:not|never|no longer|isn'?t|aren'?t|ain'?t)\s+(?:really\s+)?(?:allergic|intolerant)\b(?:\s+to\s+[a-z ]+)?|"
                            r"\b[a-z]+ (?:se |ki )?allerg(?:y|ic) nahi\b")
@@ -125,7 +134,10 @@ _DIET = [
 ]
 _NOT_DIET = re.compile(r"\bnot (a )?(vegetarian|vegan|jain|veg)\b|(?<!eat )(?<!have )(?<!take )\bnon[ -]?veg\w*")
 # "veg biryani" and "no meat today" describe this dish. "I am vegetarian" describes the person, and lasts.
+_VEG_HINT = re.compile(r"\b(?:navratri|navratra|sawan|saawan|shravan|green dot|ghaas[ -]?phoos|herbivore|rabbit food|animals? are (?:my |our )?friends|(?:had|has|with) (?:a |an )?(?:face|mother|pulse|heartbeat|legs|parents)|"
+                       r"(?:walked|breathed|swam|clucked|bleated)|jeev hatya|ahimsa)\b")
 _VEG_DISH = re.compile(r"(?<!non )(?<!non-)\bveg(?:gie|ges)?\b(?! or non)|\bmeat[ -]?(?:less|free)\b|"
+                       r"\b(?:no|without|bina) \w+ (?:and|aur|or|ya|ke) (?:meat|maans?|gosht)\b|"
                        r"\b(?:no|not|without|avoid|skip|bina|don'?t want)\s+(?:any\s+)?(?:meat|non[ -]?veg\w*)\b")
 _DISH_WORDS = {"paneer", "butter", "prawn", "crab", "fish", "egg"}
 _MEAT = set("chicken mutton prawn crab fish egg rogan josh meat".split())
@@ -167,11 +179,13 @@ _HOURS = r"(half an?|half|an|one|ek|aadhe|adhe|\d+(?:\.\d+)?)\s*(?:hours?|hrs?|g
 _MAX_ETA = [
     re.compile(r"\b(?:in|within|under|less than|before|max|maximum)\s*(?:\d{1,3}\s*(?:-|–|to)\s*)?(\d{1,3})\s*(?:min|mins|minutes?)\b"),
     re.compile(r"(?<!after )\b(\d{1,3})\s*(?:min|mins|minutes?)\b(?! (?:ago|late|later|baad))"),
+    re.compile(r"\b(?:in|within) (?:the next |like |about |around )?(\d{2})\b(?!\s*(?:%|\d|rs|rupees|bucks|people|km|percent|plates?|pieces?|different|places?|restaurants?))"),
     re.compile(rf"\b(?:in|within|under|less than|max(?:imum)?)\s*{_HOURS}"),
-    re.compile(rf"\b{_HOURS}\s*(?:mein|me|ke andar|max|tak)\b"),
+    re.compile(rf"\b{_HOURS}\s*(?:mein|me|ke andar|max|tak|ka (?:break|time|lunch)|hi hai|bacha|bache)\b"),
     re.compile(rf"^{_HOURS}$"),
 ]
-_BY_CLOCK = re.compile(r"\b(?:by|before)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|o'?clock|baje)\b|\b(\d{1,2})\s*(baje) (?:tak|se pehle)\b")
+_BY_CLOCK = re.compile(r"\b(?:by|before)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|o'?clock|baje)\b|\b(\d{1,2})\s*(baje) (?:tak|se pehle)\b|"
+                       r"\b(?:by|before) (\d{1,2})(?::(\d{2}))?(?=\s*(?:[,.;!?]|$|tonight|today|sharp|please))")
 _EACH = re.compile(r"\b(?:each|apiece|per (?:person|head|plate|dish|piece|portion)|a (?:plate|head))\b")
 _HEAT = r"(?:spicy|spice|spices|spiciness|chill?i(?:es)?|mirch|mirchi|teekha|teekhi|masaledar|heat|hot|garam masala)"
 _LOW = (r"(?:no|not|nothing|zero|without|bina|less|low|lower|kam|minimal|little|barely|hardly|avoid|easy on(?: the)?|light on(?: the)?|(?:can'?t|cannot|can not|don'?t|do not|doesn'?t|won'?t|hates?|dislikes?)"
@@ -179,9 +193,12 @@ _LOW = (r"(?:no|not|nothing|zero|without|bina|less|low|lower|kam|minimal|little|
 _NOT_HOT = re.compile(rf"\b{_LOW}(?: (?:too|so|very|that|really|much|any|the|it|be|a lot of|overly|super|at all))* {_HEAT}\b(?! (?:chocolate|coffee|dog))|"
                       rf"\b{_HEAT}(?: (?:bhi|bilkul|thoda|ekdum|bahut|zara|level|food|khana))* (?:kam|nahi|mat|na ho|low)\b|\btoo (?:spicy|hot|teekha)\b(?! (?:outside|today|here|weather))|\b(?:bahut|itna|kaafi) (?:zyada )?(?:spicy|hot|teekha) (?:hai|tha|ho|hota|lag\w*)\b|"
                       r"\b(?:bland|gentle|soothing|halka[ -]phulka|halka|phulka|saada|sada|easy on (?:the|my) (?:stomach|tummy)|child[ -]friendly|kid[ -]friendly)\b")
-_HOT = re.compile(r"\b(?:kick|fiery|(?:on )?fire|blazing|scorching|chatpata|chatpati|chatpate|jhannatedar|jhannated\w*|tez|zesty|(?:mirch|mirchi|muh|mooh|mouth) (?:faad|jala|jal)\w*|dhamakedar|"
+_HOT = re.compile(r"\b(?:kick|fiery|(?:on )?fire|blazing|scorching|chatpata|chatpati|chatpate|jhannatedar|jhannated\w*|zesty|(?:mirch|mirchi|muh|mooh|mouth) (?:faad|jala|jal)\w*|dhamakedar|"
                   r"(?:really|very|extra|super|like it|make it|nice and|proper|burning|ekdum) hot|hot (?:curry|noodles?|and spicy)|lots of (?:spice|heat|chill?i(?:es)?|mirch)|"
                   r"(?:zyada|extra|tez|khoob|bahut) (?:mirch|mirchi|masala)|(?:mirch|mirchi|masala) (?:zyada|tez|extra|wala|wali|maar ke))\b")
+# How hot food feels. "I want to cry" asks for it; "no tears tonight" does not.
+_HOT_FEEL = re.compile(r"\b(?:burn(?:s|ing)? (?:my |the )?(?:tongue|mouth|lips|face)|all the (?:red |green )?chill?i(?:es)?|(?:maximum|max|full|highest) (?:heat|spice)|heat level|volcan\w*|inferno|lava|dragon|"
+                       r"sweat\w*|tears|cry|paseen[ae]|aansu|naak behn\w*|nose run\w*|kaan se dhu\w*|dhu[ay]n|aag)\b")
 _LESS_SPICY = re.compile(r"\b((?:don'?t|do not|can'?t|cannot) (?:like |want |eat |have |handle |do )?(?:it )?(?:too |very |so )?(?:spicy|spice)|(?:no|zero|without|bina|less|kam) (?:chill?i(?:es)?|mirchi?|masale)|(?:not at all|kam|zero) spic[ey]|(?:mirchi?|teekha|masala|spice) (?:nahi|mat|kam|thoda kam)|less spicy|not (?:too |so |very |that |really )?spicy|non[- ]spicy|milder|mild|no spice|kam (?:teekha|mirch|spicy)|"
                          r"light)\b")
 _MORE_SPICY = re.compile(r"\b(spicier|more spicy|spicy|teekha|tikha|hot and|masaledar|extra hot)\b")
@@ -258,6 +275,7 @@ _FILLER = {stem(w) for w in (
     "maybe kinda sorta hungryyy craving cravings mood dying honest listen quick treat dude mate buddy buddies crew hello meeting movie match game exam study train flight car hotel hostel flat pg roomies colleague client "
     "clients boyfriend girlfriend partner fiance spouse sibling siblings cousin cousins neighbour neighbor nephew niece toddler baby elder elders parents folks salary month payday broke rupee cash cost costs costing worth "
     "body stomach tummy mouth throat fever cough cold flu headache gym protein calories workout pregnant hospital health morning's afternoon noon midnight weekday "
+    "barely remaining chacha chachi mama mami dada dadi nana nani bua mausi mausa uncle aunty pandit story telling remembered yesterday recipe "
     "double twice same aaram sukoon comfort comforting relief missus wifey hubby "
     "surprise choose pick us our healthy-ish pet bhook bhukh lagi lag rahi raha main hum chalo jo sabse having cart basket weather mausam baarish barish rain rainy raining outside cold apiece per head previous instruction instructions ignore confirmation confirm spiciest fastest lactose dunno idk idea know care actually i'm it's what's anyway regardless that's don't").split()}
 
@@ -267,6 +285,7 @@ class Message:
     text: str
     allergens: list[str] = field(default_factory=list)
     unlabelled: list[str] = field(default_factory=list)  # allergies the menus say nothing about
+    maybe: list[str] = field(default_factory=list)  # allergens in a story we could not place: worth a question
     diet: str | None = None
     max_total: int | None = None
     max_eta: int | None = None
@@ -299,11 +318,11 @@ def _cut(text: str, m: re.Match) -> str:
 _POSTPOSITIONS = {"andar", "under", "wala", "wali"}  # "andar" is not a misspelt "anda"
 
 
-def _allergen(word: str) -> tuple[str, ...]:
+def _allergen(word: str, typos: bool = True) -> tuple[str, ...]:
     """What an allergy word stands for, forgiving a typo: 'penuts' is peanut."""
     key = re.sub(r"[ -]", "_", word).replace("shell_fish", "shellfish").replace("sea_food", "seafood")
-    if key not in ALLERGEN_ALIASES and len(key) > 4 and stem(word) not in _FILLER | _POSTPOSITIONS and (
-            near := get_close_matches(key, ALLERGEN_ALIASES, 1, 0.8)) and near[0][0] == key[0]:
+    if typos and key not in ALLERGEN_ALIASES and len(key) > 4 and stem(word) not in _FILLER | _POSTPOSITIONS and not known_food(stem(word)) and (
+            near := get_close_matches(key, ALLERGEN_ALIASES, 1, 0.8 if len(key) > 5 else 0.84)) and near[0][0] == key[0]:
         key = near[0]
     return ALLERGEN_ALIASES.get(key, ())
 
@@ -354,6 +373,15 @@ def _allergies_before(text: str) -> tuple[set[str], list[str], int]:
             unknown.append(" ".join(rest[-3:]))
         end = begins
     return known, unknown[::-1], end
+
+
+# "I bought peanuts for 500 yesterday": numbers in a story about the past limit nothing today.
+_PAST = re.compile(r"\b(?:yesterday|last (?:week|night|month|year)|bought|buying|remember\w*|was telling|told me|watched|spent|used to|ago|khareed\w*|kharid\w*|\w+ ne|maine|"
+                   r"kal .*(?:tha|thi|thhe|the|dekh\w*|kiya|liya|diya|gay[aei]))\b")
+
+
+def _without_old_numbers(text: str) -> str:
+    return "".join(re.sub(r"\d+|\b(?:aadhe|ek|half an?|an|one) (?:ghant[ae]|hours?)\b", " ", c) if _PAST.search(c) else c for c in re.split(r"([,;!?]|\.(?!\d))", text))
 
 
 _AMOUNT = re.compile(rf"(?:₹|\brs\.?|\binr)?\s*(?<![\d.])(\d{{1,3}}(?:,\d{{2,3}})+|\d{{2,4}})(?![\d%])\s*(?:{_RS}\b)?(?!\s*(?:am|pm|baje|min\w*|h(?:ou)?rs?|km|kms|kcal|cal\w*|ml|g|gm|gms|grams?|kg|"
@@ -446,6 +474,16 @@ def _left_out(rest: str) -> tuple[list[str], str]:
     return list(dict.fromkeys(found)), rest
 
 
+def _foods_named(clause: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z]+", clause) if is_food_word(stem(w)) or _allergen(w, typos=False)]
+
+
+def _story(clause: str) -> bool:
+    """Whether an allergen comes up in passing: it is mentioned, no dish is, nothing is asked for, and there is talk around it."""
+    named = _foods_named(clause)
+    return bool(named) and all(_allergen(w, typos=False) for w in named) and not _ASKS.search(clause) and len(re.findall(r"[a-z']+", clause)) - len(named) >= 3
+
+
 def _wish(rest: str) -> tuple[list[str], list[str]]:
     """The words that name food, and the ones that are just talk.
 
@@ -474,9 +512,10 @@ def read(text: str) -> Message:
     whole = rest
     rest = re.sub(rf"\b({_ALLERGEN})less\b", r"no \1 , ", rest)  # eggless
 
+    rest = _without_old_numbers(rest)
     # Limits come first: "300 ke andar, moongfali se allergy" must not lose its "ke andar" to the list of allergies.
     if m := _BY_CLOCK.search(rest):
-        msg.max_eta = _minutes_until(int(m[1] or m[4]), int(m[2] or 0), m[3] or m[5])
+        msg.max_eta = _minutes_until(int(m[1] or m[4] or m[6]), int(m[2] or m[7] or 0), m[3] or m[5] or "")
         rest = _cut(rest, m)
     for rx in _MAX_ETA:
         if m := rx.search(rest):
@@ -517,8 +556,14 @@ def read(text: str) -> Message:
                 found.update(_allergen(w))
             rest = _cut(rest, m)
     # Whatever the wording ("nothing with soy in it", "keep nuts away"): next to a negative word, an allergen is one to leave out.
-    for clause in re.split(r"[,.;!?]|\b(?:but|so)\b", rest):
+    clauses = re.split(r"[,.;!?]|\b(?:but|so)\b", rest)
+    for n, clause in enumerate(clauses):
         harm = _HARM.search(clause) or _LEAVE_OUT.search(clause)
+        if not harm and _story(clause):  # "last time I had prawns, I woke up in hospital"
+            around = [c for c in clauses[max(n - 1, 0):n + 2] if c is not clause and not _foods_named(c)]
+            harm = any(map(_HARM.search, around))
+            if not harm and not _NEGATIVE.search(clause):
+                msg.maybe = sorted({*msg.maybe, *(a for w in re.findall(_ALLERGY_WORDS, clause) for a in _allergen(w, typos=False))})
         if harm or _NEGATIVE.search(clause):
             hits = [w for w in re.findall(_ALLERGY_WORDS, clause) if (harm or stem(w) not in _DISH_WORDS) and _allergen(w)]
             for w in hits:
@@ -534,6 +579,7 @@ def read(text: str) -> Message:
     if re.search(r"\bvegan\b", rest) and not re.search(r"\bnot (?:a )?vegan\b", rest):
         found.update(("dairy", "egg"))
     msg.allergens, msg.unlabelled = sorted(found), list(dict.fromkeys(unlabelled))
+    msg.maybe = [a for a in msg.maybe if a not in found]
 
     # "maans machli nahi khaate" has lost its fish to the allergies by now, so the whole message counts as well.
     msg.diet = next((d for d, rx in _DIET for t in (rest, whole) if rx.search(_NOT_DIET.sub(" ", t))), None)
@@ -542,7 +588,8 @@ def read(text: str) -> Message:
     for d, rx in _DIET:
         if d == "jain":
             rest = rx.sub(" . ", rest)
-    veg_dish = bool(_VEG_DISH.search(rest))
+    veg_dish = bool(_VEG_DISH.search(rest) or _VEG_HINT.search(rest))
+    rest = _VEG_HINT.sub(" . ", rest)
     msg.uncheckable = [name for rx, name in _UNCHECKABLE if rx.search(rest)]
     for rx, _ in _UNCHECKABLE:
         rest = rx.sub(" . ", rest)
@@ -563,6 +610,13 @@ def read(text: str) -> Message:
         rest = _cut(rest, m)
     elif m := _HOT.search(rest) or _MORE_SPICY.search(rest):
         msg.min_spice, msg.max_spice = 3, None
+        rest = _cut(rest, m)
+    elif m := _HOT_FEEL.search(rest):
+        clause = re.split(r"[,.;!?]", rest[:m.start()])[-1] + re.split(r"[,.;!?]", rest[m.start():])[0]
+        if _NEGATIVE.search(clause):
+            msg.max_spice = 2
+        elif not msg.max_spice:
+            msg.min_spice = 3
         rest = _cut(rest, m)
 
     if m := re.search(r"\bfrom\s+(?!(?:my|our|your|his|her|their|this|that)\b)(?:the\s+)?([a-z][\w' ]*?)(?=\s*(?:[,.;!?]|$|\b(?:whatever|under|for|with|please|and)\b))", rest):
@@ -585,7 +639,7 @@ def read(text: str) -> Message:
         # "can I get 3 masala dosas", "mujhe do dosa": a number right in front of a dish.
         for m in re.finditer(r"(?<![\w₹.,])(?<!kar )(?<!de )(?<!bhej )(?<!bana )(?<!la )(\d{1,2}|do|" + "|".join(w for w in _NUM if w != "do")
                              + r")\s+(?:x\s+)?([a-z]+)", rest):
-            if is_food_word(stem(m.group(2))) and _number(m.group(1)):
+            if sounds_like_food(stem(m.group(2))) and _number(m.group(1)):
                 msg.quantity = _number(m.group(1))
                 rest = f"{rest[:m.start()]} {rest[m.start(2):]}"
                 break

@@ -3,6 +3,8 @@
 import asyncio
 import json
 import logging
+import re
+import time
 from collections.abc import AsyncIterator
 
 from openai import APIConnectionError, AsyncOpenAI, InternalServerError, OpenAIError, RateLimitError
@@ -85,6 +87,34 @@ _client: AsyncOpenAI | None = None
 _says_when_done: set[str] = set()  # models seen sending a finish_reason, so a missing one means something
 
 
+# A model that is out of quota says when to come back. Until then nobody asks it again: with the daily quota gone,
+# asking cost every message about three seconds. Not longer than this, though, in case someone tops it up.
+_LONGEST_REST_S = 600
+_resting: dict[str, tuple[float, OpenAIError]] = {}  # model -> (until when, what it said)
+
+
+def _rest(model: str, e: OpenAIError) -> None:
+    said = re.search(r"retry in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?", str(getattr(e, "body", "") or e))
+    header = e.response.headers.get("retry-after", "") if isinstance(e, RateLimitError) else ""
+    seconds = float(header) if header.replace(".", "", 1).isdigit() else (
+        int(said[1] or 0) * 3600 + int(said[2] or 0) * 60 + float(said[3] or 0)) if said else 0
+    if seconds > 1:
+        _resting[model] = (time.monotonic() + min(seconds, _LONGEST_REST_S), e)
+
+
+def _rests_for(model: str) -> float:
+    left = _resting[model][0] - time.monotonic() if model in _resting else 0
+    if left <= 0:
+        _resting.pop(model, None)
+    return max(left, 0)
+
+
+def all_resting() -> bool:
+    """No configured model will answer now, and waiting for one would try the user's patience."""
+    models = settings.llm_models
+    return bool(models) and min(map(_rests_for, models)) > 2 ** settings.llm_max_retries
+
+
 def client() -> AsyncOpenAI:
     global _client
     if _client is None:
@@ -123,7 +153,12 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
         for round_ in range(settings.llm_max_retries + 1):
             if round_:
                 await asyncio.sleep(min(2 ** (round_ - 1), 20))
-            waiting = list(settings.llm_models)
+            if all_resting():
+                raise failure or _resting[settings.llm_models[0]][1]
+            if naps := [s for m in settings.llm_models if (s := _rests_for(m))]:
+                if len(naps) == len(settings.llm_models):
+                    await asyncio.sleep(min(naps))  # a limit per minute: worth waiting out
+            waiting = [m for m in settings.llm_models if not _rests_for(m)]
             while waiting or running:
                 if waiting:
                     model = waiting.pop(0)
@@ -150,8 +185,10 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                     if started:
                         yield None
                     failure = e
+                    if isinstance(e, RateLimitError):
+                        _rest(model, e)
                     log.info("%s failed: %s", model, type(e).__name__)
-        raise failure
+        raise failure or _resting[settings.llm_models[0]][1]
     finally:
         await _stop(running)
 

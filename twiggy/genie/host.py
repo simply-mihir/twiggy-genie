@@ -270,6 +270,7 @@ class Ctx:
     offer: dict | None = None
     asked: list[dict] = field(default_factory=list)  # dishes named in the previous reply, if it was a question
     over_limit: dict | None = None
+    settled: bool = False  # they have just told us whether to leave out what they mentioned
 
 
 Run = Runtime[Ctx]
@@ -318,6 +319,9 @@ async def route(_: State, runtime: Run) -> dict:
     if not answering and (question := understand.clarification(msg, empty, asked_before)):
         # Shown an order, they said something we cannot act on ("yes but no onions"). Do not start from scratch.
         return {"next": "unsure" if c.pending and question == "ask_mood" else "ask"}
+    if c.planner == "auto" and settings.llm_enabled and planner_llm.all_resting():
+        c.engine = "rules-fallback"
+        return {"next": "rules"}
     return {"next": "think" if c.planner == "llm" or c.planner == "auto" and settings.llm_enabled else "rules"}
 
 
@@ -546,6 +550,12 @@ async def _plan_with_rules(turn: Turn, msg: understand.Message, asked: list[dict
 
 async def rules(_: State, runtime: Run) -> None:
     c, turn = runtime.context, runtime.context.turn
+    # A model would have made sense of "milk and I have a history". The rules did not, so they ask.
+    if (maybe := [a for a in c.msg.maybe if a not in (*turn.user.allergens, *turn.limits.allergens)]) and not turn.changed and not c.settled:
+        turn.state["maybe"] = {"allergens": maybe, "text": c.text}
+        turn.say(turn.phrase("maybe_avoid", what=", ".join(maybe).replace("_", " ")))
+        c.engine = "rules" if c.engine == "host" else c.engine
+        return
     if turn.changed:  # the model failed after moving the cart: show it, do not add more on top
         turn.say(turn.phrase("dropped_out"))
         if turn.cart["items"]:
@@ -585,6 +595,12 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
     limits = Limits(**state.get("limits", {}), budget=user.budget)
     turn = token = None
     try:
+        said, settled = text, False
+        if maybe := state.pop("maybe", None):  # we asked whether to keep something out; only a no means no
+            settled = understand.is_no(text) or understand.is_yes(text)
+            if not understand.is_no(text):
+                limits.allergens = sorted({*limits.allergens, *maybe["allergens"]})
+            text = maybe["text"] if settled else text  # and now for what they came for
         msg = await to_thread.run_sync(understand.read, text)
         limits.tighten(msg)
         state["hinglish"] = understand.is_hinglish(text, before=state.get("hinglish", False))
@@ -597,7 +613,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
         async with connect(token) as mcp:
             turn = Turn(user, mcp, state, limits, state["hinglish"], asked)
             turn.cart = (await mcp.call("view_cart", {})).data
-            ctx = Ctx(turn, msg, text, planner, [{"role": m["role"], "content": m["content"]} for m in history[-12:]], asked=asked)
+            ctx = Ctx(turn, msg, text, planner, [{"role": m["role"], "content": m["content"]} for m in history[-12:]], asked=asked, settled=settled)
             async for event in graph.astream({"messages": []}, context=ctx, stream_mode="custom",
                                              config={"recursion_limit": 3 * settings.max_tool_rounds + 10}):
                 yield event
@@ -609,7 +625,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
             if named and "?" in turn.reply and not state.get("pending"):
                 state["options"], state["how_many"] = named, msg.quantity
         state["limits"] = limits.saved()
-        history += [{"role": "user", "content": text}, {"role": "assistant", "content": turn and turn.reply or "(no reply)"}]
+        history += [{"role": "user", "content": said}, {"role": "assistant", "content": turn and turn.reply or "(no reply)"}]
         with CancelScope(shield=True):  # the user closing the page must not lose what was said, or keep the chat locked
             await to_thread.run_sync(_save, cid, user.id, history, state)
             if token:

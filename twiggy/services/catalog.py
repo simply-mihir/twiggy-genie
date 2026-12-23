@@ -87,6 +87,11 @@ def fix_typos(words: list[str]) -> tuple[list[str], dict[str, str]]:
     return list(dict.fromkeys(fixed.get(w, w) for w in words)), fixed
 
 
+def known_food(word: str) -> bool:
+    """The same without the typos: "pasta" is a word of its own, not a misspelt "pista"."""
+    return is_food_word(word) or word in _KIND
+
+
 def sounds_like_food(word: str) -> bool:
     """A word on some menu here, one we know from elsewhere (pizza), or a typo of either."""
     return is_food_word(word) or word in _KIND or bool(fix_typos([word])[1])
