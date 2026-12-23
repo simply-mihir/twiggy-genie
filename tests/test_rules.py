@@ -176,3 +176,25 @@ def test_an_empty_search_says_what_was_in_the_way():
     assert f"cheapest safe one is ₹{price}" in r.note and all(d.price < price for h in r.alternatives for d in h.dishes)
     r = catalog.search(u, query="sushi", cuisine="Seafood", max_price=300)
     assert "will not find it either" in r.note and not r.restaurants
+
+
+def test_weather_falls_back_to_the_airport_when_open_meteo_is_rate_limited(monkeypatch):
+    """Regression from the live site: Render's shared address was over Open-Meteo's limit."""
+    import httpx2
+
+    from twiggy.config import CITIES
+    from twiggy.services import suggest
+
+    reports = [{"reportTime": "2026-12-23T14:30:00.000Z", "temp": 33, "wxString": None},
+               {"reportTime": "2026-12-23T15:00:00.000Z", "temp": 24, "wxString": "-TSRA"}]
+
+    def get(url, **_):
+        limited = "open-meteo" in url
+        return httpx2.Response(429 if limited else 200, json={} if limited else reports, request=httpx2.Request("GET", url))
+
+    monkeypatch.setattr(suggest.httpx2, "get", get)
+    assert suggest._fetch("Mumbai") == {"kind": "rainy", "temp_c": 24}
+    assert set(suggest._AIRPORTS) == set(CITIES)
+    reports.clear()  # nothing reported: a quiet miss, not a crash
+    suggest._refresh("Pune")
+    assert "Pune" not in suggest._seen

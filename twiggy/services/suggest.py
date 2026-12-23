@@ -1,6 +1,7 @@
 """What to suggest right now, from the hour in India and the weather in the user's city."""
 
 import logging
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -26,21 +27,42 @@ _WEATHER_IDEAS = {
     "hot": ["something mild", "idli sambar", "a dessert"],
     "cool": ["biryani", "something spicy", "chole bhature"],
 }
+_AIRPORTS = {"Bengaluru": "VOBL", "Mumbai": "VABB", "Delhi": "VIDP", "Hyderabad": "VOHS", "Pune": "VAPO", "Chennai": "VOMM"}
 _seen: dict[str, tuple[float, dict]] = {}  # city -> (when, weather)
 _due: dict[str, float] = {}  # city -> when to ask again
 _lock = threading.Lock()
 
 
-def _fetch(city: str) -> dict:
+def _sky(temp: float, wet: bool) -> dict:
+    temp = round(temp)
+    return {"kind": "rainy" if wet else "hot" if temp >= 32 else "cool" if temp <= 20 else "mild", "temp_c": temp}
+
+
+def _open_meteo(city: str) -> dict:
     # City centre only: the user's own location is never sent to a third party.
     lat, lng = CITIES[city]
     now = httpx2.get("https://api.open-meteo.com/v1/forecast", timeout=10, params={
         "latitude": lat, "longitude": lng, "current": "temperature_2m,precipitation,weather_code",
     }).raise_for_status().json()["current"]
-    temp, code = round(now["temperature_2m"]), now["weather_code"]
-    wet = now["precipitation"] > 0 or 51 <= code <= 67 or code >= 80
-    kind = "rainy" if wet else "hot" if temp >= 32 else "cool" if temp <= 20 else "mild"
-    return {"kind": kind, "temp_c": temp}
+    code = now["weather_code"]
+    return _sky(now["temperature_2m"], now["precipitation"] > 0 or 51 <= code <= 67 or code >= 80)
+
+
+def _airport(city: str) -> dict:
+    """The latest report from the city's airport. Pune's does not report around the clock."""
+    reports = httpx2.get("https://aviationweather.gov/api/data/metar", timeout=10, params={
+        "ids": _AIRPORTS[city], "format": "json", "hours": 3}).raise_for_status().json()
+    last = max(reports, key=lambda r: r["reportTime"])
+    return _sky(last["temp"], bool(re.search("RA|DZ|TS|SH", last.get("wxString") or "")))
+
+
+def _fetch(city: str) -> dict:
+    # Open-Meteo limits requests per IP address, and hosts like Render share theirs between many apps.
+    try:
+        return _open_meteo(city)
+    except httpx2.HTTPError as e:
+        log.info("open-meteo: %s, trying the airport", type(e).__name__)
+        return _airport(city)
 
 
 def _refresh(city: str) -> None:

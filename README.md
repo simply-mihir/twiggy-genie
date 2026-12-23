@@ -141,4 +141,4 @@ About 200 tests over a live server and a real Postgres (`docker compose up -d db
 | Bonus: voice in and out | `web/src/voice.ts`. Speaking needs Chrome, Edge or Safari |
 | Bonus: Hinglish | `genie/understand.py`, `phrases.py`, and the model's replies |
 | Bonus: group orders | `services/groups.py`, `web/src/GroupPage.tsx` |
-| Bonus: time of day and weather | `services/suggest.py`. Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0) |
+| Bonus: time of day and weather | `services/suggest.py`. Weather data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), or the city's airport report from [aviationweather.gov](https://aviationweather.gov/) when that is rate limited |
