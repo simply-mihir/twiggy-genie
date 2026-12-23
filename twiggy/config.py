@@ -70,6 +70,7 @@ class Settings:
     llm_price_in: float = field(default_factory=lambda: float(_env("LLM_PRICE_IN_PER_M", "0")))
     llm_price_out: float = field(default_factory=lambda: float(_env("LLM_PRICE_OUT_PER_M", "0")))
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "10")))
+    llm_hedge_s: float = field(default_factory=lambda: float(_env("LLM_HEDGE_S", "2.5")))  # then also ask the backup
     llm_max_retries: int = field(default_factory=lambda: int(_env("LLM_MAX_RETRIES", "1")))
     max_tool_rounds: int = 8
 

@@ -83,6 +83,7 @@ class Turn:
         self.changed = False
         self.reply = ""
         self.seen: list[dict] = []  # dishes the tools returned this turn
+        self.instead: list[dict] = []  # what the last search suggested because it found nothing
 
     # --- tool access shared by both planners ---
 
@@ -98,6 +99,9 @@ class Turn:
         if r.ok and name == "search_restaurants":
             for h in r.data["restaurants"] or r.data["alternatives"]:
                 self._saw(h, h["dishes"])
+            self.instead = [] if r.data["restaurants"] else [
+                {"name": h["dishes"][0]["name"], "price": h["dishes"][0]["price"], "restaurant": h["name"]}
+                for h in r.data["alternatives"]]
         if r.ok and name == "get_menu":
             self._saw(r.data["restaurant"], [d for d in r.data["dishes"] if d["safe_for_user"]])
         if r.ok and name in ("track_order", "cancel_order"):
@@ -434,6 +438,9 @@ async def check(state: State, runtime: Run) -> dict:
         turn.say(turn.phrase("not_added"))
     elif not turn.cart["items"] and "?" not in turn.reply and turn.offered():
         turn.say(turn.phrase("pick"))
+    elif not turn.cart["items"] and "?" not in turn.reply and turn.instead:
+        # "Nothing matches" is a dead end when the search did suggest something.
+        turn.say(turn.phrase("instead", what=", ".join(f"{d['name']} from {d['restaurant']} (₹{d['price']})" for d in turn.instead)))
     if _CLAIMS_PLACED.search(turn.reply):
         turn.say("To be clear: nothing has been ordered yet.")
     return {"next": END}

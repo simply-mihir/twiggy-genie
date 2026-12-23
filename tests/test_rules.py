@@ -160,3 +160,19 @@ def test_weather_never_waits_and_survives_an_outage(monkeypatch):
     finally:
         object.__setattr__(settings, "weather", False)
         suggest._seen.clear()
+
+
+def test_an_empty_search_says_what_was_in_the_way():
+    from twiggy.config import CITIES
+    from twiggy.db import User
+    from twiggy.services import catalog
+
+    lat, lng = CITIES["Bengaluru"]
+    u = User(id="u", diet="nonveg", allergens=[], city="Bengaluru", budget=500, lat=lat, lng=lng)
+    price = min(d.price for r in catalog.search(u, query="rasmalai", sort="price").restaurants for d in r.dishes)
+    r = catalog.search(u, query="rasmalai", cuisine="Seafood")
+    assert "other restaurants here have it" in r.note and any("Rasmalai" in d.name for h in r.alternatives for d in h.dishes)
+    r = catalog.search(u, query="rasmalai", max_price=price - 1)
+    assert f"cheapest safe one is ₹{price}" in r.note and all(d.price < price for h in r.alternatives for d in h.dishes)
+    r = catalog.search(u, query="sushi", cuisine="Seafood", max_price=300)
+    assert "will not find it either" in r.note and not r.restaurants

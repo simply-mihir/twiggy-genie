@@ -26,6 +26,7 @@ How to work
 - "for two" means quantity 2. "make it two" means update_cart_item to 2. To swap, set the old dish to quantity 0 and add the new one, preferably from the same restaurant.
 - Search with short dish or cuisine words. Use min_spice 3 for spicy and max_spice 1 or 2 for mild. With a total limit and quantity n, search with max_price = limit / n.
 - If the exact thing is blocked for diet or allergens, or not sold here, say so plainly, name up to three dishes from the search result's alternatives with their prices, ask which one they want, and add nothing until they pick.
+- When a search finds nothing, its note and alternatives are final. Answer from them; do not search again with other words or filters.
 - Only ever mention dishes, restaurants and cuisines that appear in tool results. Never guess what might be on a menu.
 - Never suggest relaxing, removing or ignoring an allergy or diet. Budget and time are fine to discuss.
 - If a named restaurant does not exist or is closed, say so, offer the closest name, and add nothing until they agree.
@@ -61,6 +62,9 @@ def slim_schema(node):
 
 class CutOff(OpenAIError):
     """The stream closed politely, but in the middle of the answer."""
+
+
+_RETRY = (APIConnectionError, InternalServerError, RateLimitError, CutOff)  # timeouts included
 
 
 class Usage:
@@ -103,39 +107,71 @@ def system_prompt(user: User, limits, cart: dict, shown: list[dict], hinglish: b
 async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict | None]:
     """One planning step. Tries each configured model, then the list again after a pause.
 
+    A model that has not started answering after llm_hedge_s gets company: the next one starts too, and
+    whichever speaks first is used. Most calls take about a second, but a few stall for ten or more.
+
     Yields text pieces, then the finished assistant message as a dict. If a model breaks off after it has
     started answering, yields None first: forget what you heard, the next one starts over.
     """
     failure: OpenAIError | None = None
-    for round_ in range(settings.llm_max_retries + 1):
-        if round_:
-            await asyncio.sleep(min(2 ** (round_ - 1), 20))
-        for model in settings.llm_models:
-            started = False
-            try:
-                async for piece in _ask(model, messages, tools, usage):
+    running: dict[asyncio.Task, tuple[str, AsyncIterator[str | dict]]] = {}
+    try:
+        for round_ in range(settings.llm_max_retries + 1):
+            if round_:
+                await asyncio.sleep(min(2 ** (round_ - 1), 20))
+            waiting = list(settings.llm_models)
+            while waiting or running:
+                if waiting:
+                    model = waiting.pop(0)
+                    answer = _ask(model, messages, tools, usage)
+                    running[asyncio.ensure_future(anext(answer))] = (model, answer)
+                done, _ = await asyncio.wait(running, timeout=settings.llm_hedge_s if waiting else None,
+                                             return_when=asyncio.FIRST_COMPLETED)
+                if not done:
+                    log.info("%s is slow, also asking %s", model, waiting[0])
+                    continue
+                first = done.pop()
+                model, answer = running.pop(first)
+                started = False
+                try:
+                    piece = first.result()
+                    waiting += await _stop(running)  # they get another chance if this one breaks off
                     started = True
                     yield piece
-                usage.models.add(model)
-                return
-            except (APIConnectionError, InternalServerError, RateLimitError, CutOff) as e:  # timeouts included
-                if started:
-                    yield None
-                failure = e
-                log.info("%s failed: %s", model, type(e).__name__)
-    raise failure
+                    async for piece in answer:
+                        yield piece
+                    usage.models.add(model)
+                    return
+                except _RETRY as e:
+                    if started:
+                        yield None
+                    failure = e
+                    log.info("%s failed: %s", model, type(e).__name__)
+        raise failure
+    finally:
+        await _stop(running)
+
+
+async def _stop(running: dict) -> list[str]:
+    """Hang up on the models that are no longer needed."""
+    models = [model for model, _ in running.values()]
+    for task in running:
+        task.cancel()
+    await asyncio.gather(*running, return_exceptions=True)
+    for _, answer in running.values():
+        await answer.aclose()
+    running.clear()
+    return models
 
 
 async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict]:
-    text, calls, finish = "", {}, None
+    text, calls, finish, used = "", {}, None, None
     stream = await client().chat.completions.create(
         model=model, messages=messages, tools=tools, temperature=0.2, stream=True,
         stream_options={"include_usage": True},
     )
     async for chunk in stream:
-        if chunk.usage:
-            usage.input += chunk.usage.prompt_tokens or 0
-            usage.output += chunk.usage.completion_tokens or 0
+        used = chunk.usage or used  # Gemini repeats a running total in every chunk: only the last one counts
         if not chunk.choices:
             continue
         finish = chunk.choices[0].finish_reason or finish
@@ -153,6 +189,9 @@ async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage
                 call["function"]["arguments"] += part.function.arguments or ""
             # Gemini attaches thought signatures here and rejects the next call if they go missing.
             call.update(part.model_extra or {})
+    if used:
+        usage.input += used.prompt_tokens or 0
+        usage.output += used.completion_tokens or 0
     if finish:
         _says_when_done.add(model)
     cut = finish == "length" or finish is None and model in _says_when_done

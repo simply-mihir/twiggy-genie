@@ -166,6 +166,19 @@ def search(
         if query or cuisine or min_spice or max_spice or min_rating:
             alternatives = search(user, diet=diet, exclude_allergens=allergens, max_price=max_price,
                                   max_eta_minutes=max_eta_minutes, limit=3, dishes_per_restaurant=1).restaurants
+        if wanted and not blocked:
+            # Say which filter is in the way, so nobody has to search again to find out.
+            sold = lambda **f: [h for r in [search(user, query=query, diet=diet, exclude_allergens=allergens,  # noqa: E731
+                                                   veg_only=veg_only, limit=3, **f)] if r.match == "exact" for h in r.restaurants]
+            limits = dict(min_price=min_price, max_price=max_price, min_rating=min_rating, max_eta_minutes=max_eta_minutes,
+                          min_spice=min_spice, max_spice=max_spice)
+            if cuisine and (elsewhere := sold(**limits, sort=sort)):
+                alternatives, note = elsewhere, f"Not under {cuisine}, but other restaurants here have it: see alternatives."
+            elif any(v is not None for v in limits.values()) and (outside := sold(sort="price")):
+                note = (f"It is sold here, but not within these limits: the cheapest safe one is ₹{outside[0].dishes[0].price}. "
+                        "Say so, and offer from alternatives.")
+            else:
+                note += " Other spellings, cuisines or filters will not find it either."
         with read() as s:
             cuisines = sorted(s.scalars(select(Restaurant.cuisine).distinct().where(
                 Restaurant.city == user.city, Restaurant.is_open.is_(True))))

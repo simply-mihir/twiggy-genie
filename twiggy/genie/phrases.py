@@ -25,6 +25,7 @@ _PHRASES = {
     "pick": ("Which one would you like?", "Inmein se kaunsa chahiye?"),
     "not_added": ("Sorry, I haven't added anything yet. Which dish would you like?",
                   "Sorry, abhi kuch add nahi hua hai. Kaunsi dish chahiye?"),
+    "instead": ("You could have {what}. Which one would you like?", "Yeh mil sakta hai: {what}. Inmein se kaunsa chahiye?"),
     "change": ("What would you like to change?", "Kya badalna chahenge?"),
     "cleared": ("Your cart is empty. What would you like?", "Cart khaali hai. Kya khayenge?"),
     "address": ("I can't change your address from chat, so nobody can redirect your food. Open Profile to update it.",

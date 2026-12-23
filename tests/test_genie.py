@@ -267,6 +267,9 @@ def fake_llm(monkeypatch):
     async def complete(request: Request):
         state["seen"].append(await request.json())
         step = state["script"].pop(0) if state["script"] else "Done."
+        if isinstance(step, tuple):  # (seconds, reply): a model that stalls first
+            await asyncio.sleep(step[0])
+            step = step[1]
         if isinstance(step, int):
             return JSONResponse({"error": {"message": "down"}}, status_code=step)
         finish = None if isinstance(step, str) and step.endswith("~") else "stop"  # "~" marks a reply that breaks off
@@ -281,7 +284,8 @@ def fake_llm(monkeypatch):
 
         async def body():
             base = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "fake"}
-            yield f"data: {json.dumps(base | {'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}]})}\n\n"
+            running_total = {'prompt_tokens': 10, 'completion_tokens': 1, 'total_tokens': 11}  # Gemini sends it every time
+            yield f"data: {json.dumps(base | {'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}], 'usage': running_total})}\n\n"
             yield f"data: {json.dumps(base | {'choices': [], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15}})}\n\n"
             yield "data: [DONE]\n\n"
 
@@ -379,6 +383,33 @@ def test_a_reply_cut_off_by_an_outage_is_withdrawn(fake_llm, monkeypatch):
     c = Chat("auto")
     c.say("masala dosa")
     assert {"type": "replace", "text": ""} in c.events and c.events[-1]["engine"] == "rules-fallback"
+
+
+def test_a_dead_end_gets_the_alternatives_the_search_found(fake_llm):
+    """Regression from the evals (#20): 'Nothing matches a dessert under 150.' and silence."""
+    fake_llm["script"] = [[("search_restaurants", {"query": "sushi"})], "Nothing here matches sushi."]
+    c = Chat("llm")
+    reply = c.say("sushi please")
+    assert reply.startswith("Nothing here matches sushi.") and "₹" in reply and reply.endswith("Which one would you like?")
+    c.say("the first one")
+    shown = json.loads(fake_llm["seen"][-1]["messages"][0]["content"].split("Dishes you showed last: ")[1].split("\n")[0])
+    assert shown[0]["name"] in reply and shown[0]["id"].startswith("D")
+
+
+def test_a_stalled_model_does_not_hold_up_the_reply(fake_llm):
+    object.__setattr__(settings, "llm_model", "stuck, backup")
+    object.__setattr__(settings, "llm_hedge_s", 0.2)
+    try:
+        fake_llm["script"] = [(8, "Too late."), "What are you in the mood for?"]
+        c, t0 = Chat("llm"), time.monotonic()
+        assert c.say("hmm, surprise me with something nice") == "What are you in the mood for?"
+        assert time.monotonic() - t0 < 5 and c.events[-1]["models"] == ["backup"]
+        assert [r["model"] for r in fake_llm["seen"]] == ["stuck", "backup"]
+        # The backup being down must not cut off a slow but working first model.
+        fake_llm["script"], fake_llm["seen"] = [(1, "Here I am, which dish?"), 503], []
+        assert Chat("llm").say("hmm, surprise me with something nice") == "Here I am, which dish?"
+    finally:
+        object.__setattr__(settings, "llm_hedge_s", 2.5)
 
 
 def test_a_claim_to_have_added_a_dish_is_checked_against_the_cart(fake_llm):

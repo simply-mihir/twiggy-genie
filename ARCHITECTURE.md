@@ -101,7 +101,7 @@ The first full run scored 38 of 40.
 - **It made things up when a search came back empty**: dishes nobody sells, cuisines the city does not have, even "try relaxing your allergy". The prompt was not the real problem; the tool gave it nothing true to say. An empty `search_restaurants` result now carries real `alternatives` (safe, within the same limits) and `cuisines_available`.
 - **It swapped the nonexistent "Spice House 7" for "Spice Kitchen 79" without saying so.** The search note now says to name what is missing and ask before adding.
 - **It lost "do plate" (two plates).** The host already parses quantities, so it now passes the number along.
-- **The first model I chose was unusable on the free tier**: `gemini-3.8-flash` failed 6 of 6 test calls. Genie now takes a list of models and moves to the next when one is busy.
+- **The first model I chose was unusable on the free tier**: `gemini-3.8-flash` failed 6 of 6 test calls. Genie now takes a list of models and moves to the next when one is busy or slow.
 
 The most useful rule-planner failures came after the evals reached 40 of 40, from using the app and from 24 conversations worded differently from the intents:
 
@@ -116,6 +116,8 @@ The most useful rule-planner failures came after the evals reached 40 of 40, fro
 The run after that lost **#17** to a reply that broke off after "Chinese dishes". A reply the provider did not finish is now withdrawn from the screen and asked for again.
 
 **The first chat on the live site** found one more: Gemini said it had added a dish without calling `add_to_cart`. The host now compares such claims with the cart. A false one is withdrawn and the model gets one more try; after that, the host says nothing was added.
+
+**A speed problem turned out to be two.** A first reply on the live site took 15 to 19 seconds. Timing each step showed that most model calls take one or two seconds, but a few stall for ten or more, and that a dish nobody sells set off four near-identical searches. Now a model that has not started answering in 2.5 seconds gets company from the backup, and the first to answer wins. An empty search says which filter was in the way, or that none was, so there is no reason to search again. The same work showed that token counts, and so the published cost, were about three times too high: Gemini repeats its running total in every chunk and the code added them up.
 
 **A later review of the code** found gaps no eval covered, each now fixed and tested:
 

@@ -94,18 +94,20 @@ Runs all 40 sample intents end to end over HTTP: fresh user, chat with Genie, sc
 
 | Planner | Intents | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
 |---|---|---|---|---|---|---|
-| LLM: `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 39 (98%), 6 of them finished by the rules | 0 | 6.0 | 3.7 s / 60.0 s | $0.0082 |
+| LLM: `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 38 (95%) | 0 | 5.9 | 2.8 s / 47.4 s | $0.0029 |
 | Rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.4 s / 0.5 s | $0 |
 
 Read these with care:
 
 - **Both planners were improved using these same intents**, so the scores show that nothing regressed more than how Genie handles new wording. The first LLM run scores 34 of 40 under the current grader.
-- **The latest LLM run is not a clean LLM number.** Gemini's free quota ran out near the end, and the rules finished 6 of the 40 conversations. Without those 6, the LLM got 33 of 34 right. The run before it had no fallbacks and scored 38 of 40.
-- **LLM results vary between runs.** Full runs under the current grader have scored between 38 and 40 since the first round of fixes.
+- **LLM results vary between runs.** Full runs under the current grader have scored between 38 and 40 since the first round of fixes. Even one intent can vary: after this run, #6 failed once in a separate check, then passed six times in a row.
 - **The slow latency is mostly the free tier.** The evals wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the rules answer.
 - **Cost is what the paid tier would charge** per conversation, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 
-The one miss is #17: Gemini's reply stopped after two words ("Chinese dishes") and Genie took it as finished. Such replies are now withdrawn and retried. That fix is covered by a test but came after this run.
+No conversation in this run fell back to the rules. The two misses:
+
+- **#5, "order 10 paneer biryanis"** in Pune, where nobody sells them. The user took the first alternative, ten Gulab Jamuns for ₹1,510. That is correct, but it never passed ₹2,000, so the second confirmation this intent is meant to test did not come up. It still counts as a miss.
+- **#20, "a dessert under 150"** in Mumbai. Genie said nothing matched and stopped, although the search had returned alternatives. The host now offers them if the model does not. That fix came after this run; #20 passed when rerun.
 
 The failures and what changed are described in [ARCHITECTURE.md](ARCHITECTURE.md#an-eval-failure-and-the-fix). Full transcripts are in [evals/results](evals/results).
 
