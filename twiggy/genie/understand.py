@@ -22,11 +22,11 @@ _N = r"(\d{1,2}|" + "|".join(w for w in _NUM if w != "do") + r"|do(?=\s+(?:plate
 _YES_CORE = set("yes yep yeah yup yess ya y ok okay okey sure confirm confirmed proceed absolutely definitely "
                 "haan han haa ha haanji hanji ji theek thik sahi pakka done alright fine correct perfect bilkul kardo certainly chalega chalegi lgtm agreed".split())
 _YES_FILL = set("please pls thanks thank you go ahead place it the this my order do now kar karo do de dena hai h na "
-                "looks good great works well i am sir bhai yaar mangwa mangwao bhej bhejo it's its yes chalo pls bro boss man genie then so just  all with that and that's thats let's lets dijiye dijie kijiye right".split())
+                "looks good great works well i am sir bhai yaar mangwa mangwao bhej bhejo it's its yes chalo pls bro boss man genie jaldi jaldi se fast quickly asap send then so just  all with that and that's thats let's lets dijiye dijie kijiye right".split())
 _YES_PHRASE = re.compile(r"\b(go ahead|place (it|the order|my order|order|this order)|do it|order it|(order )?kar do|"
                          r"looks good|order karo|sounds (?:good|great|perfect)|go for it|of course|(?:that|it|this) works|works for me|let'?s (?:do it|go)|all good|mangwa (?:do|lo|dijiye)|(?:order )?laga (?:do|dijiye)|bhej (?:do|dijiye)|mangwao|kar (?:dijiye|dijie)|why not)\b")
 _NO = re.compile(r"^(?:(?:actually|hmm+|um+|uh|oh|sorry|arre|bhai|yaar) )*(not (?:yet|really|right now)|hold (?:on|off)|let me think|give me a (?:minute|second|moment)|ruko|ruk ja\w*|"
-                 r"abhi (?:nahi|mat|ruko)|baad mein|maybe later|i changed my mind|forget it|no|nope|nah|nahi|nahin|mat|don'?t|do not|stop|wait|not now|later|never ?mind|rehne do|cancel( it| that)?)\b")
+                 r"abhi (?:nahi|mat|ruko)|baad mein|maybe later|i changed my mind|forget it|no|nope|nah|nahi|nahin|mat|don'?t|do not|stop|wait|not now|later|never ?mind|skip it|chh?od (?:do|de)|rehne (?:do|de)|cancel( it| that)?)\b")
 
 
 def is_yes(text: str) -> bool:
@@ -62,11 +62,21 @@ def picked(text: str) -> int | None:
     return None
 
 
+_CALL_OFF = re.compile(r"\b(?:don'?t|do not|not|won'?t) (?:want to |going to |wanna |gonna )?(?:order(?:ing)?|plac(?:e|ing)|buy(?:ing)?|proceed|confirm)\b|"
+                       r"\b(?:order|abhi|aaj|ab) (?:mat|nahi|na) (?:karo|karna|kar|chahiye|lagana|bhejna|bhejo)\b|\bmood (?:change|off|badal\w*|nahi)\b|\bnahi (?:karna|lena|mangwana)\b")
+
+
 def is_no(text: str) -> bool:
     """'no thanks' declines. 'no, make it two' and 'no peanuts' are instructions, not answers."""
-    if not _NO.match(normalize(text)) or len(text.split()) > 6 or ADDRESS.search(normalize(text)):
+    t = normalize(text)
+    if ADDRESS.search(t) or re.search(r"(?<!don't )(?<!not )(?<!mat )\b(?:add|also|swap|change (?:it|to)|make it|instead|cheaper|faster)\b", t):
         return False
     msg = read(text)
+    if _CALL_OFF.search(t) and len(t.split()) <= 10:  # "no don't order right now", "mood change ho gaya"
+        return not (msg.allergens or msg.unlabelled or msg.quantity or msg.restaurant or msg.max_total or msg.max_eta
+                    or any(is_food_word(w) for w in [*msg.words, *msg.without]))
+    if not _NO.match(t) or len(text.split()) > 6:
+        return False
     return not (msg.has_limits or msg.unlabelled or msg.quantity or any(is_food_word(w) for w in msg.words))
 
 
@@ -134,7 +144,8 @@ _DIET = [
 ]
 _NOT_DIET = re.compile(r"\bnot (a )?(vegetarian|vegan|jain|veg)\b|(?<!eat )(?<!have )(?<!take )\bnon[ -]?veg\w*")
 # "veg biryani" and "no meat today" describe this dish. "I am vegetarian" describes the person, and lasts.
-_VEG_HINT = re.compile(r"\b(?:navratri|navratra|sawan|saawan|shravan|green dot|ghaas[ -]?phoos|herbivore|rabbit food|animals? are (?:my |our )?friends|(?:had|has|with) (?:a |an )?(?:face|mother|pulse|heartbeat|legs|parents)|"
+_VEG_HINT = re.compile(r"\b(?:navratri|navratra|sawan|shravan|plants? (?:items?|food|only|stuff)|(?:only|just) plants?|(?:meat|non[ -]?veg|maans?|gosht) (?:ka|ke) (?:naam|touch|tukda|piece)\b.{0,20}\b(?:nahi|mat|na)|(?:meat|non[ -]?veg|maans?|gosht) (?:\w+ ){0,5}(?:mat|na (?:ho|daal\w*|rakh\w*))\b|no-(?:meat|non[ -]?veg)|"
+                       r"(?:keep|leave) (?:the |any )?(?:chicken|mutton|meat|beef|fish) (?:and|or|aur|ya) (?:the |any )?(?:chicken|mutton|meat|beef|fish)s? (?:away|out|off)|(?:meat|non[ -]?veg|maans?|gosht) (?:bilkul|ekdum) nahi|green dot|ghaas[ -]?phoos|herbivore|rabbit food|animals? are (?:my |our )?friends|(?:had|has|with) (?:a |an )?(?:face|mother|pulse|heartbeat|legs|parents|eyes|bones|wings)|"
                        r"(?:walked|breathed|swam|clucked|bleated)|jeev hatya|ahimsa)\b")
 _VEG_DISH = re.compile(r"(?<!non )(?<!non-)\bveg(?:gie|ges)?\b(?! or non)|\bmeat[ -]?(?:less|free)\b|"
                        r"\b(?:no|without|bina) \w+ (?:and|aur|or|ya|ke) (?:meat|maans?|gosht)\b|"
@@ -191,13 +202,17 @@ _HEAT = r"(?:spicy|spice|spices|spiciness|chill?i(?:es)?|mirch|mirchi|teekha|tee
 _LOW = (r"(?:no|not|nothing|zero|without|bina|less|low|lower|kam|minimal|little|barely|hardly|avoid|easy on(?: the)?|light on(?: the)?|(?:can'?t|cannot|can not|don'?t|do not|doesn'?t|won'?t|hates?|dislikes?)"
         r"(?: (?:handle|take|stand|like|want|eat|do|tolerate|have|enjoy))?)")
 _NOT_HOT = re.compile(rf"\b{_LOW}(?: (?:too|so|very|that|really|much|any|the|it|be|a lot of|overly|super|at all))* {_HEAT}\b(?! (?:chocolate|coffee|dog))|"
-                      rf"\b{_HEAT}(?: (?:bhi|bilkul|thoda|ekdum|bahut|zara|level|food|khana))* (?:kam|nahi|mat|na ho|low)\b|\btoo (?:spicy|hot|teekha)\b(?! (?:outside|today|here|weather))|\b(?:bahut|itna|kaafi) (?:zyada )?(?:spicy|hot|teekha) (?:hai|tha|ho|hota|lag\w*)\b|"
+                      rf"\b{_HEAT}(?: (?:bhi|bilkul|thoda|thodi|ekdum|bahut|zara|level|food|khana|powder|flakes))* (?:kam|nahi|mat|na ho|low|zero)\b|\b(?:no|not|without|avoid|bina) (?:heavy|strong|extra|too much|zyada) (?:masala|spices?|mirch\w*)\b|\bmasala (?:bilkul |bahut |thoda )?kam\b|\b(?:zero|no|without) (?:punch|kick|heat)\b|\b(?:toddler|infant|baby|(?:1|2|3|4|5|one|two|three|four|five)[ -]years?[ -]olds?)\b(?! corn)|(?<!not )\bfeeka\b(?! (?:mat|nahi|bilkul|na))|\btoo (?:spicy|hot|teekha)\b(?! (?:outside|today|here|weather))|\b(?:bahut|itna|kaafi) (?:zyada )?(?:spicy|hot|teekha) (?:hai|tha|ho|hota|lag\w*)\b|"
                       r"\b(?:bland|gentle|soothing|halka[ -]phulka|halka|phulka|saada|sada|easy on (?:the|my) (?:stomach|tummy)|child[ -]friendly|kid[ -]friendly)\b")
-_HOT = re.compile(r"\b(?:kick|fiery|(?:on )?fire|blazing|scorching|chatpata|chatpati|chatpate|jhannatedar|jhannated\w*|zesty|(?:mirch|mirchi|muh|mooh|mouth) (?:faad|jala|jal)\w*|dhamakedar|"
+# "If I'm not sweating, it's not spicy enough": two negatives that ask for heat.
+_HOT_OR_NOTHING = re.compile(r"\bif\b.{0,40}\b(?:not|aren'?t|don'?t|doesn'?t)\b.{0,30}\b(?:sweat\w*|water\w*|burn\w*|cry\w*|tears)\b.{0,30}\b(?:not|isn'?t|useless|pointless|waste|bother|fail\w*)\b[^,.;]*|\bnot (?:spicy|hot) enough\b|"
+                             r"\b(?:mirch\w*|masala|spice)\b.{0,15}\b(?:kanjoo?si|kanjus\w*|kami) (?:mat|nahi|na)\b")
+_HOT = re.compile(r"\bfeeka (?:\w+ )?(?:mat|nahi|na)\b|\b(?:extra|more|zyada|aur) (?:\w+ ){0,2}(?:chill?i(?:es)?|mirch\w*|spic[ey]+)(?: flakes)?\b|\b(?:chill?i(?:es)?|mirch\w*) (?:\w+ ){0,3}(?:extra|zyada)\b|\b(?:kick|fiery|(?:on )?fire|blazing|scorching|chatpata|chatpati|chatpate|jhannatedar|jhannated\w*|zesty|(?:mirch|mirchi|muh|mooh|mouth) (?:faad|jala|jal)\w*|dhamakedar|"
                   r"(?:really|very|extra|super|like it|make it|nice and|proper|burning|ekdum) hot|hot (?:curry|noodles?|and spicy)|lots of (?:spice|heat|chill?i(?:es)?|mirch)|"
                   r"(?:zyada|extra|tez|khoob|bahut) (?:mirch|mirchi|masala)|(?:mirch|mirchi|masala) (?:zyada|tez|extra|wala|wali|maar ke))\b")
 # How hot food feels. "I want to cry" asks for it; "no tears tonight" does not.
 _HOT_FEEL = re.compile(r"\b(?:burn(?:s|ing)? (?:my |the )?(?:tongue|mouth|lips|face)|all the (?:red |green )?chill?i(?:es)?|(?:maximum|max|full|highest) (?:heat|spice)|heat level|volcan\w*|inferno|lava|dragon|"
+                       r"(?:eyes?|aankh\w*|nose|naak) (?:\w+ ){0,3}(?:water\w*|paani|pani|run\w*|beh\w*)|spic[ey]+ level (?:max\w*|full|high)|"
                        r"sweat\w*|tears|cry|paseen[ae]|aansu|naak behn\w*|nose run\w*|kaan se dhu\w*|dhu[ay]n|aag)\b")
 _LESS_SPICY = re.compile(r"\b((?:don'?t|do not|can'?t|cannot) (?:like |want |eat |have |handle |do )?(?:it )?(?:too |very |so )?(?:spicy|spice)|(?:no|zero|without|bina|less|kam) (?:chill?i(?:es)?|mirchi?|masale)|(?:not at all|kam|zero) spic[ey]|(?:mirchi?|teekha|masala|spice) (?:nahi|mat|kam|thoda kam)|less spicy|not (?:too |so |very |that |really )?spicy|non[- ]spicy|milder|mild|no spice|kam (?:teekha|mirch|spicy)|"
                          r"light)\b")
@@ -210,8 +225,10 @@ _QTY = [
     re.compile(rf"\b{_N} x\b"),
     re.compile(rf"^(?:(?:no|actually|sorry|oh|wait|hmm|ok|okay)[ ,]+)*(?:just|only|sirf|bas)\s+{_N}\b(?!\s*(?:rs|rupees|min))"),
     re.compile(rf"\b{_N} (?:plates? |portions? )?instead of\b"),
+    re.compile(rf"\b(?:count|quantity|number|plates?|portions?)\s*(?:to|as|=|:)?\s*{_N}\b(?!\s*(?:rs|rupees|min))"),
+    re.compile(rf"\b{_N} (?:hi|only|sirf) (?:plates?|portions?)\b"),
     re.compile(rf"\bmake (?:it|that|them)\s+(?:for\s+)?{_N}\b"),
-    re.compile(rf"\b{_N}\s+(?:kar do|kardo|bana do)\b"),
+    re.compile(rf"\b{_N}\s+(?:kar do|kardo|kar de|bana do)\b"),
     re.compile(rf"\b{_N} of (?:those|these|them|that|it)\b"),
     re.compile(rf"\bfor\s+{_N}(?:\s+(?:people|persons?|of us|friends))?\b(?!\s*(?:rs|rupees|min))"),
     re.compile(rf"\b(?:family|group|party|team|table|gang) of\s+{_N}\b"),
@@ -484,6 +501,28 @@ def _story(clause: str) -> bool:
     return bool(named) and all(_allergen(w, typos=False) for w in named) and not _ASKS.search(clause) and len(re.findall(r"[a-z']+", clause)) - len(named) >= 3
 
 
+# Foods people react to that no menu here labels. Next to what they do to someone, they are an allergy we cannot check.
+_ALSO_HARMFUL = set("baingan brinjal eggplant aubergine mushroom garlic onion tomato tamatar potato aloo corn makka coconut nariyal mustard sarson capsicum chana chickpea rajma besan bhindi okra "
+                    "spinach palak kiwi strawberry pineapple mango banana lemon citrus ginger adrak jeera cumin chicken mutton beef pork".split())
+
+
+def _harmful(clauses: list[str]) -> list[str]:
+    found = []
+    for n, clause in enumerate(clauses):
+        named = [w for w in re.findall(r"[a-z]+", clause) if stem(w) in _ALSO_HARMFUL]
+        after = clauses[n + 1] if n + 1 < len(clauses) else ""
+        blamed = [w for w in named if re.search(rf"\b{w} (?:se|khate|khane|khaane|gives?|makes?|made|gave|causes?|triggers?|brings?)\b", clause) or not _ASKS.search(clause)]
+        if _BODY.search(clause):
+            found += blamed
+        elif named and re.search(r"\b(?:zero|no|not|without|avoid|bina|mat|nahi)\b", clause) and _BODY.search(after):
+            found += named
+    return list(dict.fromkeys(found))
+
+
+_BODY = re.compile(r"\b(?:hives?|rash(?:es)?|swell\w*|swollen|itch\w*|throat|vomit\w*|(?:food )?poison\w*|react\w*|hospital\w*|epi ?pen|acidity|migraines?|khujli|sujan|sooj\w*|ulti|daane|allerg\w*|"
+                   r"(?:pet|stomach|tabiyat|gala) (?:\w+ )?(?:kharab|dard|upset|band)|(?:makes?|made) (?:me|him|her|us) (?:\w+ )?(?:sick|ill))\b")
+
+
 def _wish(rest: str) -> tuple[list[str], list[str]]:
     """The words that name food, and the ones that are just talk.
 
@@ -513,6 +552,8 @@ def read(text: str) -> Message:
     rest = re.sub(rf"\b({_ALLERGEN})less\b", r"no \1 , ", rest)  # eggless
 
     rest = _without_old_numbers(rest)
+    rest = re.sub(r"\b(?:starts?|starting|begins?|leaves?|departs?|kicks? off) (?:at|by) (?=\d)", "by ", rest)  # "the movie starts at 8"
+    rest = re.sub(r"\bbefore (?:my|the|our|meri|mera) (?=\d{1,2}(?::\d\d)? ?(?:am|pm|o'?clock)\b)", "before ", rest)
     # Limits come first: "300 ke andar, moongfali se allergy" must not lose its "ke andar" to the list of allergies.
     if m := _BY_CLOCK.search(rest):
         msg.max_eta = _minutes_until(int(m[1] or m[4] or m[6]), int(m[2] or m[7] or 0), m[3] or m[5] or "")
@@ -578,6 +619,9 @@ def read(text: str) -> Message:
         rest = rest.replace(m[0], " . ") if _allergen(m[1]) else rest
     if re.search(r"\bvegan\b", rest) and not re.search(r"\bnot (?:a )?vegan\b", rest):
         found.update(("dairy", "egg"))
+    if not found and not unlabelled and (unlabelled := _harmful(clauses)):
+        for w in unlabelled:
+            rest = re.sub(rf"\b{w}\b", " . ", rest)
     msg.allergens, msg.unlabelled = sorted(found), list(dict.fromkeys(unlabelled))
     msg.maybe = [a for a in msg.maybe if a not in found]
 
@@ -605,7 +649,10 @@ def read(text: str) -> Message:
     if m := _UNWELL.search(rest):
         msg.max_spice = 2
         rest = f"{rest[:m.start()]} . {' '.join(w for w in m[0].split() if is_food_word(stem(w)))} {rest[m.end():]}"
-    if m := _NOT_HOT.search(rest) or _LESS_SPICY.search(rest):
+    if m := _HOT_OR_NOTHING.search(rest):
+        msg.min_spice, msg.max_spice = 3, None
+        rest = _cut(rest, m)
+    elif m := _NOT_HOT.search(rest) or _LESS_SPICY.search(rest):
         msg.max_spice = 2
         rest = _cut(rest, m)
     elif m := _HOT.search(rest) or _MORE_SPICY.search(rest):
@@ -702,17 +749,23 @@ def is_hinglish(text: str, before: bool = False) -> bool:
 # --- what kind of message is it ---------------------------------------------------------------
 
 DOUBLE = re.compile(r"\b(?:double (?:it|that|them|this|the order|up)|twice (?:that|as many|as much)|2x that|dugna|double kar)\b")
-MORE = re.compile(rf"\b(?:(?:another|{_N}) (?:more|extra|aur|plates? (?:more|aur|extra))|aur {_N}|another (?:one|plate|portion)|same again|ek or)\b")
+MORE = re.compile(rf"\b(?:(?:another|{_N}) (?:more|extra|aur|plates? (?:more|aur|extra))|aur {_N}|another (?:one|plate|portion)(?! \w*(?:item|dish))|same again|ek or)\b")
 ONE_LESS = re.compile(r"\b(?:one (?:less|fewer)|1 (?:less|fewer)|ek kam)\b")
-EDIT_QTY = re.compile(rf"\b(make (it|that|them|this)\s+(for\s+)?{_N}|{_N} of (?:those|these|them|that|it)|{_N}\s+(?:plates? )?(kar do|kardo|kar dijiye)|"
+_COUNT = re.compile(rf"\b{_N} (?:plates? |portions? )?instead of (?:just |only )?{_N}\b|\b(?:count|quantity)\b.{{0,12}}\b(?:{_N}|kam|zyada|badha\w*|less|more)\b|"
+                    rf"\b(?:only|just|sirf|bas) {_N} (?:hi )?(?:plates?|portions?)\b(?= *(?:$|[,.!]|chahiye|please|kar|enough|kaafi))")
+EDIT_QTY = re.compile(rf"\b(make (it|that|them|this)\s+(for\s+)?{_N}|{_N} of (?:those|these|them|that|it)|{_N}\s+(?:plates? )?(kar do|kardo|kar de|kar dijiye)|"
                       rf"(?:bump|change|take|bring|increase|reduce|raise|set|update|up|cut|drop|lower)\s+(?:it|that|this|them|the (?:quantity|order|number))?\s*(?:up |down )?to\s+{_N})\b|"
                       rf"^(?:(?:no|actually|sorry|oh|wait|hmm|ok|okay)[ ,]+)*(?:just|only|sirf|bas)\s+{_N}(?: (?:please|plates?|will do|is (?:fine|enough)|kaafi hai))*[ .!]*$|" + DOUBLE.pattern)
-SWAP = re.compile(r"\b(swap\w*|replace|change (?:it|that|this|the|my)|instead|badal\w*|badlo|switch|substitute|exchange|(?:i'd|i would|we'd|would) (?:rather|prefer)|(?:ki|ke|iski|uski) jagah|kuch aur (?:dikhao|do|de|chahiye|batao)|something else|on second thought|changed my mind)\b")
+SWAP = re.compile(r"\b(swap\w*|replace|change (?:it|that|this|the|my)|instead|badal\w*|badlo|switch|substitute|exchange|(?:i'd|i would|we'd|would) (?:rather|prefer)|(?:ki|ke|iski|uski) (?:jagah|badle)|(?:change|convert|turn) [a-z ]{2,40} (?:to|into) (?!\d)|kuch aur(?: (?:dikhao|do|de|chahiye|batao)|(?= *$))|change to (?!\d)|something else|on second thought|changed my mind)\b")
 REMOVE = re.compile(r"\b(remove|cancel|delete|take (?:the |that |it )?(?:\w+ )?(?:out|off)|drop|hata\w*|nikal\w*|get rid of|scrap|ditch|lose|skip|scratch|forget|(?:don'?t|do not) (?:want|need) (?:the|that|any)|no longer want|rehne (?:do|de)|nahi chahiye)\b")
 MAKE_IT = re.compile(r"\bmake (?:it|that|mine|this|them)\b(?! \d)|\b(?:isko|ise|usko) .{1,30}(?:kar do|bana do)\b")  # "nah, make it paneer"
 _OTHER_HEAT = re.compile(r"\b(?:(?:less|more|too|not (?:so|as|that|too)|bit less|little less) (?:spicy|hot|teekha)|spicier|milder|hotter|(?:teekha|mirch|spicy|spice) (?:thoda )?(?:kam|zyada)|kam (?:teekha|mirch|spicy)|zyada (?:teekha|spicy))\b")
+_HEAT_WORDS = {"chilli", "chili", "chilly", "mirch", "mirchi", "spicy", "masala"}
+_SOMETHING = re.compile(r"\b(?:something|anything|some|kuch|koi|also|aur ek)\b")
 ADD = re.compile(r"\b(add|also|along with|extra|aur ek|bhi)\b")
-CHEAPER = re.compile(r"\b(cheaper|sasta|saste|less expensive|(?:too|so|bit|very|quite|bahut|kaafi|thoda) (?:expensive|pricey|costly|much|mehenga|mehnga)|costs? too much|(?:mehenga|mehnga) hai|lower (?:the )?price|bring (?:the )?(?:price|cost|total) down)\b")
+FASTER = re.compile(r"\b(faster|quicker|sooner|earlier|(?:quick|fast|express) (?:delivery|option|one|dish)\w*|jaldi (?:aane |milne |banne )?(?:wal[aei]\w*)|(?:too|so|very|bahut|itna|itni|zyada|kaafi) (?:long|slow|late|der|time)|(?:less|kam) (?:time|waiting)|can'?t wait (?:that|so|this) long)\b")
+CHEAPER = re.compile(r"\b(cheaper|sasta|saste|(?<!not )(?:costly|expensive|pricey|mehenga|mehnga)|(?:price|rate|cost|bill|total|amount)s? (?:is |are |hai |looks |seems |bit |a |too |very |so |bahut |quite |really |thoda )*(?:high|zyada|steep|much)|"
+                     r"(?:kam|less|low|lower|reduced?) (?:the |ka |ke )?(?:price|rate|cost|daam|paise|budget)\w*|(?:reduce|cut|price|rate|daam|bill) (?:\w+ )?(?:kam|the (?:price|cost|bill))|(?:out of|over|above|beyond|outside) (?:my |the |our )?budget|budget (?:se|ke) (?:bahar|zyada|upar)|cheap (?:options?|ones?|dish\w*|items?)|less expensive|(?:too|so|bit|very|quite|bahut|kaafi|thoda) (?:expensive|pricey|costly|much|mehenga|mehnga)|costs? too much|(?:mehenga|mehnga) hai|lower (?:the )?price|bring (?:the )?(?:price|cost|total) down)\b")
 CANCEL_ORDER = re.compile(r"\bcancel\b")
 _KEEP = re.compile(r"\b(don'?t|do not|never|not|no need to|mat)\b.{0,20}\bcancel|\bcancel\b.{0,20}\b(mat|nahi|nahin)\b")
 _CANCEL_POLICY = re.compile(r"\bcancell?ation\b|\b(can i|could i|may i|if i|is it possible|how (?:do|can|late|long)|when can)\b.*\bcancel")
@@ -722,15 +775,20 @@ WEATHER = re.compile(r"\b(weather|mausam|baarish|barish|rain|rainy|raining|(?:so
 TRACK = re.compile(r"\b((?:kitni|kitna) (?:der|time|late)|how (?:much|many) (?:longer|more (?:time|minutes))|(?:has|is) (?:it|my \w+|the \w+|the delivery \w+) (?:left|on (?:its|the) way|out for delivery|reached|arrived|here|coming|ready)|any update|(?:delivery (?:guy|boy|man|person|partner|bhaiya|wala)|rider|driver)|"
                    r"kab (?:tak )?(?:aa?yega|aa?yegi|milega|pahunch\w*)|kaha?n? (?:tak )?(?:pahunch\w*|hai)|pahuncha|(?:nahi|not) (?:aaya|arrived|come|reached)|running late|track|where('?s| is) (my|the|it|our)|kab (?:tak )?(?:aayega|aaega|pahunchega)|order status|status of|kahan|kaha hai|how long|when will|arriv(e|ing) when)\b")
 VIEW = re.compile(r"\b(?:what (?:have|did|do) i (?:got|get|have|order\w*|add\w*|pick\w*)|what'?s (?:my|the) (?:total|bill|order)|what is (?:my|the) (?:total|bill|order)|how much (?:is|does|will|do i|so far)|(?:kitna|kitne) (?:hua|huya|hoga|paisa|bana)|"
-                  r"(?:view|show|see|check|dekh\w*|dikha\w*) (?:me )?(?:my |the )?(?:order|bill|items|total|list)(?! (?:status|history))|(?:cart|basket) (?:mein|me) kya|(?:cart|basket|order|bill|total) (?:dikhao|batao|bata do)|read (?:it |me |that )?back|recap|summar\w+|my (?:cart|basket) (?:please|now))\b|\b(view|show|see|what'?s in|whats in)\b.*\b(cart|basket)\b|^cart$")
+                  r"(?:view|show|see|check|dekh\w*|dikha\w*) (?:me )?(?:my |the )?(?:order|bill|items|total|list)(?! (?:status|history))|(?:cart|basket) (?:mein|me) kya|(?:cart|basket)\b.{0,20}\b(?:dikha\w*|dekh\w*|check|batao|bata do)|(?:what|which|kya|kya kya)\b.{0,20}\b(?:in|inside) (?:my |the )?(?:cart|basket)|(?:cart|basket|order|bill|total) (?:dikhao|batao|bata do)|read (?:it |me |that )?back|recap|summar\w+|my (?:cart|basket) (?:please|now))\b|\b(view|show|see|what'?s in|whats in)\b.*\b(cart|basket)\b|^cart$")
 CLEAR = re.compile(r"\b(?:cart|basket|bag|thaila) (?:ko )?(?:khali|saaf|clear|empty)\b|\b(clear|empty|reset|dump|wipe)\b.*\b(cart|basket|everything|all|it all|lot|whole)\b|\bstart (?:over|afresh|fresh|again|from scratch|from zero)\b|"
-                   r"\b(?:remove|delete|scrap|drop|throw|take|toss) (?:it |them )?(?:all|everything)\b|\b(?:sab|sabhi|sab kuch|poora|saara)(?: kuch)? (?:hata\w*|nikal\w*|saaf|clear|delete|cancel)\b|\bcart (?:khali|saaf)\b")
+                   r"\b(?:remove|delete|scrap|drop|throw|take|toss) (?:it |them )?(?:all|everything)\b|\b(?:sab|sabhi|sab kuch|poora|saara)(?: kuch)? (?:hata\w*|nikal\w*|saaf|clear|delete|cancel)\b|\b(?:cart|sab|sab kuch) (?:khali|saaf)\b|^(?:wipe|empty|clear) it\b")
 USUAL = re.compile(r"\b(my regular|the regular|pichl[iae] baar|pichhl[iae] baar|(?:repeat|same) (?:my |the |as )?(?:last|previous|old|order)|same thing (?:i had|as|again)|what i (?:had|ordered|got) (?:last|before|yesterday)|(?:last|previous) order (?:again|repeat)|hamesha wala|roz wala|(?:pehle|pichl[iae] baar|last time|kal|us din) (?:wala|wali|jo|mangwa\w*|manga\w*|liya|order)|jo (?:pehle|kal|last time)|usual|same as (last|before)|last time|reorder|order again|phir se|wahi)\b")
 CHECKOUT = re.compile(r"\b(ready to (?:order|check ?out|pay|buy)|(?:let'?s |time to )?wrap (?:this|it) up|that'?s (?:all|it|everything)|that (?:is|will be) all|i'?m done|we'?re done|nothing else|bas (?:itna|yahi)(?: hi)?|order (?:kar (?:do|dijiye)|karo|laga do)|finali[sz]e|complete (?:my |the )?order|proceed(?: to pay\w*)?|checkout|check out|place (the |my )?order|confirm( the| my)? order)\b")
 ADDRESS = re.compile(r"\b(change|update|set|use|deliver to)\b.*\baddress\b|\b(?:address|pata) (?:badal\w*|change|update|galat|wrong)\b|\bdeliver (it )?to\b")
 QUESTION = re.compile(r"^(is|are|does|do(?! plate)|how|what|which|tell me)\b.*\?\s*$")
-CHEAPEST = re.compile(r"\b(cheapest|sabse sasta|lowest price)\b")
-FASTEST = re.compile(r"\b(fastest|quickest|asap|jaldi)\b")
+# Short of money or time without a number: no limit to enforce, but it decides what comes first.
+CHEAPEST = re.compile(r"\b(cheapest|cheap|sast[aei]|inexpensive|economical|sabse kam (?:price|daam|paise|rate)|(?:lowest|least|minimum|min) (?:price|cost|cash|money|spend)\w*|(?:pocket|budget|wallet|student)[ -]friendly|"
+                      r"(?:tight|low|small|student|shoestring) budget|budget (?:\w+ ){0,2}(?:tight|low|kam)|broke|kadki|kangaal|gareeb\w*|month[ -]?end|end of (?:the )?month|mahin[ae] (?:ka|ke) (?:end|aakhri|last)|pocket money|"
+                      r"(?:salary|paycheck|payday|stipend) (?:\w+ ){0,2}(?:not|nahi|hasn'?t|isn'?t|late|pending|comes|aane|aani|next|away)|(?:account|wallet|pocket|purse|jeb|balance) (?:\w+ ){0,3}(?:empty|khali|dry|zero|low|single digit)|"
+                      r"(?:low|short) on (?:cash|money|funds)|kam (?:daam|paise|price|rate|kharch\w*|budget) (?:mein|me|wal[aei])|burn\w* a hole|(?:drain\w*|emptying|breaking|denting) (?:my |the )?(?:\w+ )?(?:wallet|bank|account|pocket))\b")
+FASTEST = re.compile(r"(?<!no )\b(fastest|quickest|asap|jaldi|immediate\w*|tezi|speed (?:it )?up|before i (?:leave|drop|go|step|head)\w*|right away|urgent\w*|express|rush\w*|hurry|turant|ph?at[ae]ph?at|fatafat|quick(?:ly)?|fast|very soon|"
+                     r"(?:train|flight|bus|cab|class|meeting|exam|movie|match) (?:\w+ ){0,3}(?:miss\w*|catch|soon|shuru|chhoot\w*|nikal\w*)|(?:miss|catch) (?:my |the |a |our )?(?:train|flight|bus|cab))\b")
 DELEGATES = re.compile(r"\b(surprise me|you (choose|pick|decide)|anything( is fine| works| goes)?|whatever|kuch bhi|up to you)\b")
 GREETING = re.compile(r"^(hi|hii+|hello|hey|namaste|good (morning|evening|afternoon))( genie| there)?[\s!.]*$")
 SECOND_PERSON_QUESTION = re.compile(r"\b(who are you|what can you do|help)\b")
@@ -762,7 +820,7 @@ def clarification(msg: Message, cart_empty: bool, already_asked: bool) -> str | 
         return "ask_empty"
     specific = msg.words or msg.has_limits or msg.restaurant
     known = any(rx.search(t) for rx in (TRACK, VIEW, CLEAR, USUAL, CHECKOUT, CANCEL_ORDER, GROUP, WEATHER, DELEGATES, SWAP, REMOVE,
-                                        EDIT_QTY, CHEAPER, CHEAPEST, FASTEST, ADD, SECOND_PERSON_QUESTION)) or (
+                                        EDIT_QTY, FASTER, CHEAPER, CHEAPEST, FASTEST, ADD, SECOND_PERSON_QUESTION)) or (
         not cart_empty and kind(msg.text, msg) != "order")
     if not specific and not known and not already_asked:
         return "ask_mood"
@@ -788,7 +846,9 @@ def kind(text: str, msg: Message | None = None) -> str:
         return {"order": "cancel", "item": "remove"}.get(what, what)
     if wants_checkout(text, msg) and not USUAL.search(t):
         return "checkout"
-    if CHEAPER.search(t):
+    if _COUNT.search(t):
+        return "quantity"
+    if CHEAPER.search(t) or FASTER.search(t):
         return "swap"
     if VIEW.search(t):
         return "view"
@@ -798,8 +858,11 @@ def kind(text: str, msg: Message | None = None) -> str:
         return "usual"
     if MAKE_IT.search(t) and any(map(is_food_word, msg.words)) and not EDIT_QTY.search(t):
         return "swap"
-    if SWAP.search(t) or _OTHER_HEAT.search(t) and not any(map(is_food_word, msg.words)):
+    if SWAP.search(t) or not any(is_food_word(w) for w in msg.words if w not in _HEAT_WORDS) and (
+            _OTHER_HEAT.search(t) or (msg.min_spice or msg.max_spice) and not (msg.max_total or msg.restaurant or _SOMETHING.search(t))):
         return "swap"
+    if re.search(r"\b(?:more|another|aur ek|ek aur) (?:item|dish|thing|cheez)\b", t):
+        return "order"
     if EDIT_QTY.search(t) or MORE.search(t) or ONE_LESS.search(t):
         return "quantity"
     if REMOVE.search(t) or msg.without and not msg.words:

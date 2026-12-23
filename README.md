@@ -37,7 +37,7 @@ uv run python -m twiggy
 
 `npm --prefix web run dev` serves the web app with hot reload. REST docs are at `/docs`.
 
-To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. `LLM_MODEL` can list backups, separated by commas, which are tried when a model is busy. Without a key, or if every model fails mid-chat, a rule-based planner answers instead.
+To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. `LLM_MODEL` can list backups, separated by commas, which are tried when a model is busy. `LLM_BACKUP_BASE_URL`, `LLM_BACKUP_API_KEY` and `LLM_BACKUP_MODEL` add a second provider, such as Groq, for when the first is slow, down or out of quota. Without a key, or if every model fails mid-chat, a rule-based planner answers instead.
 
 ## Connect an MCP client
 
@@ -122,16 +122,18 @@ Read these with care:
 uv run python -m evals.phrases
 ```
 
-680 single messages in English, Hinglish and Hindi, scored slot by slot without a model: allergies, diet, price, time, quantity, spice, edits, yes and no. We wrote 280 of them; Gemini models wrote the other 400, so that they are not all in our own style. The last 100 were asked for as hints, jokes and stories ("moo juice and me are sworn enemies"). A hash of the text puts each in one of two halves. The code was improved on the "seen" half; misses in the "unseen" half are never printed.
+1,250 single messages in English, Hinglish and Hindi, scored slot by slot without a model: allergies, diet, price, time, quantity, spice, edits, yes and no. We wrote 280 of them; Gemini and Gemma models wrote the other 970, so that they are not all in our own style. 100 of them were asked for as hints, jokes and stories ("moo juice and me are sworn enemies"). A hash of the text puts each in one of two halves. The code was improved on the "seen" half; misses in the "unseen" half are never printed. All 279 "practice" phrases were read, so they count as seen.
 
 | Phrases | Half | All read right | Limits read right (allergy, diet, price, time) |
 |---|---|---|---|
-| Ours (280) | unseen | 121 of 133 (91%), was 63 | 131 of 133 (98%), was 110 |
-| Gemini's (300) | unseen | 125 of 150 (83%) | 138 of 150 (92%) |
-| Gemini's, indirect (100) | unseen | 30 of 51 (59%) | 32 of 51 (63%) |
-| All | seen | 342 of 346 (99%) | 343 of 346 (99%) |
+| Ours (280) | unseen | 122 of 133 (92%), was 63 | 131 of 133 (98%), was 110 |
+| Gemini's (300) | unseen | 127 of 150 (85%) | 138 of 150 (92%) |
+| Gemini's, indirect (100) | unseen | 31 of 51 (61%) | 32 of 51 (63%) |
+| Newest, from three models (294) | unseen | 115 of 152 (76%) | 132 of 152 (87%) |
+| All, with practice (279) | seen | 736 of 767 (96%) | 751 of 767 (98%) |
 
-- The fairest comparison is the second batch from Gemini, scored before anyone read it: orders read right went from 104 to 111 of 120, and answers from 14 to 17 of 20. Edits scored 29 of 40.
+- The fairest comparison is the newest batch, scored before anyone read it: with the rules from before and after the last round, first messages read right went from 100 to 123 of 160, and edits from 89 to 100 of 134.
+- We also tried classifiers on sentence embeddings (multilingual MiniLM, potion) and on character n-grams. On 60 unseen edits they got 38 to 45 right alone and at best 55 together with the rules, which get 53 without them; the embedding models needed 809 MB and 1.9 GB of memory. Gemini 3.5 Flash got all 60 and Gemma 4 31B 59. So the effort went into better rules and into always having a language model: see `LLM_BACKUP_MODEL`.
 - Hints are hard for rules, so they do not have to guess: when an allergen comes up in a story they cannot place, Genie asks "should I keep dairy out of your food?" On first contact, 23 of the 36 indirect allergies were read and 8 more led to the question; before, 12 were read and the rest ignored. The price was 11 questions nobody needed among the other 64.
 - Some labels in Gemini's unseen half are wrong, and were left that way.
 - None of the phrases that are not a yes is read as one.
@@ -147,7 +149,7 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 425 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+About 460 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
 
 ```bash
 npm --prefix web test

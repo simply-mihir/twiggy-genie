@@ -109,6 +109,8 @@ def _numbers(text: str) -> str:
     text = re.sub(r"\ba couple(?: of)?\b", "2", text)
     text = re.sub(r"\b(?:three|3) quarters? of an hour\b|\bpaune? ghant[ae]\b", "45 minutes", text)
     text = re.sub(r"\b(?:a )?quarter of an hour\b", "15 minutes", text)
+    text = re.sub(rf"\b({_U})(?=[ -]?(?:min|mins|minutes?|minat)\b)", lambda m: str(round(_UNITS[m[1]])), text)
+    text = re.sub(rf"\b(at|by|before) ({_HUNDREDS}|ten|eleven|twelve)(?=\s*(?:[,.;!?]|$|am\b|pm\b|sharp\b|tonight\b|o'?clock\b))", lambda m: f"{m[1]} {_UNITS[m[2]]}", text)
     text = _BIG.sub(_amount, text)
     return re.sub(rf"\b(?:{_T})(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?\b", lambda m: str(_small(m[0])), text)
 
@@ -116,7 +118,10 @@ def _numbers(text: str) -> str:
 # Chat spelling, and words people misspell so often that a rule must not depend on them.
 _CHAT = [(re.compile(rf"\b(?:{rx})(?![\w'])"), word) for rx, word in [
     (r"pl[sz]|plzz+|plse|pleas", "please"), (r"im", "i'm"), (r"ive", "i've"), (r"u", "you"), (r"ur", "your"), (r"n|nd", "and"), (r"(?:moo|cow)[ -]?juice", "milk"), (r"(?:anything |things |stuff )?with (?:gills|fins|scales)(?: (?:or|and) (?:gills|fins|scales))?", "fish"),
-    (r"(?:hen|chicken)'?s? (?:fruit|unhatched \w+)", "egg"), (r"shuddh", "shudh"), (r"aadha?|adha", "aadhe"), (r"thx|tnx|ty", "thanks"),
+    (r"(?:hen|chicken)'?s? (?:fruit|unhatched \w+)", "egg"), (r"shuddh", "shudh"), (r"aadha?|adha", "aadhe"), (r"thx|tnx|ty", "thanks"), (r"nah+h", "nah"), (r"abort", "cancel"), (r"stop (?:the |my )?order", "cancel order"),
+    (r"bho+t|bhu+t|bht|boho+t|bahot", "bahut"), (r"yr|yar", "yaar"), (r"kr", "kar"), (r"krdo|krdijiye", "kar do"), (r"k(?= (?:jagah|badle|andar|liye|bina|saath|sath))", "ke"),
+    (r"qty|quantities", "quantity"), (r"gh?aa?s+[ -]?ph?(?:oo|uu|u|o)s+", "ghaas phoos"), (r"saa?v?w?an", "sawan"), (r"pheek[ai]|feeki", "feeka"),
+    (r"(spicy|teekha|tikha|masaledar|kadak|chatpata) banana", "spicy bana"),  # Hinglish for "make it spicy"; no fruit involved
     (r"smth|sth|smthng|somthing", "something"), (r"dont|dnt", "don't"), (r"cant|cnt", "can't"), (r"wont", "won't"), (r"doesnt", "doesn't"), (r"didnt", "didn't"),
     (r"w/o", "without"), (r"budget's", "budget is"), (r"limit's", "limit is"), (r"spic(?:ey|i|yy+)", "spicy"), (r"veg[aeiou]?t\w{0,3}r[iae]{1,2}ns?", "vegetarian"),
     (r"al{1,2}[ea]?r[gj](?:y|ys|ies|ee)", "allergy"), (r"al{1,2}[ea]?r[gj]i[ck]+", "allergic"), (r"plant[ -]?based", "vegan"), (r"veggies", "veg"),

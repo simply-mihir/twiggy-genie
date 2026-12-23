@@ -77,7 +77,9 @@ The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the 
 
 The model can also report a price limit it understood and the parser did not. It can only tighten the limit that the code found.
 
-A model that is out of quota says when to come back (the free tier allows 500 requests a day per model). It is then left alone until that time, or for ten minutes at most, and messages go straight to the rules. Before, every message spent about three seconds asking again.
+A model that is out of quota says when to come back (the free tier allows 500 requests a day per model). It is then left alone until that time, or for ten minutes at most, and messages go straight to the rules. Before, every message spent about three seconds asking again. One that fails twice running rests for a minute.
+
+A second provider can stand by (`LLM_BACKUP_*`): free tiers do not share their limits. It joins the same race, after the models of the first. A conversation may then move between providers in the middle of a turn, so the history is fitted to each: Gemini needs a signature on every tool call, others refuse fields they do not know.
 
 ## Group orders
 

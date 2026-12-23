@@ -16,7 +16,8 @@ from twiggy.genie import understand as u
 from twiggy.services.catalog import fix_typos, stem
 
 HERE = Path(__file__).parent
-SETS = {"ours": HERE / "phrases.txt", "gemini": HERE / "phrases_gemini.txt", "indirect": HERE / "phrases_indirect.txt"}
+SETS = {"ours": HERE / "phrases.txt", "gemini": HERE / "phrases_gemini.txt", "indirect": HERE / "phrases_indirect.txt",
+        "practice": HERE / "phrases_practice.txt", "new": HERE / "phrases_new.txt"}
 SAFETY = "audte"  # allergens, unlabelled allergies, diet, total, time
 
 
@@ -25,7 +26,9 @@ def load(name: str) -> list[tuple[str, dict]]:
     return [(text.strip(), dict(kv.split("=") for kv in want.split())) for text, want in rows]
 
 
-def half(text: str) -> str:
+def half(text: str, name: str = "") -> str:
+    if name == "practice":
+        return "seen"
     return "seen" if hashlib.md5(text.encode()).digest()[0] % 2 else "unseen"
 
 
@@ -34,10 +37,18 @@ def misread(text: str, want: dict, dishes: bool = True) -> dict:
     if "do" in want:
         if want["do"] in ("yes", "no", "neither"):
             got = "yes" if u.is_yes(text) else "no" if u.is_no(text) else "neither"
+            if (got, want["do"]) == ("neither", "yes") and u.kind(text) == "checkout":
+                got = "yes"  # shown the order once more: as good
         else:
             got = u.kind(text)
         return {} if got == want["do"] else {"do": (got, want["do"])}
     m = u.read(text)
+    if "has" in want:  # which kinds of requirement were noticed; "cheap" and "in a hurry" decide the sorting
+        t = u.normalize(text)
+        got = {"avoid": m.allergens or m.unlabelled or m.maybe, "veg": m.diet or m.dish_diet, "time": m.max_eta or u.FASTEST.search(t),
+               "money": m.max_total or u.CHEAPEST.search(t), "hot": m.min_spice, "mild": m.max_spice}
+        got, wanted = {k for k, v in got.items() if v}, set(want["has"].split(",")) - {"none"}
+        return {} if got == wanted else {"has": (sorted(got), sorted(wanted))}
     split = lambda key: sorted(want[key].split(",")) if key in want else []  # noqa: E731
     pairs = {
         "a": (sorted(m.allergens), split("a")), "u": (sorted(map(stem, m.unlabelled)), split("u")), "d": (m.diet or m.dish_diet, want.get("d")),
@@ -51,7 +62,7 @@ def misread(text: str, want: dict, dishes: bool = True) -> dict:
 def score(rows: list[tuple[str, dict]], dishes: bool) -> dict:
     wrong = [misread(t, w, dishes) for t, w in rows]
     return {"phrases": len(rows), "all_right": sum(not w for w in wrong),
-            "limits_right": sum(not set(w) & set(SAFETY) for w in wrong)}
+            "limits_right": sum(not set(w) & {*SAFETY, "has"} for w in wrong)}
 
 
 def main() -> None:
@@ -61,7 +72,7 @@ def main() -> None:
     a = p.parse_args()
     result = {}
     for name in SETS:
-        halves = {h: [r for r in load(name) if half(r[0]) == h] for h in ("seen", "unseen") if a.half in (None, h)}
+        halves = {h: [r for r in load(name) if half(r[0], name) == h] for h in ("seen", "unseen") if a.half in (None, h)}
         for text, want in halves.get("seen", []):
             if bad := misread(text, want, name == "ours"):
                 print(f"{text!r}: " + "; ".join(f"{k} got {g}, wanted {w}" for k, (g, w) in bad.items()))

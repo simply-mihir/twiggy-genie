@@ -35,6 +35,10 @@ def wanted(msg: Message, d: dict, cuisine: str = "") -> bool:
             and (msg.min_spice is None or d["spice_level"] >= msg.min_spice))
 
 
+_CHANGE = re.compile(r"\b(?:change|switch|swap|replace|exchange|convert|turn|badal\w*)\b (?P<old>.+?) (?:to|for|with|into) (?P<new>.+)")
+_IN_PLACE = re.compile(r"(?P<old>.+?) (?:ki|ke) (?:jagah|badle) (?P<new>.+)")
+
+
 class RulePlanner:
     """`act` is the host's guarded tool caller. Returns the reply text; the host adds the preview.
 
@@ -66,7 +70,11 @@ class RulePlanner:
             return self.say("track", restaurant=r.data["restaurant_name"], status=r.data["status"].replace("_", " ").lower())
         if kind == "usual":
             return await self._usual(msg)
+        if kind == "swap" and not items and u.FASTER.search(t) and not msg.words and (r := await self.act("track_order", {})).ok:
+            return self.say("track", restaurant=r.data["restaurant_name"], status=r.data["status"].replace("_", " ").lower())  # "it's taking too long"
         if items:
+            if kind == "order" and any(map(u.is_food_word, msg.words)) and self._line(msg.without, only_named=True):
+                kind = "swap"  # "naan nahi, roti chahiye"
             if kind == "swap":
                 return await self._swap(msg)
             if kind == "remove" and (u.REMOVE.search(t) or self._line(msg.without, only_named=True)):
@@ -177,8 +185,13 @@ class RulePlanner:
     async def _swap(self, msg: Message) -> str:
         t = normalize(msg.text)
         # "swap the paneer for chicken": words before the pivot name the old dish, after it the new one.
-        before, _, after = t.partition(" for ") if " for " in t else t.partition(" with ")
+        before, after = t, ""
+        if m := _CHANGE.search(t) or _IN_PLACE.search(t) or re.search(r"(?P<new>.+) instead of (?P<old>.+)", t):
+            before, after = m["old"], m["new"]
         old, new = u.read(before), u.read(after) if after else Message(text="")
+        if not after and msg.without:
+            old, new = Message(text="", words=msg.without), replace(msg)
+            after = msg.text
         if not after and re.search(r"\bmake (?:it|that|mine|this|them)\b|\b(?:isko|ise|usko|instead|rather|prefer|second thought|changed my mind|jagah)\b", t) and not re.search(r"\binstead of\b", t):
             old, new = Message(text=""), replace(msg)  # "get me fish instead", "I'd rather have fish": only the new one is named
         line = self._line(old.words)
@@ -190,8 +203,11 @@ class RulePlanner:
             options = [d for d in options if d["spice_level"] < line["spice_level"]]
         elif msg.min_spice is not None:
             options = [d for d in options if d["spice_level"] > line["spice_level"]]
-        if u.CHEAPER.search(t):
+        if cheaper := bool(u.CHEAPER.search(t)):
             options = [d for d in options if d["price"] < line["unit_price"]]
+        if u.FASTER.search(t) and not cheaper:
+            now = next((d["eta_minutes"] for d in menu.data.get("dishes", []) if d["id"] == line["dish_id"]), self.cart["eta_minutes"] or 0)
+            options = [d for d in options if d["eta_minutes"] < now]
         new.max_spice = new.min_spice = None  # already compared with the old dish, which is what "less" means
         new.without, new.dish_diet = msg.without, new.dish_diet or msg.dish_diet
         options = [d for d in options if wanted(new, d)]

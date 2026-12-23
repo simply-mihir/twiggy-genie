@@ -266,7 +266,9 @@ def fake_llm(monkeypatch):
 
     @app.post("/v1/chat/completions")
     async def complete(request: Request):
-        state["seen"].append(await request.json())
+        state["seen"].append(asked := await request.json())
+        if asked["model"] in state.get("no_quota", ()):
+            return JSONResponse({"error": {"message": "Quota exceeded. Please retry in 5h."}}, status_code=429)
         step = state["script"].pop(0) if state["script"] else "Done."
         if isinstance(step, tuple):  # (seconds, reply): a model that stalls first
             await asyncio.sleep(step[0])
@@ -301,15 +303,19 @@ def fake_llm(monkeypatch):
     thread.start()
     while not srv.started:
         time.sleep(0.02)
-    monkeypatch.setattr(planner_llm, "client", lambda: planner_llm.AsyncOpenAI(
+    monkeypatch.setattr(planner_llm, "client", lambda model: planner_llm.AsyncOpenAI(
         api_key="k", base_url=f"http://127.0.0.1:{port}/v1", max_retries=0))
     object.__setattr__(settings, "llm_api_key", "k")
+    object.__setattr__(settings, "llm_base_url", "https://generativelanguage.googleapis.com/v1beta/openai/")  # whose habits it copies
     object.__setattr__(settings, "llm_model", "fake")
     object.__setattr__(settings, "llm_max_retries", 0)
     planner_llm._resting.clear()
+    planner_llm._failures.clear()
     yield state
     planner_llm._resting.clear()
+    planner_llm._failures.clear()
     object.__setattr__(settings, "llm_api_key", "")
+    object.__setattr__(settings, "llm_base_url", "")
     object.__setattr__(settings, "llm_model", "")
     srv.should_exit = True
     thread.join(3)

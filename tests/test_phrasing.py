@@ -12,6 +12,7 @@ from twiggy.genie.normalize import normalize
 @pytest.mark.parametrize("name,part,all_right,limits_right", [
     ("ours", "seen", 0.95, 0.98), ("ours", "unseen", 0.88, 0.97), ("gemini", "seen", 0.95, 0.97), ("gemini", "unseen", 0.80, 0.90),
     ("indirect", "seen", 0.90, 0.90), ("indirect", "unseen", 0.55, 0.58),
+    ("practice", "seen", 0.90, 0.92), ("new", "seen", 0.93, 0.93), ("new", "unseen", 0.70, 0.70),
 ])
 def test_new_wording_is_read_right(name, part, all_right, limits_right):
     got = phrases.score([r for r in phrases.load(name) if phrases.half(r[0]) == part], name == "ours")
@@ -177,3 +178,89 @@ def test_an_indirect_allergy_is_read_or_asked_about():
 def test_stories_and_lookalikes_set_no_limit(text, want):
     msg = understand.read(text)
     assert (msg.max_total, msg.allergens) == want
+
+
+@pytest.fixture
+def backup(fake_llm):
+    settings = planner_llm.settings
+    for k, v in {"base_url": "https://other.example/v1", "api_key": "k2", "model": "other"}.items():
+        object.__setattr__(settings, f"llm_backup_{k}", v)
+    yield fake_llm
+    for k in ("base_url", "api_key", "model"):
+        object.__setattr__(settings, f"llm_backup_{k}", "")
+
+
+def test_a_second_provider_takes_over(backup):
+    backup["no_quota"] = {"fake"}
+    backup["script"] = [[("search_restaurants", {"query": "dosa"})], "Which one?"]
+    c = Chat("auto")
+    c.say("I want something from Chaat Hub 1 like last week")
+    assert c.events[-1]["engine"] == "llm" and c.events[-1]["models"] == ["other"]
+    assert [r["model"] for r in backup["seen"]] == ["fake", "other", "other"]  # the first one is not asked twice
+    call = next(m for m in backup["seen"][-1]["messages"] if m.get("tool_calls"))["tool_calls"][0]
+    assert set(call) == {"id", "type", "function"}  # other providers refuse fields they do not know
+
+
+def test_each_provider_gets_its_own_key_and_its_own_kind_of_history(backup, monkeypatch):
+    settings = planner_llm.settings
+    assert settings.llm_provider("other") == ("https://other.example/v1", "k2") and settings.llm_provider("fake")[1] == "k"
+    history = [{"role": "assistant", "content": None, "tool_calls": [{"id": "1", "type": "function", "function": {"name": "x", "arguments": "{}"}}]}]
+    object.__setattr__(settings, "llm_backup_base_url", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    signed = planner_llm._for_provider("other", history)[0]["tool_calls"][0]
+    assert signed["extra_content"]["google"]["thought_signature"] and "extra_content" not in history[0]["tool_calls"][0]
+
+
+def test_a_model_that_keeps_failing_gets_a_short_rest(fake_llm):
+    fake_llm["script"] = [503, 503]
+    c = Chat("auto")
+    for text in ("masala dosa", "something nice please, you know what I like", "one more"):
+        c.say(text)
+    assert len(fake_llm["seen"]) == 2 and c.events[-1]["engine"] == "rules-fallback" and planner_llm.all_resting()
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("make the biryani 2 plates instead of 1", "quantity"), ("change count to 3 pls", "quantity"), ("price is too high", "swap"), ("budget se bahar hai yaar", "swap"),
+    ("need something faster", "swap"), ("bhot time lag raha hai, jaldi wala dikhao", "swap"), ("ekdum teekha banana bhai", "swap"), ("mirchi kam rakhna", "swap"),
+    ("change butter chicken to kadhai chicken", "swap"), ("naan k jagah roti", "swap"), ("ek baar cart items firse dikhao", "view"), ("can I add one more item", "order"),
+])
+def test_everyday_edits(text, kind):
+    assert understand.kind(text) == kind
+
+
+@pytest.mark.parametrize("text,no", [
+    ("no don't order right now", True), ("na bhai abhi mat karo", True), ("nhi rehne de mood change ho gaya", True), ("wait add one garlic naan also", False),
+    ("not ordering the paneer, get chicken", False), ("don't order from there, swap it", False), ("no, something faster", False),
+])
+def test_calling_it_off(text, no):
+    assert understand.is_no(text) == no and not understand.is_yes(text)
+
+
+def test_swaps_go_the_way_they_were_meant():
+    c = Chat(city="Mumbai")
+    c.say("chicken biryani")
+    before = c.cart
+    c.say("price is too high")
+    assert c.cart["total"] < before["total"]
+    c.say("change biryani to paneer")
+    assert "Paneer" in c.cart["items"][0]["name"] and len(c.cart["items"]) == 1 and c.orders == []
+
+
+def test_faster_means_faster():
+    c = Chat(city="Mumbai")
+    c.say("chicken biryani")
+    before = c.cart["eta_minutes"]
+    reply = c.say("need something faster")
+    assert c.cart["eta_minutes"] < before or "nothing safe for you that fits" in reply
+
+
+@pytest.mark.parametrize("text,sort", [("month end chal raha hai, biryani", "price"), ("my bank account is empty, some biryani", "price"), ("biryani, I have a flight to catch", "eta")])
+def test_short_of_money_or_time(text, sort):
+    c = Chat(city="Mumbai")
+    c.say(text)
+    assert next(e["args"] for e in c.events if e["type"] == "tool")["sort"] == sort and c.cart["items"]
+
+
+@pytest.mark.parametrize("text,what", [("Mushrooms give me severe food poisoning, please ensure none sneak in", ["mushrooms"]), ("baingan khane ke baad rashes aate hain", ["baingan"]), ("make sure there's zero mushroom, my body reacts terribly to it", ["mushroom"]),
+                                       ("garlic soup, my throat hurts", []), ("aloo paratha bhejo, pet kharab hai", [])])
+def test_an_allergy_the_menus_do_not_label(text, what):
+    assert understand.read(text).unlabelled == what

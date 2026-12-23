@@ -85,6 +85,10 @@ class Settings:
     llm_base_url: str = field(default_factory=lambda: _env("LLM_BASE_URL"))
     llm_api_key: str = field(default_factory=lambda: _env("LLM_API_KEY"))
     llm_model: str = field(default_factory=lambda: _env("LLM_MODEL"))
+    # A second provider, with a quota of its own, for when the first one has none left.
+    llm_backup_base_url: str = field(default_factory=lambda: _env("LLM_BACKUP_BASE_URL"))
+    llm_backup_api_key: str = field(default_factory=lambda: _env("LLM_BACKUP_API_KEY"))
+    llm_backup_model: str = field(default_factory=lambda: _env("LLM_BACKUP_MODEL"))
     llm_price_in: float = field(default_factory=lambda: float(_env("LLM_PRICE_IN_PER_M", str(_price()[0]))))
     llm_price_out: float = field(default_factory=lambda: float(_env("LLM_PRICE_OUT_PER_M", str(_price()[1]))))
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "10")))
@@ -95,7 +99,14 @@ class Settings:
     @property
     def llm_models(self) -> list[str]:
         """LLM_MODEL may list backups: "first-choice,backup"."""
-        return [m.strip() for m in self.llm_model.split(",") if m.strip()]
+        backup = self.llm_backup_model if self.llm_backup_api_key else ""
+        return list(dict.fromkeys(m.strip() for m in f"{self.llm_model},{backup}".split(",") if m.strip()))
+
+    def llm_provider(self, model: str) -> tuple[str, str]:
+        """The address and key to ask this model with."""
+        if model in [m.strip() for m in self.llm_model.split(",")]:
+            return self.llm_base_url, self.llm_api_key
+        return self.llm_backup_base_url, self.llm_backup_api_key
 
     @property
     def llm_enabled(self) -> bool:

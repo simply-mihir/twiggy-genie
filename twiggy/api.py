@@ -487,7 +487,7 @@ def suggestions(user: Me):
 def healthz():
     """Is the process up? Asked every few seconds, so it leaves the database alone and lets it sleep when idle."""
     return {"ok": True, "time": time.time(), "llm": settings.llm_enabled,
-            "model": settings.llm_model if settings.llm_enabled else None}
+            "model": ",".join(settings.llm_models) if settings.llm_enabled else None}
 
 
 @app.get("/readyz")

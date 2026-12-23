@@ -319,6 +319,8 @@ async def route(_: State, runtime: Run) -> dict:
     if not answering and (question := understand.clarification(msg, empty, asked_before)):
         # Shown an order, they said something we cannot act on ("yes but no onions"). Do not start from scratch.
         return {"next": "unsure" if c.pending and question == "ask_mood" else "ask"}
+    if (c.pending and understand.FASTEST.search(low) and not (msg.words or msg.has_limits) and understand.kind(text, msg) == "order"):
+        return {"next": "preview"}  # "jaldi bhejo": keen, but not a yes
     if c.planner == "auto" and settings.llm_enabled and planner_llm.all_resting():
         c.engine = "rules-fallback"
         return {"next": "rules"}

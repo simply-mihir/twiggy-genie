@@ -7,7 +7,16 @@ import re
 import time
 from collections.abc import AsyncIterator
 
-from openai import APIConnectionError, AsyncOpenAI, InternalServerError, OpenAIError, RateLimitError
+from openai import (
+    APIConnectionError,
+    APIStatusError,
+    AsyncOpenAI,
+    AuthenticationError,
+    NotFoundError,
+    OpenAIError,
+    PermissionDeniedError,
+    RateLimitError,
+)
 
 from ..config import settings
 from ..db import User
@@ -27,6 +36,7 @@ How to work
 - Ask one short question only if you truly cannot choose. If you asked in your previous message, decide now.
 - People write in slang, Hinglish and with typos. Work out what they mean, then act on that. If they state a limit that is missing from "Limits stated in this chat", pass it yourself: exclude_allergens, diet, user_said_max_total, user_said_max_minutes. For example "groundnuts nearly killed me once" is exclude_allergens ["peanut"], "I'm down to my last 200" is user_said_max_total 200, "guests land at the door in twenty" is user_said_max_minutes 20, "pet kharab hai" (upset stomach) is max_spice 1, "kuch dhamakedar" is min_spice 3.
 - Liking a food is not an allergy to it, and an upset stomach is not one either.
+- "too expensive", "need something faster" or "too spicy" about what is in the cart means: swap it for something cheaper, quicker or milder, preferably from the same restaurant.
 - "for two" means quantity 2. "make it two" means update_cart_item to 2. "one more" or "ek aur" means one more than the cart holds. To swap, set the old dish to quantity 0 and add the new one, preferably from the same restaurant.
 - Search with short dish or cuisine words. Use min_spice 3 for spicy and max_spice 1 or 2 for mild. With a total limit and quantity n, search with max_price = limit / n.
 - If the exact thing is blocked for diet or allergens, or not sold here, say so plainly, name up to three dishes from the search result's alternatives with their prices, ask which one they want, and add nothing until they pick.
@@ -70,7 +80,7 @@ class CutOff(OpenAIError):
     """The stream closed politely, but in the middle of the answer."""
 
 
-_RETRY = (APIConnectionError, InternalServerError, RateLimitError, CutOff)  # timeouts included
+_RETRY = (APIConnectionError, APIStatusError, CutOff)  # timeouts included; what one model refuses, the next may take
 
 
 class Usage:
@@ -83,19 +93,29 @@ class Usage:
         return (self.input * settings.llm_price_in + self.output * settings.llm_price_out) / 1e6
 
 
-_client: AsyncOpenAI | None = None
+_clients: dict[tuple[str, str], AsyncOpenAI] = {}  # one per provider
 _says_when_done: set[str] = set()  # models seen sending a finish_reason, so a missing one means something
 
 
 # A model that is out of quota says when to come back. Until then nobody asks it again: with the daily quota gone,
 # asking cost every message about three seconds. Not longer than this, though, in case someone tops it up.
 _LONGEST_REST_S = 600
+_SHORT_REST_S = 60  # for one that failed twice running: overloaded models take ten seconds to say so
 _resting: dict[str, tuple[float, OpenAIError]] = {}  # model -> (until when, what it said)
+_failures: dict[str, int] = {}  # in a row
 
 
 def _rest(model: str, e: OpenAIError) -> None:
+    if isinstance(e, AuthenticationError | PermissionDeniedError | NotFoundError):  # a wrong key or name will not mend itself
+        _resting[model] = (time.monotonic() + _LONGEST_REST_S, e)
+        return
+    if not isinstance(e, RateLimitError):
+        _failures[model] = _failures.get(model, 0) + 1
+        if _failures[model] >= 2 and settings.llm_max_retries <= 1:  # batch runs ask for more retries, and can wait
+            _resting[model] = (time.monotonic() + _SHORT_REST_S, e)
+        return
     said = re.search(r"retry in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?", str(getattr(e, "body", "") or e))
-    header = e.response.headers.get("retry-after", "") if isinstance(e, RateLimitError) else ""
+    header = e.response.headers.get("retry-after", "")
     seconds = float(header) if header.replace(".", "", 1).isdigit() else (
         int(said[1] or 0) * 3600 + int(said[2] or 0) * 60 + float(said[3] or 0)) if said else 0
     if seconds > 1:
@@ -115,12 +135,26 @@ def all_resting() -> bool:
     return bool(models) and min(map(_rests_for, models)) > 2 ** settings.llm_max_retries
 
 
-def client() -> AsyncOpenAI:
-    global _client
-    if _client is None:
-        _client = AsyncOpenAI(api_key=settings.llm_api_key, base_url=settings.llm_base_url or None,
-                              timeout=settings.llm_timeout_s, max_retries=0)
-    return _client
+def client(model: str) -> AsyncOpenAI:
+    url, key = settings.llm_provider(model)
+    if (url, key) not in _clients:
+        _clients[url, key] = AsyncOpenAI(api_key=key, base_url=url or None, timeout=settings.llm_timeout_s, max_retries=0)
+    return _clients[url, key]
+
+
+def _for_provider(model: str, messages: list[dict]) -> list[dict]:
+    """The conversation so far may come from another provider. Gemini wants its signature on every tool call, and
+    documents this stand-in for calls it did not make itself; others refuse a request with fields they do not know."""
+    google = "googleapis.com" in settings.llm_provider(model)[0]
+    out = []
+    for m in messages:
+        if calls := m.get("tool_calls"):
+            calls = [c if google and "extra_content" in c else {k: c[k] for k in ("id", "type", "function")} for c in calls]
+            if google and "extra_content" not in calls[0]:
+                calls[0] = calls[0] | {"extra_content": {"google": {"thought_signature": "skip_thought_signature_validator"}}}
+            m = m | {"tool_calls": calls}
+        out.append(m)
+    return out
 
 
 def system_prompt(user: User, limits, cart: dict, shown: list[dict], hinglish: bool = False,
@@ -180,13 +214,13 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                     async for piece in answer:
                         yield piece
                     usage.models.add(model)
+                    _failures.pop(model, None)
                     return
                 except _RETRY as e:
                     if started:
                         yield None
                     failure = e
-                    if isinstance(e, RateLimitError):
-                        _rest(model, e)
+                    _rest(model, e)
                     log.info("%s failed: %s", model, type(e).__name__)
         raise failure or _resting[settings.llm_models[0]][1]
     finally:
@@ -207,8 +241,8 @@ async def _stop(running: dict) -> list[str]:
 
 async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict]:
     text, calls, finish, used = "", {}, None, None
-    stream = await client().chat.completions.create(
-        model=model, messages=messages, tools=tools, temperature=0.2, stream=True,
+    stream = await client(model).chat.completions.create(
+        model=model, messages=_for_provider(model, messages), tools=tools, temperature=0.2, stream=True,
         stream_options={"include_usage": True},
     )
     async for chunk in stream:
