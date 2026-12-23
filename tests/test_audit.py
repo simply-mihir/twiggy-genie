@@ -1,6 +1,7 @@
 """One test per finding of the December 2026 audit: wording, lost answers, limits and housekeeping."""
 
 import asyncio
+import itertools
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -40,6 +41,26 @@ def test_every_way_to_say_a_price_limit(text, want):
 ])
 def test_every_way_to_say_a_time_limit(text, want):
     assert understand.read(text).max_eta == want
+
+
+LIMITS = ["under ₹300", "300 ke andar", "300 tak", "max 300", "budget 300", "teen sau ke andar", "₹300 se kam", "less than three hundred", "300 rupees or less", ""]
+ALLERGIES = [("moongfali se allergy hai", {"peanut"}), ("I am allergic to peanuts and milk", {"peanut", "dairy"}), ("egg allergy", {"egg"}), ("no nuts please", {"peanut", "tree_nut"}),
+             ("nothing with soy in it", {"soy"}), ("kaju aur doodh se allergy hai", {"tree_nut", "dairy"}), ("gluten free", {"gluten"}), ("मुझे अंडे से एलर्जी है", {"egg"}), ("", set())]
+TIMES = ["in 30 minutes", "30 min mein", "aadhe ghante mein", ""]
+
+
+def test_limits_and_allergies_survive_each_other_in_any_order():
+    wrong = []
+    for dish, limit, (allergy, avoid), when in itertools.product(["kuch teekha", "masala dosa"], LIMITS, ALLERGIES, TIMES):
+        for order in itertools.permutations([p for p in (dish, limit, allergy, when) if p]):
+            for sep in (", ", " "):
+                if sep == " " and allergy and order[-1] != allergy:
+                    continue  # run together, only a closing allergy is clearly its own phrase
+                msg = understand.read(sep.join(order))
+                got = (msg.max_total, set(msg.allergens), msg.max_eta)
+                if got != (300 if limit else None, avoid, 30 if when else None) or msg.unlabelled:
+                    wrong.append((sep.join(order), got, msg.unlabelled))
+    assert not wrong, (len(wrong), wrong[:12])
 
 
 def test_a_clock_time_becomes_minutes(monkeypatch):
@@ -138,6 +159,14 @@ def test_a_limit_in_thousands_is_enforced():
     assert not [e for e in c.events if e["type"] == "preview" and e["preview"]["total"] > 1500]
     c.say("yes")
     assert all(o["total"] <= 1500 for o in c.orders)
+
+
+def test_a_hinglish_limit_next_to_an_allergy_holds_to_the_end():
+    c = Chat(diet="veg")
+    c.say("kuch teekha 300 ke andar, moongfali se allergy hai")
+    c.say("haan")
+    c.say("haan")
+    assert len(c.orders) == 1 and c.orders[0]["total"] <= 300
 
 
 def test_usual_from_a_named_restaurant():

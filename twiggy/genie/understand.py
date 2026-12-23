@@ -247,10 +247,13 @@ def _cut(text: str, m: re.Match) -> str:
     return f"{text[:m.start()]} . {text[m.end():]}"
 
 
+_POSTPOSITIONS = {"andar", "under", "wala", "wali"}  # "andar" is not a misspelt "anda"
+
+
 def _allergen(word: str) -> tuple[str, ...]:
     """What an allergy word stands for, forgiving a typo: 'penuts' is peanut."""
     key = re.sub(r"[ -]", "_", word).replace("shell_fish", "shellfish").replace("sea_food", "seafood")
-    if key not in ALLERGEN_ALIASES and len(key) > 4 and (near := get_close_matches(key, ALLERGEN_ALIASES, 1, 0.84)):
+    if key not in ALLERGEN_ALIASES and len(key) > 4 and stem(word) not in _FILLER | _POSTPOSITIONS and (near := get_close_matches(key, ALLERGEN_ALIASES, 1, 0.84)):
         key = near[0]
     return ALLERGEN_ALIASES.get(key, ())
 
@@ -372,6 +375,24 @@ def read(text: str) -> Message:
     rest = _NOT_ALLERGIC.sub(" . ", normalize(text))
     rest = re.sub(rf"\b({_ALLERGEN})less\b", r"no \1 , ", rest)  # eggless
 
+    # Limits come first: "300 ke andar, moongfali se allergy" must not lose its "ke andar" to the list of allergies.
+    if m := _BY_CLOCK.search(rest):
+        msg.max_eta = _minutes_until(int(m[1] or m[4]), int(m[2] or 0), m[3] or m[5])
+        rest = _cut(rest, m)
+    for rx in _MAX_ETA:
+        if m := rx.search(rest):
+            v = m.group(1)
+            hours = {"an": 1, "one": 1, "ek": 1, "half an": 0.5, "half a": 0.5, "half": 0.5, "aadhe": 0.5, "adhe": 0.5}.get(v) or float(v)
+            in_hours = rx.groups > 1
+            msg.max_eta = round((hours + (0.5 if m.group(2) else 0)) * 60) if in_hours else int(v)
+            rest = _cut(rest, m)
+            break
+    for rx in _MAX_TOTAL:
+        if m := rx.search(rest):
+            msg.max_total = int(m.group(1).replace(",", ""))
+            rest = _cut(rest, m)
+            break
+
     found: set[str] = set()
     unlabelled: list[str] = []
     if _CELIAC.search(rest):
@@ -413,27 +434,10 @@ def read(text: str) -> Message:
     for rx, _ in _UNCHECKABLE:
         rest = rx.sub(" . ", rest)
 
-    if m := _BY_CLOCK.search(rest):
-        msg.max_eta = _minutes_until(int(m[1] or m[4]), int(m[2] or 0), m[3] or m[5])
-        rest = _cut(rest, m)
-    for rx in _MAX_ETA:
-        if m := rx.search(rest):
-            v = m.group(1)
-            hours = {"an": 1, "one": 1, "ek": 1, "half an": 0.5, "half a": 0.5, "half": 0.5, "aadhe": 0.5, "adhe": 0.5}.get(v) or float(v)
-            in_hours = rx.groups > 1
-            msg.max_eta = round((hours + (0.5 if m.group(2) else 0)) * 60) if in_hours else int(v)
-            rest = _cut(rest, m)
-            break
     if m := _AT_LEAST.search(rest):
         msg.min_rating = min(float(m[1] or m[2] or m[3]), 5)
         rest = _cut(rest, m)
     rest = _STARS.sub(" . ", rest)
-    for rx in _MAX_TOTAL:
-        if m := rx.search(rest):
-            msg.max_total = int(m.group(1).replace(",", ""))
-            rest = _cut(rest, m)
-            break
-
     each = _EACH.search(rest) if msg.max_total else None
     if each:
         rest = _cut(rest, each)

@@ -141,7 +141,9 @@ The run after that lost **#17** to a reply that broke off after "Chinese dishes"
 
 To check the fixes on wording they were not written for, 30 new conversations were written before running any of them (`evals/conversations.json`). The first run scored 21 with the rule planner and 25 with Gemini, with no violations. Most rule-planner misses had one cause: everyday words such as "feed" or "grandmother" were searched for as dishes. Now words it cannot place are dropped, and it says so.
 
-In the evals and those conversations, no safety rule broke: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
+A last check on the live site, while Gemini's quota was used up, found one that every eval had missed: "kuch teekha 300 ke andar, moongfali se allergy hai" was previewed at ₹343 and ordered on a yes. The rule planner's allergy list had swallowed "ke andar", and with it the limit. Limits are now read before allergies, and a test reads every limit, allergy and time phrasing together, in every order.
+
+Apart from that one, no safety rule broke: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
 
 ## Scaling, and known limits
 
