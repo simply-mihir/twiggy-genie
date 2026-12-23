@@ -59,6 +59,8 @@ For your own account, open **Profile** in the web app and choose **Create token*
 {"mcpServers": {"twiggy": {"url": "https://twiggy-genie-dgei.onrender.com/mcp", "headers": {"Authorization": "Bearer YOUR_TOKEN"}}}}
 ```
 
+Cursor may leave a new project server off: open Settings, then the MCP list, and switch **twiggy** on. It should show 11 tools.
+
 **Claude Desktop**, through the `mcp-remote` bridge:
 
 ```json
