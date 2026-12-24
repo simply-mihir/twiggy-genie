@@ -282,6 +282,9 @@ def fake_llm(monkeypatch):
         if isinstance(step, int):
             message = state.get("says", "down")
             return JSONResponse({"error": {"message": message}}, status_code=step)
+        if not asked.get("stream") and not isinstance(step, str):  # asked for one line, but the test's script is about tools
+            state["script"].insert(0, step)
+            step = "MORE"
         if not asked.get("stream"):
             return {"id": "x", "object": "chat.completion", "created": 0, "model": "fake", "usage": {"prompt_tokens": 9, "completion_tokens": 3, "total_tokens": 12},
                     "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": step}}]}

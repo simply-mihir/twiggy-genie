@@ -8,7 +8,7 @@ import itertools
 import re
 from dataclasses import replace
 
-from ..services.catalog import described, left_out, tokens
+from ..services.catalog import answers_to, left_out, tokens
 from . import understand as u
 from .normalize import normalize
 from .phrases import say
@@ -29,7 +29,7 @@ NO_DISH = {"name": "", "veg_type": "nonveg", "spice_level": 0}  # matches nothin
 
 def wanted(msg: Message, d: dict, cuisine: str = "") -> bool:
     """Whether a menu dish is what this message describes. Safety is the server's business, not decided here."""
-    return (set(msg.words) <= described(d["name"]) | _tokens(cuisine) and not left_out(d["name"], msg.without, msg.words)
+    return (set(msg.words) <= answers_to(d["name"], cuisine) and not left_out(d["name"], msg.without, msg.words)
             and (msg.dish_diet != "veg" or d["veg_type"] == "veg")
             and (msg.max_spice is None or d["spice_level"] <= msg.max_spice)
             and (msg.min_spice is None or d["spice_level"] >= msg.min_spice))
@@ -83,6 +83,8 @@ class RulePlanner:
         if items:
             if kind == "order" and any(map(u.is_food_word, msg.words)) and self._line(msg.without, only_named=True):
                 kind = "swap"  # "naan nahi, roti chahiye"
+            if kind == "keep":
+                return await self._keep_only(msg)
             if kind == "swap":
                 return await self._swap(msg)
             if kind == "order" and (msg.allergens or msg.diet) and not msg.words:
@@ -142,7 +144,28 @@ class RulePlanner:
 
     async def facts(self, msg: Message) -> str:
         """What it costs, how long it takes, what a place has. Nothing is added; a yes then takes the first one."""
-        if not msg.restaurant:
+        if u.asks_last_time(msg.text):
+            past = [o for o in (await self.act("get_past_orders", {"limit": 3})).data.get("orders", []) if o.get("items")]
+            if not past:
+                return self.say("no_past")
+            what = "; ".join(f"{', '.join(f'{i['quantity']} × {i['name']}' for i in o['items'])} from {o['restaurant_name']} (₹{o['total']})" for o in past)
+            return self.say("past", what=what)
+        if u.asks_nutrition(msg.text):
+            food = [w for w in msg.words if u.is_food_word(w) and w != "healthy"]
+            shown = [i for i in self.cart["items"] if not food or self._line(food, only_named=True) == i]
+            if not shown and food:
+                found = await self.search(replace(msg, words=food, uncheckable=[]), 1, limit=1)
+                shown = [h["dishes"][0] for h in found.get("restaurants", []) if found["match"] == "exact"]
+                if shown and not self.cart["items"]:
+                    self.state["offer"] = {"dish_id": shown[0]["id"], "quantity": msg.quantity or 1, "replace_cart": False}
+            said = " ".join([self.say("no_nutrition"), *(self.say("known", what=d["name"], spice=d["spice_level"]) for d in shown[:3])])
+            return f"{said} {self.say('shall_i_add', what=shown[0]['name'])}" if "offer" in self.state else said
+        if u.asks_popular(msg.text, msg):
+            found = await self.search(replace(msg, words=[]), 1, limit=3)
+            picks, key, named = [(h["dishes"][0], h["name"]) for h in found.get("restaurants", [])], "top_rated", {}
+            if not picks:
+                return self.say("ask_dish")
+        elif not msg.restaurant:
             found = await self.search(msg, 1, limit=3)
             if not found.get("restaurants") or found["match"] != "exact":
                 return await self._order(msg)  # it can only say why not, and what there is instead
@@ -205,15 +228,15 @@ class RulePlanner:
             if fits:
                 break
         menu, picks = first or (menu, [])
-        added, left = [], []
+        added, left = {}, []  # by name: two wishes may end in the same dish
         for m, best in zip(dishes, picks or [None] * len(dishes), strict=True):
             if best and (await self.act("add_to_cart", {"dish_id": best["id"], "quantity": m.quantity or 1})).ok:
-                added.append(f"{m.quantity or 1} × {best['name']}")
+                added[best["name"]] = added.get(best["name"], 0) + (m.quantity or 1)
             else:
                 left.append(" ".join(m.words))
         if not added:
             return self.say("several_apart", what=(" aur " if self.hinglish else " and ").join(left))
-        return self.say("several_part" if left else "several", restaurant=menu["restaurant"]["name"], what=", ".join(added), rest=", ".join(left))
+        return self.say("several_part" if left else "several", restaurant=menu["restaurant"]["name"], what=", ".join(f"{n} × {name}" for name, n in added.items()), rest=", ".join(left))
 
     def _together(self, dishes: list[Message], menu: dict) -> tuple[list[dict | None], bool]:
         """The best rated dish for each wish, within what they may cost together. If nothing is, the cheapest, and False."""
@@ -266,6 +289,16 @@ class RulePlanner:
         done = self.say("removed", what=line["name"])
         return done if r.data.get("items") else f"{done} {self.say('now_empty')}"
 
+    async def _keep_only(self, msg: Message) -> str:
+        foods = [w for w in [*msg.words, *msg.without] if u.is_food_word(w)]
+        kept = [i for i in self.cart["items"] if {t for w in foods for t in _tokens(w)} & _tokens(i["name"])]
+        if not kept:
+            return f"{self.say('not_in_cart', what=' '.join(foods))} {self._describe_cart()}" if foods else self._which()
+        out = [i for i in self.cart["items"] if i not in kept]
+        for i in out:
+            await self.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
+        return self.say("removed", what=", ".join(i["name"] for i in out)) if out else self._describe_cart()
+
     async def _recheck(self, msg: Message, veg: bool = False) -> str:
         """"Yes, but no nuts" with food in the cart is about that food, not a wish for one more dish."""
         lines = list(self.cart["items"])
@@ -302,9 +335,11 @@ class RulePlanner:
         if not line:
             return self._which()
         menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})
-        options = [d for d in menu.data.get("dishes", []) if d["name"].split(" (")[0] != line["name"].split(" (")[0]]
+        base = line["name"].split(" (")[0]
+        compared = bool(msg.max_spice or msg.min_spice or u.CHEAPER.search(t) or u.FASTER.search(t))  # the same dish, but milder, is the best answer to "less spicy"
+        options = [d for d in menu.data.get("dishes", []) if d["id"] != line["dish_id"] and (d["name"].split(" (")[0] != base or compared and d["name"] != line["name"])]
         if not new.words:  # "something else": not what they had, nor what they already turned down
-            passed = self.state["passed"] = list(dict.fromkeys([*self.state.get("passed", []), line["name"].split(" (")[0]]))[-20:]
+            passed = self.state["passed"] = list(dict.fromkeys([*self.state.get("passed", []), *([] if compared else [base])]))[-20:]
             options = [d for d in options if d["name"].split(" (")[0] not in passed]
             wish = self.state.get("wish", {})  # they asked for something mild, and still want it
             if msg.min_spice is None and msg.max_spice is None:
@@ -332,7 +367,13 @@ class RulePlanner:
         def far(d: dict) -> bool:  # "something else" than a mild idli is not the hottest curry there is
             return bool(was) and not (new.words or msg.min_spice or msg.max_spice) and (
                 abs(d["spice_level"] - was["spice_level"]) > 2 or was["veg_type"] == "veg" and d["veg_type"] == "nonveg")
-        best = min(options, key=lambda d: (far(d), -d["rating"], abs(d["price"] - line["unit_price"])))
+
+        def kin(d: dict) -> int:  # paneer that is too hot should become milder paneer, if there is any
+            return 0 if not compared or new.words else 0 if d["name"].split(" (")[0] == base else 1 if _tokens(d["name"]) & _tokens(base) - {"masala", "special"} else 2
+        best = min(options, key=lambda d: (far(d), kin(d), -d["rating"], abs(d["price"] - line["unit_price"])))
+        if msg.max_spice and line["spice_level"] <= 2 and kin(best) == 2 and len(self.cart["items"]) == 1:
+            self.state["offer"] = {"dish_id": best["id"], "quantity": line["quantity"], "replace_cart": True}
+            return self.say("already_mild", old=line["name"], before=line["spice_level"], new=best["name"], spice=best["spice_level"], price=best["price"])
         # Add first: if that fails, the user still has what they had.
         added = await self.act("add_to_cart", {"dish_id": best["id"], "quantity": line["quantity"]})
         if not added.ok:

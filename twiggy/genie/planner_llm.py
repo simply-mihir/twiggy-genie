@@ -66,7 +66,7 @@ RESTATE = """You turn what someone typed to an Indian food delivery app (English
 Keep every dish, restaurant, number and quantity they gave. Do not add anything they did not say: a food, festival, illness or person mentioned in passing is not a requirement. If there is no requirement, just say the order plainly, or "anything". If eaters differ, give each a dish: "1 biryani and 1 veg biryani".
 Examples: "moo juice and I are enemies lol, noodles" -> noodles, no dairy. "saas aa rahi hai, she never touches meat" -> anything, vegetarian. "my cab lands in 25, biryani" -> biryani, in 25 minutes. "Eid mubarak! two biryanis" -> 2 biryani."""
 _RESTATE_S = 4  # all the time it gets: the rules are waiting to answer
-_LINE_S = 1.5  # for one model while there is another to ask; most take half a second
+_LINE_S = 1.5  # then another model is asked as well; most take half a second
 
 
 _NOISE = {"open_hours", "price_band", "distance_km", "travel_minutes", "is_open", "city", "applied", "safe_for_user",
@@ -347,7 +347,7 @@ _PERIODS = {"minute": 60, "hour": 3600, "day": 86400}
 _RESTATE_TOKENS = 750
 
 
-def _fits_a_little(model: str) -> bool:
+def _fits_a_little(model: str, tokens: int = _RESTATE_TOKENS) -> bool:
     """Refused for its size, or used up? Groq says "tokens per day (TPD): Limit 200000, Used 198388", and what is used comes back steadily."""
     rest = _rests_for(model)
     if not rest or settings.llm_provider(model).per_minute or not isinstance(_resting[model][1], RateLimitError):
@@ -357,7 +357,7 @@ def _fits_a_little(model: str) -> bool:
         return rest <= 60
     limit, used = int(said[2]), int(said[3])
     since = time.monotonic() - _refused[model]
-    return limit - used + limit / _PERIODS[said[1]] * since >= _RESTATE_TOKENS
+    return limit - used + limit / _PERIODS[said[1]] * since >= tokens
 
 
 def only_backups() -> bool:
@@ -391,41 +391,74 @@ async def restate(text: str, usage: Usage) -> str | None:
 
 
 async def _ask_for_a_line(text: str, usage: Usage) -> str | None:
+    line = await one_line([{"role": "system", "content": RESTATE + "\nAnswer with that one line and nothing else."},
+                           {"role": "user", "content": without_contacts(text)}], usage, _RESTATE_TOKENS)
+    return line if line and len(line) <= 200 else None
+
+
+async def one_line(messages: list[dict], usage: Usage, tokens: int) -> str | None:
+    """A short answer to a short question. One model at a time, but a slow one gets company, and the first good answer counts."""
     models = _models()
     awake = sorted((m for m in models if not _rests_for(m) and (m in settings.llm_backups or not settings.llm_backups)), key=_is_slow)
     # Whoever does not count tokens first, then those with too few left for anything longer.
     plenty = [m for m in awake if settings.llm_provider(m).per_minute]
-    candidates = [*plenty, *(m for m in models if _fits_a_little(m)), *(m for m in awake if m not in plenty)]
+    waiting = [*plenty, *(m for m in models if _fits_a_little(m, tokens)), *(m for m in awake if m not in plenty)]
+    running: dict[asyncio.Task, str] = {}
     try:
         async with asyncio.timeout(_RESTATE_S):
-            for i, model in enumerate(candidates):
-                size = {k: 300 if k in ("max_completion_tokens", "max_tokens") else v for k, v in _short(model).items()}
-                try:
-                    async with asyncio.timeout(_LINE_S if i + 1 < len(candidates) else None):
-                        r = await _asking(model).chat.completions.create(model=model, temperature=0, **size, messages=[
-                            {"role": "system", "content": RESTATE + "\nAnswer with that one line and nothing else."},
-                            {"role": "user", "content": without_contacts(text)}])
-                except TimeoutError:
-                    log.info("%s is slow to restate", model)
-                    _stalled(model)
-                    continue
-                except APIError as e:
-                    log.info("%s could not restate: %s", model, _reason(e))
-                    if not _rests_for(model):
-                        _rest(model, e)
-                    elif isinstance(e, RateLimitError):  # keeps the end of its rest, but now we know what is left
-                        _resting[model], _refused[model] = (_resting[model][0], e), time.monotonic()
-                    continue
-                if r.usage:
-                    usage.input += r.usage.prompt_tokens or 0
-                    usage.output += r.usage.completion_tokens or 0
-                line = (r.choices[0].message.content or "").strip() if r.choices else ""
-                if line and "\n" not in line and len(line) <= 200 and not _LEAK.search(line):
-                    usage.models.add(model)
-                    return line
+            while waiting or running:
+                newest = None
+                if waiting:
+                    newest = waiting.pop(0)
+                    running[asyncio.ensure_future(_one_answer(newest, messages))] = newest
+                started = time.monotonic()
+                while running:
+                    done, _ = await asyncio.wait(running, timeout=max(_LINE_S - (time.monotonic() - started), 0) if waiting else None,
+                                                 return_when=asyncio.FIRST_COMPLETED)
+                    if not done:
+                        log.info("%s is slow with its line", newest)
+                        _stalled(newest)
+                        break
+                    for task in done:
+                        model = running.pop(task)
+                        if line := _line_from(task, model, usage):
+                            if model == newest and time.monotonic() - started < _LINE_S:
+                                _stalls.pop(model, None)
+                            return line
+                    if waiting and newest not in running.values():
+                        break  # it failed: ask the next one now
     except TimeoutError:
-        log.info("nobody restated the message in time")
+        log.info("nobody answered with a line in time")
+    finally:
+        for task in running:
+            task.cancel()
+        await asyncio.gather(*running, return_exceptions=True)
     return None
+
+
+async def _one_answer(model: str, messages: list[dict]):
+    size = {k: 300 if k in ("max_completion_tokens", "max_tokens") else v for k, v in _short(model).items()}
+    return await _asking(model).chat.completions.create(model=model, temperature=0, messages=messages, **size)
+
+
+def _line_from(task: asyncio.Task, model: str, usage: Usage) -> str | None:
+    try:
+        r = task.result()
+    except APIError as e:
+        log.info("%s gave no line: %s", model, _reason(e))
+        if not _rests_for(model):
+            _rest(model, e)
+        elif isinstance(e, RateLimitError):  # keeps the end of its rest, but now we know what is left
+            _resting[model], _refused[model] = (_resting[model][0], e), time.monotonic()
+        return None
+    if r.usage:
+        usage.input += r.usage.prompt_tokens or 0
+        usage.output += r.usage.completion_tokens or 0
+    line = (r.choices[0].message.content or "").strip() if r.choices else ""
+    if not line or "\n" in line or _LEAK.search(line):
+        return None
+    usage.models.add(model)
+    return line
 
 
 async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict | None]:

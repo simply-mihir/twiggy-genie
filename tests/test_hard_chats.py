@@ -308,10 +308,10 @@ def test_bring_it_back(auto):
 
 def test_an_open_wish_takes_the_model_one_step(lines):
     top = Mcp(eval_token()).call("search_restaurants")["restaurants"][0]["dishes"][0]["id"]
-    lines["script"] = ["anything", [("add_to_cart", {"dish_id": top, "why": "A crisp hug for a bad day."})]]
+    lines["script"] = ["anything", f"PICK {top} x1 | a hug for a bad day"]
     c = Chat("auto")
     reply = c.say("bro I got dumped, feed me my feelings")
-    assert len(lines["seen"]) == 2 and "Shall I place this order?" in reply
+    assert len(lines["seen"]) == 2 and "Shall I place this order?" in reply and "A hug for a bad day." in reply
 
 
 @pytest.mark.parametrize("text", ["has it left yet?", "did my food come?", "has the rider picked it up", "khana aa gaya kya", "how far is it", "any update"])

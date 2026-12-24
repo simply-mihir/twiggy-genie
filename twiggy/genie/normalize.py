@@ -160,6 +160,7 @@ def normalize(text: str) -> str:
     t = unicodedata.normalize("NFKC", text).lower().replace("’", "'").replace("‘", "'")
     t = re.sub("[\u200b-\u200f\u2060\ufe0f\U0001f3fb-\U0001f3ff]", "", t)  # invisible marks and skin tones
     t = re.sub(r"\b(is|are|was)n'?t\b", r"\1 not", t)
+    t = re.sub(r"\bfrom the (?:sea|ocean)\b", "seafood", t)
     for sign, word in _THUMBS.items():
         t = t.replace(sign, word)
     t = "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() and unicodedata.digit(c, None) is not None else c for c in t)

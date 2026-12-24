@@ -47,10 +47,18 @@ MADE_OF = {k: frozenset(v.split()) for k, v in {
     "fried": "fry vada manchurian bhature puri jamun pakora samosa", "dessert": "brownie custard jamun chikki rasmalai"}.items()}
 
 
+_FROM_THE_SEA = frozenset("prawn crab fish lobster squid".split())
+
+
 def described(name: str) -> set[str]:
     """The words a dish answers to: those in its name, and "crispy" for what is fried."""
     words = set(tokens(name))
-    return words | {"crispy"} if words & MADE_OF["fried"] else words
+    return words | ({"crispy"} if words & MADE_OF["fried"] else set()) | ({"seafood"} if words & _FROM_THE_SEA else set())
+
+
+def answers_to(name: str, cuisine: str) -> set[str]:
+    """A dish is found by its place's cuisine too, but the veg thali of a seafood place is not seafood."""
+    return described(name) | set(tokens(cuisine)) - {"seafood"}
 
 
 def left_out(name: str, without: list[str], wanted: list[str] | tuple = ()) -> bool:
@@ -274,7 +282,7 @@ def search(
     scores: dict[str, int] = {}
     if wanted:
         for d in dishes:
-            hay = described(d.name) | set(tokens(d.restaurant.cuisine))
+            hay = answers_to(d.name, d.restaurant.cuisine)
             if _names_restaurant(set(wanted) & set(tokens(d.restaurant.name))):
                 hay |= set(tokens(d.restaurant.name))
             scores[d.id] = sum(w in hay for w in wanted)
