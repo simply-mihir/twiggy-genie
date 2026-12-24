@@ -149,7 +149,7 @@ def test_no_model_learns_where_someone_lives(four):
     c.say("is the biryani at Chaat Hub 1 any good for my gran?")
     assert len(four["seen"]) >= 2
     sent = str([r["messages"] for r in four["seen"]])
-    assert "to their address" in sent and c.user.address not in sent and c.user.id not in sent
+    assert "shown as an order to confirm" in sent and "Total ₹" not in sent and c.user.address not in sent and c.user.id not in sent
 
 
 def test_each_provider_gets_the_settings_it_knows(four):

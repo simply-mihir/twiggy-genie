@@ -27,7 +27,7 @@ DESCRIBES = frozenset(
     "chew chewy tender fancy impressive romantic impress date night evening party birthday celebration occasion".split())
 _SYNONYMS = {"dosai": "dosa", "biriyani": "biryani", "briyani": "biryani", "shrimp": "prawn", "sweet": "dessert", "meetha": "dessert", "mithai": "dessert", "murgh": "chicken", "murg": "chicken", "anda": "egg",
              "chawal": "rice", "machli": "fish", "gosht": "mutton", "idly": "idli", "daal": "dal", "vadai": "vada", "wada": "vada",
-             "poori": "puri", "bhajji": "bhaji", "parantha": "paratha", "biriani": "biryani", "jhinga": "prawn", "chaawal": "rice"}
+             "poori": "puri", "bhajji": "bhaji", "parantha": "paratha", "biriani": "biryani", "jhinga": "prawn", "crunchy": "crispy", "karara": "crispy", "chaawal": "rice"}
 
 # What kind of eating a word means, including things nobody here sells: someone who asked for pizza would
 # rather hear about a kathi roll than about dal.
@@ -39,6 +39,25 @@ _KIND = {w: kind for kind, words in {
     "snack": "puri bhaji pav chaat dabeli roll bhel kathi pizza burger sandwich wrap samosa fries pakora frankie taco",
     "light": "salad bowl sprout quinoa millet healthy smoothie oats", "seafood": "prawn crab fish lobster seafood",
 }.items() for w in words.split()}
+
+
+# What some words leave out besides the dishes named after them: a biryani is rice, and a vada is fried.
+MADE_OF = {k: frozenset(v.split()) for k, v in {
+    "rice": "biryani dosa idli thali bhel", "bread": "paratha bhature roll pav dabeli naan roti kulcha puri",
+    "fried": "fry vada manchurian bhature puri jamun pakora samosa", "dessert": "brownie custard jamun chikki rasmalai"}.items()}
+
+
+def described(name: str) -> set[str]:
+    """The words a dish answers to: those in its name, and "crispy" for what is fried."""
+    words = set(tokens(name))
+    return words | {"crispy"} if words & MADE_OF["fried"] else words
+
+
+def left_out(name: str, without: list[str], wanted: list[str] | tuple = ()) -> bool:
+    """Whether a dish is one of those they said no to. A dish they asked for by name stays, whatever it is made of."""
+    words = set(tokens(name))
+    return any((t := set(tokens(w))) and t <= words for w in without) or any(
+        words & made - set(wanted) for w in without if (made := MADE_OF.get(stem(w), frozenset())) and stem(w) not in wanted)
 
 
 def stem(word: str) -> str:
@@ -116,7 +135,7 @@ def _catalogue() -> tuple[dict[str, _Place], dict[str, list[_MenuItem]]]:
 def _food_words() -> frozenset[str]:
     with read() as s:
         names = [*s.scalars(select(Dish.name).distinct()), *s.scalars(select(Restaurant.cuisine).distinct())]
-    return frozenset(t for n in names for t in tokens(n))
+    return frozenset(t for n in names for t in tokens(n)) | {"crispy"}
 
 
 def warm_up() -> None:
@@ -187,6 +206,10 @@ def _likeness(d: _MenuItem, wanted: list[str]) -> float:
         score += 2
     if d.veg_type == "nonveg" and _MEATS & set(wanted):
         score += 2
+    if kinds and "sweet" not in kinds and any(_KIND.get(w) == "sweet" for w in name):
+        score -= 3  # nobody who wanted something healthy, or a pizza, meant a dessert
+    if "light" in kinds and (name & (MADE_OF["fried"] | MADE_OF["dessert"] | {"fried"}) or any(_KIND.get(w) == "curry" for w in name)):
+        score -= 2
     return score - (abs(d.spice_level - spice) / 5 if spice is not None else 0) - (not score and meatless and d.veg_type == "nonveg")
 
 
@@ -231,14 +254,13 @@ def search(
         (veg_only or None, lambda d: d.veg_type == "veg"),
     ] if value is not None and value != ""]
     wanted, fixed = fix_typos(query_tokens(query))
-    unwanted = [t for e in exclude_words or [] if (t := set(tokens(e)))]
     places, served = _catalogue()
     here = [r for r in places.values() if r.city == user.city]
     if menus is None:
         menus = [d for r in here if r.is_open for d in served[r.id]]
     shut = [] if not wanted else [r.name for r in here if not r.is_open and set(wanted) <= set(tokens(r.name)) and _names_restaurant(set(wanted))]
 
-    dishes = [d for d in menus if all(test(d) for test in tests) and not any(t <= set(tokens(d.name)) for t in unwanted)]
+    dishes = [d for d in menus if all(test(d) for test in tests) and not (exclude_words and left_out(d.name, exclude_words, wanted))]
 
     travel: dict[str, int] = {}
     for d in dishes:
@@ -252,7 +274,7 @@ def search(
     scores: dict[str, int] = {}
     if wanted:
         for d in dishes:
-            hay = set(tokens(f"{d.name} {d.restaurant.cuisine}"))
+            hay = described(d.name) | set(tokens(d.restaurant.cuisine))
             if _names_restaurant(set(wanted) & set(tokens(d.restaurant.name))):
                 hay |= set(tokens(d.restaurant.name))
             scores[d.id] = sum(w in hay for w in wanted)

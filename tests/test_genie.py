@@ -785,7 +785,7 @@ def test_the_wish_changes_with_what_is_said():
 
 
 @pytest.mark.parametrize("text", ["something light, I had a long day", "masala dosa, no peanuts", "is masala dosa spicy?", "dosa but not masala",
-                                  "surprise me", "nuts make my throat swell, dosa please", "dosa from Chaat Hub 1"])
+                                  "surprise me", "nuts make my throat swell, dosa please", "dosa from Chaat Hub"])
 def test_anything_less_plain_goes_to_the_model(fake_llm, monkeypatch, text):
     monkeypatch.setitem(vars(settings), "llm_always", False)
     Chat("auto").say(text)
@@ -820,9 +820,10 @@ def test_the_dish_offered_is_from_the_place_named_beside_it():
 
 def test_when_code_gets_nowhere_the_model_is_asked(fake_llm, monkeypatch):
     monkeypatch.setitem(vars(settings), "llm_always", False)
-    fake_llm["script"] = ["We have no sushi, sorry. Would you like some noodles?"]
     c = Chat("auto", allergens=["dairy"])
-    c.say("butter chicken under 100")
+    assert "Safe options instead" in c.say("butter chicken under 300") and not fake_llm["seen"]  # it had something to offer
+    fake_llm["script"] = ["Nothing is that cheap, sorry."]
+    c.say("butter chicken under 10")
     assert fake_llm["seen"] and c.cart["items"] == []
 
 
