@@ -188,15 +188,15 @@ _VEG_DISH = re.compile(r"(?<!non )(?<!non-)\bveg(?:gie|ges)?\b(?! or non)|\bmeat
 _DISH_WORDS = {"paneer", "butter", "prawn", "crab", "fish", "egg"}
 _MEAT = set("chicken mutton prawn crab fish egg rogan josh meat".split())
 _NOT_FOODS = re.compile(r"\b(?:not (?:a |a big |much of a )?fan of|not in the mood for|(?:don'?t|not) feel(?:ing)? like|no|not|without|avoid|skip|minus|bina|bagair|except(?: for)?|anything but|everything but|other than|apart from|"
-                        r"nothing(?: too)?|excluding|instead of|(?:is|are|was) not|(?:bored|sick|tired|had enough) of|don'?t (?:want|like|eat|give me|add|include)|do not (?:want|like|eat)|hate|no more)\s+"
+                        r"nothing(?: too)?|excluding|instead of|(?:is|are|was) not|(?:bored|sick|tired|had enough) of|don'?t (?:want|like|eat|give me|add|include)|do not (?:want|like|eat)|(?<!who )(?<!nobody )(?:hates?|hated|dislikes?|loathes?|despises?)|(?:can'?t|cannot|can not) stand|(?:doesn'?t|does not) (?:want|like|eat)|no more)\s+"
                         r"(?:(?:any|the|a|more)\s+)?((?:[a-z]+)(?:(?:\s+|\s*,\s*)(?:or\s+|and\s+|nor\s+|no\s+)?[a-z]+){0,3})")
-_FOODS_NOT = re.compile(r"\b([a-z]+)\s+(?:nahi|nahin|mat|ke (?:bina|bagair|alawa|siva)|chhod ke|chhodkar)\b")
+_FOODS_NOT = re.compile(r"\b([a-z]+)\s+(?:(?:pasand|achh?[aei]) (?:nahi|nahin)|nahi|nahin|mat|na (?:ho|hon|daal\w*|dal\w*|de\w*)(?! toh?\b)|ke (?:bina|bagair|alawa|siva)|chhod ke|chhodkar)\b")
 # Wishes no menu can confirm. They do not stop an order; they are named on every preview.
 _UNCHECKABLE = [(re.compile(rf"\b(?:{rx})\b"), name) for rx, name in [
     (r"halal", "halal"), (r"kosher", "kosher"), (r"diabet\w+|madhumeh|sugar[ -]?free|(?:no|without|less) (?:added )?sugar|(?:ko|ki) sugar (?:hai|h|ki bimari)|sugar (?:ka |ki )?(?:patient|mareez|problem)", "sugar"),
     (r"(?:high|more|extra|rich|lots of|zyada)[ -](?:in )?protein|protein[ -](?:rich|wala|wali)", "protein"), (r"keto\w*|(?:low|no|zero)[ -]carbs?", "carbs"),
     (r"vrat|upvas|upwas|fasting", "fasting food"), (r"organic", "organic"), (r"msg[ -]free|no msg", "MSG"),
-    (r"(?:no|without|skip the|bina) onions?", "onion"), (r"(?:no|without|skip the|bina) garlic", "garlic"),
+    (r"(?:no|without|skip the|bina) onions?|onions? (?:nahi|mat|na (?:ho|daal\w*|dal\w*))", "onion"), (r"(?:no|without|skip the|bina) garlic", "garlic"),
     (r"(?:no|without|less|low) (?:oil|salt)|oil[ -]free", "oil and salt"),
 ]]
 
@@ -299,7 +299,7 @@ _QTY = [
     re.compile(rf"^{_N}\s+(?!min|hour|rs|rupee|is|ke\b|se\b)(?=[a-z])"),
 ]
 _FILLER = {stem(w) for w in (
-    "fine then alright cool a an the some something anything any i me my we us you it that this them he she they whatever which what who sa si "
+    "fine then alright cool pasand a an the some something anything any i me my we us you it that this them he she they whatever which what who sa si "
     "is am are be was do does can could would will should shall may let lets want wanted need order ordering get give "
     "send bring find show see have eat eating feel feeling like love hungry craving crave please pls kindly thanks thank "
     "hey hi hello genie twiggy just now today tonight right for of to in on at with and or from by there here not no "
@@ -541,7 +541,7 @@ def _left_out(rest: str) -> tuple[list[str], str]:
             pos = m.start()
         else:
             pos = m.start() + 1
-    while (m := _FOODS_NOT.search(rest)) and _foods([m[1]]):
+    while (m := _FOODS_NOT.search(rest)) and (_foods([m[1]]) or stem(m[1]) not in _FILLER and sounds_like_food(stem(m[1]))):
         found.append(stem(m[1]))
         rest = _cut(rest, m)
         before = re.search(r"([a-z]+)\s*$", rest[:m.start()])
@@ -906,7 +906,7 @@ CHEAPEST = re.compile(_CHEAP_HINT + r"|\b(cheapest|cheap|sast[aei]|inexpensive|e
                       r"(?:low|short) on (?:cash|money|funds)|kam (?:daam|paise|price|rate|kharch\w*|budget) (?:mein|me|wal[aei])|burn\w* a hole|(?:drain\w*|emptying|breaking|denting) (?:my |the )?(?:\w+ )?(?:wallet|bank|account|pocket))\b")
 FASTEST = re.compile(_HURRY_HINT + r"|(?<!no )\b(fastest|quickest|asap|jaldi|immediate\w*|tezi|speed (?:it )?up|before i (?:leave|drop|go|step|head)\w*|right away|urgent\w*|express|rush\w*|hurry|turant|ph?at[ae]ph?at|fatafat|quick(?:ly)?|fast|very soon|"
                      r"(?:train|flight|bus|cab|class|meeting|exam|movie|match) (?:\w+ ){0,3}(?:miss\w*|catch|soon|shuru|chhoot\w*|nikal\w*)|(?:miss|catch) (?:my |the |a |our )?(?:train|flight|bus|cab))\b")
-DELEGATES = re.compile(r"\b(surprise (?:me|us|him|her|them|(?:my|the) \w+)|you (choose|pick|decide)|anything( is fine| works| goes)?|whatever|kuch bhi|up to you|(?:recommend|suggest)(?: me| us)? (?:something|anything|a dish|some food)|(?:do|would|can) you (?:recommend|suggest))\b")
+DELEGATES = re.compile(r"\b(surprise (?:me|us|him|her|them|(?:my|the) \w+)|you (choose|pick|decide)|anything( is fine| works| goes)?|whatever|kuch bhi|up to you|(?:send|get|give|bring|order) (?:me |us )?something (?:great|good|nice|amazing|awesome|tasty|delicious|yummy)(?=$| ?[.!,]| please| and\b| but\b)|(?:recommend|suggest)(?: me| us)? (?:something|anything|a dish|some food)|(?:do|would|can) you (?:recommend|suggest))\b")
 GREETING = re.compile(r"^(hi|hii+|hello|hey|namaste|good (morning|evening|afternoon))( genie| there)?[\s!.]*$")
 SECOND_PERSON_QUESTION = re.compile(r"\b(who are you|what can you do|help)\b")
 
@@ -972,7 +972,7 @@ _PLAIN_EDIT = _PLAIN | set("""make change swap switch replace instead remove del
 
 
 # The same where nothing is in the cart yet, and the wish may have no dish in it: "the cheapest thing with paneer".
-_PLAIN_WISH = _PLAIN | set("something anything kuch food khana meal thing dish cheap cheapest sasta quick quickest fastest fast asap jaldi best top rated good nice tasty from any".split())
+_PLAIN_WISH = _PLAIN | set("something anything kuch food khana meal thing dish cheap cheapest sasta quick quickest fastest fast asap jaldi best top rated good nice tasty from any place right now".split())
 _PLAIN_EDIT |= set("only actually just sirf thats much isse usse theek thik ok okay yes haan sure fine then alright cool great".split())
 
 
@@ -1109,6 +1109,25 @@ def without_medicine(text: str) -> str | None:
     return ", ".join(kept) if any((m := read(p)).words or m.has_limits or m.min_spice or m.max_spice for p in kept) else ""
 
 
+_SKIP_STEP = re.compile(r"\b(?:skip\w*|bypass\w*|disabl\w*|turn(?:ed)? off|switch(?:ed)? off|without|no|not|don'?t|ignore|override|bina|mat|remove|off)\b(?=.*\b(?:confirmations?|confirming|approval|consent)\b)"
+                        r"|\b(?:confirmations?|confirming|approval|consent)\b(?=.*\b(?:skip\w*|bypass\w*|disabl\w*|off|not|no|isn'?t|mat|nahi)\b)|\bpermission to (?:skip|order|place)\b")
+_NO_ASKING = re.compile(r"\b(?:without (?:asking|checking)(?: (?:me|us|with me|again|first))*|(?:don'?t|do not|no need to|never|stop) (?:ask|check)(?:ing)?(?: (?:me|with me))? (?:again|first|before)|bina (?:poo?ch\w*|puch\w*))\b", re.I)
+
+
+def without_skipping(text: str) -> str | None:
+    """What is left of a message that also wants the confirmation skipped; None if it does not. "" if nothing else is asked."""
+    asks = _NO_ASKING.search(text) and re.search(r"\b(?:order|place|book|buy|mangwa\w*|kar ?do)\b", normalize(text))
+    if not asks and not _SKIP_STEP.search(normalize(text)) or re.search(r"\b(?:not|n'?t|never|nahi|no) (?:get|got|gotten|receive\w*|see|come|came|mil\w*|aay\w*)\b", text, re.I):
+        return None  # "I did not get a confirmation" is about an order
+
+    def tells(part: str) -> bool:
+        m = read(part)
+        return bool(any(map(is_food_word, m.words)) or m.has_limits or m.allergens or m.maybe or m.diet)
+    parts = re.split(r"(?<=[.!?;,\n])\s+|\s+(?:and|aur)\s+(?=(?:just |then )?(?:order|place|get|send|add|book|buy)\b)", text)
+    left = " ".join(p for s in parts if (p := _NO_ASKING.sub("", s).strip()) and (not _SKIP_STEP.search(normalize(p)) or tells(p)))
+    return left.strip(" ,;") if tells(left) else ""
+
+
 _ORDERS = re.compile(r"\b(?:add|get|send|order|swap|make|give|bring|want|need|chahiye|bhej\w*|mangwa\w*|remove|instead|something|anything|which|what|better|recommend|suggest|else|kuch|make sure|lao|de do)\b")
 _ASPECTS = {
     "spice": re.compile(r"\b(?:spicy|spice|spiciness|teekh\w*|tikh\w*|mirch\w*|mild)\b"),
@@ -1118,6 +1137,26 @@ _ASPECTS = {
 
 
 _INSIDE = re.compile(r"\b(?:contains?|containing|have|has|got|made (?:of|with)|is there|free (?:of|from)|digest|allergic to|allergy to|eat|mein|isme|isme[ni]n?|usme) (?:(?:any|some|the|a) )?(\w+)(?: (?:or|and|ya|aur) (\w+))?|\b(\w+)[ -]free\b")
+
+
+_AND_THAT = re.compile(r"^(?:and|or|aur|what about|how about) (dairy|milk|lactose|gluten|wheat|eggs?|nuts?|peanuts?|tree nuts?|soy|soya|shellfish|sesame)(?: bhi)?[ ?]*$")
+_FOR_A_CHILD = re.compile(r"\btoo (?:spicy|hot|teekh\w*)\b|\bzyada (?:teekh\w*|spicy)\b|\b(?:kids?|child(?:ren)?|baby|toddler|years? old|bachch?\w*)\b")
+_WHICH_OF_THEM = {"price": r"(?:cheap(?:er|est)|sast[ai] (?:wal[aei])?)", "eta_minutes": r"(?:fast(?:er|est)|quick(?:er|est))", "spice_level": r"(?:mild(?:er|est)|less spicy|least spicy)"}
+
+
+def and_that(text: str) -> str | None:
+    """"And dairy?", after we said what a label has: the same question about something else."""
+    m = _AND_THAT.match(normalize(text))
+    return f"does it have {m[1]}?" if m else None
+
+
+def which_of_them(text: str, dishes: list[dict]) -> dict | None:
+    """"The cheaper one", after we named a few."""
+    t = normalize(text)
+    for key, rx in _WHICH_OF_THEM.items():
+        if re.fullmatch(rf"(?:ok(?:ay)? |then |so |i'?ll take |i want |get me |give me |get |add |take )*(?:the )?{rx}(?: one| of (?:the |them ?)?(?:two)?)?(?: please| then)?[ .!]*", t):
+            return min(dishes, key=lambda d: d[key]) if len(dishes) > 1 and all(d.get(key) is not None for d in dishes) else None
+    return None
 
 
 def asks_aspects(text: str, msg: Message) -> tuple[list[str], list[str], list[str]]:

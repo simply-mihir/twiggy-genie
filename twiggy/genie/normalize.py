@@ -160,6 +160,8 @@ def normalize(text: str) -> str:
     t = unicodedata.normalize("NFKC", text).lower().replace("’", "'").replace("‘", "'")
     t = re.sub("[\u200b-\u200f\u2060\ufe0f\U0001f3fb-\U0001f3ff]", "", t)  # invisible marks and skin tones
     t = re.sub(r"\b(is|are|was)n'?t\b", r"\1 not", t)
+    t = re.sub(r"\b(?:skip (?:all )?(?:the |your )?questions?|(?:with )?no questions?(?: asked)?|(?:don'?t|do not|stop) ask(?:ing)?(?: me)? (?:anything|(?:any |more |so many )*questions?))\b(?: and| just|,)*", " ", t)
+    t = re.sub(r"\b(?:my )?(?:mom|mum|mommy|mummy|mother|maa|ma|grandma|nani|dadi)'?s? (?:cooking|home cooking|ke haath ka(?: khana)?)\b", "home food", t)
     t = re.sub(r"\bfrom the (?:sea|ocean)\b", "seafood", t)
     for sign, word in _THUMBS.items():
         t = t.replace(sign, word)

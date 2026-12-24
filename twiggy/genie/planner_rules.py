@@ -142,8 +142,8 @@ class RulePlanner:
         said = self.say("track", restaurant=order["restaurant_name"], status=order["status"].replace("_", " ").lower())
         return said if order["status"] in ("DELIVERED", "CANCELLED") else f"{said} {self.say('quoted', eta=order['eta_minutes'])}"
 
-    async def _about(self, msg: Message) -> str | None:
-        """How spicy it is, whether it is veg, what its label says: from the menu, about the cart or about the dishes they name."""
+    async def _about(self, msg: Message, named: list[dict] = ()) -> str | None:
+        """How spicy it is, whether it is veg, what its label says: from the menu, about the cart, the dishes they name, or those just named."""
         aspects, asked, food = u.asks_aspects(msg.text, msg)
         if not aspects:
             return None
@@ -157,6 +157,9 @@ class RulePlanner:
             dishes = [(h["dishes"][0], h["name"]) for h in found.get("restaurants", [])] if found["match"] == "exact" else []
         else:
             dishes = []
+            for n in [n for n in named if n.get("restaurant_id")][:3]:
+                menu = (await self.act("get_menu", {"restaurant_id": n["restaurant_id"], "only_safe": False})).data
+                dishes += [(d, n["restaurant"]) for d in menu.get("dishes", []) if d["id"] == n["id"]]
         if not dishes:
             return None
         said = []
@@ -173,6 +176,13 @@ class RulePlanner:
         fit = next(((d, p) for d, p in dishes if d.get("safe_for_user", True) and not set(asked) & set(d["allergens"])), None)
         if lines or not fit:
             return text
+        if "spice" in aspects and fit[0]["spice_level"] >= 3 and u._FOR_A_CHILD.search(normalize(msg.text)):  # do not offer what they fear is too hot
+            found = await self.search(replace(msg, words=food, max_spice=2, min_spice=None, dish_diet=None, quantity=None), 1, limit=1) if food else {}
+            mild = next(((h["dishes"][0], h["name"]) for h in found.get("restaurants") or found.get("alternatives", [])), None)
+            text = f"{text} {self.say('may_be_hot')}"
+            if not mild or mild[0]["spice_level"] > 2:
+                return text
+            fit = mild
         self.state["offer"] = {"dish_id": fit[0]["id"], "quantity": msg.quantity or 1, "replace_cart": False}
         return f"{text} {self.say('shall_i_add', what=_say_dish(*fit))}"
 
