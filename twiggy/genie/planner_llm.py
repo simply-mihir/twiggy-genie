@@ -147,7 +147,7 @@ def _rest(model: str, e: OpenAIError) -> None:
 def _reason(e: OpenAIError) -> str:
     """For the log: enough to tell a used-up quota from a busy server, without account ids or anything about a key."""
     status = getattr(e, "status_code", None)
-    said = "" if status in (None, 401, 403) else re.sub(r"\borg_\w+", "org", " ".join(str(getattr(e, "message", "")).split()))[:300]
+    said = "" if status in (401, 403) else re.sub(r"\borg_\w+", "org", " ".join(str(getattr(e, "message", "")).split()))[:300]
     return " ".join(str(x) for x in (type(e).__name__, status, said) if x)
 
 

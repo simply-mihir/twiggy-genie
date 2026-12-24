@@ -361,3 +361,9 @@ def test_cheap_after_a_list_means_the_cheapest_of_it():
     c.say("the cheap one")
     [got] = c.cart["items"]
     assert got["unit_price"] < 200
+
+
+def test_the_log_says_why_a_stream_broke(fake_llm, caplog):
+    fake_llm["script"] = ["stream error"]
+    Chat("auto").say("something for the monks next door")
+    assert "Failed to call a function" in caplog.text
