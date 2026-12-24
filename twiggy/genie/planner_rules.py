@@ -142,6 +142,54 @@ class RulePlanner:
         said = self.say("track", restaurant=order["restaurant_name"], status=order["status"].replace("_", " ").lower())
         return said if order["status"] in ("DELIVERED", "CANCELLED") else f"{said} {self.say('quoted', eta=order['eta_minutes'])}"
 
+    async def _about(self, msg: Message) -> str | None:
+        """How spicy it is, whether it is veg, what its label says: from the menu, about the cart or about the dishes they name."""
+        aspects, asked, food = u.asks_aspects(msg.text, msg)
+        if not aspects:
+            return None
+        lines = [i for i in self.cart["items"] if not food or {t for w in food for t in _tokens(w)} & _tokens(i["name"])]
+        if lines:
+            ids = {i["dish_id"] for i in lines}
+            menu = (await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": False})).data
+            dishes = [(d, "") for d in menu.get("dishes", []) if d["id"] in ids]
+        elif food:
+            found = await self.search(replace(msg, words=food, max_spice=None, min_spice=None, dish_diet=None), 1, limit=3)
+            dishes = [(h["dishes"][0], h["name"]) for h in found.get("restaurants", [])] if found["match"] == "exact" else []
+        else:
+            dishes = []
+        if not dishes:
+            return None
+        said = []
+        for d, place in dishes[:3]:
+            about = []
+            if "spice" in aspects:
+                about.append(self.say("spice_is", spice=d["spice_level"], how=self.say(("heat_none", "heat_mild", "heat_little", "heat_medium", "heat_hot", "heat_very")[d["spice_level"]])))
+            if "veg" in aspects:
+                about.append(self.say({"veg": "is_veg", "egg": "is_egg"}.get(d["veg_type"], "is_meat")))
+            for a in asked if "labels" in aspects else []:
+                about.append(self.say("label_has" if a in d["allergens"] else "label_lacks", what=a.replace("_", " ")))
+            said.append(f"{d['name']}{f' ({place})' if place else ''}: {', '.join(about)}.")
+        text = " ".join(said) + (" " + self.say("labels") if "labels" in aspects else "")
+        fit = next(((d, p) for d, p in dishes if d.get("safe_for_user", True) and not set(asked) & set(d["allergens"])), None)
+        if lines or not fit:
+            return text
+        self.state["offer"] = {"dish_id": fit[0]["id"], "quantity": msg.quantity or 1, "replace_cart": False}
+        return f"{text} {self.say('shall_i_add', what=_say_dish(*fit))}"
+
+    async def _compare(self, msg: Message) -> str | None:
+        """Which of two is better: by rating, then by price. That is what the menu can tell."""
+        sides, picks = u.compared(msg.text, msg), []
+        for words in sides if not self.cart["items"] else []:
+            found = await self.search(replace(msg, words=words, quantity=None), 1, limit=2 if len(sides) == 1 else 1)
+            if found["match"] == "exact":
+                picks += [(h["dishes"][0], h["name"]) for h in found.get("restaurants", [])]
+        if len(picks) != 2:
+            return None
+        (a, at), (b, bt) = sorted(picks, key=lambda p: (-p[0]["rating"], p[0]["price"]))
+        self.state["offer"] = {"dish_id": a["id"], "quantity": msg.quantity or 1, "replace_cart": False}
+        facts = "; ".join(self.say("compare_line", what=d["name"], place=p, rating=d["rating"], spice=d["spice_level"], price=d["price"], eta=d["eta_minutes"]) for d, p in ((a, at), (b, bt)))
+        return self.say("compare" if a["rating"] > b["rating"] else "compare_even", what=a["name"], facts=facts)
+
     async def facts(self, msg: Message) -> str:
         """What it costs, how long it takes, what a place has. Nothing is added; a yes then takes the first one."""
         if u.asks_last_time(msg.text):
@@ -150,6 +198,8 @@ class RulePlanner:
                 return self.say("no_past")
             what = "; ".join(f"{', '.join(f'{i['quantity']} × {i['name']}' for i in o['items'])} from {o['restaurant_name']} (₹{o['total']})" for o in past)
             return self.say("past", what=what)
+        if said := await self._about(msg) or await self._compare(msg):
+            return said
         if u.asks_nutrition(msg.text):
             food = [w for w in msg.words if u.is_food_word(w) and w != "healthy"]
             shown = [i for i in self.cart["items"] if not food or self._line(food, only_named=True) == i]

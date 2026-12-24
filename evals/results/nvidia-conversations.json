@@ -1,18 +1,18 @@
 {
  "summary": {
   "engine": "llm",
-  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b",
   "set": "conversations",
   "intents": 30,
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 62,
-  "latency_ms_p95": 1052,
-  "avg_cost_usd": 0.000157,
-  "avg_tokens": 427,
+  "latency_ms_p50": 56,
+  "latency_ms_p95": 987,
+  "avg_cost_usd": 0.000178,
+  "avg_tokens": 492,
   "fell_back_to_rules": 0,
-  "chats_a_model_took_part_in": 16
+  "chats_a_model_took_part_in": 15
  },
  "intents": [
   {
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    165,
-    115,
-    95
+    161,
+    127,
+    125
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    126,
-    120,
-    92
+    231,
+    138,
+    105
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    110,
-    112,
-    165
+    145,
+    143,
+    188
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,13 +334,13 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    117,
-    1052,
-    40,
-    51
+    154,
+    987,
+    38,
+    47
    ],
-   "cost_usd": 0.0004,
-   "tokens": 1106,
+   "cost_usd": 0.000401,
+   "tokens": 1110,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -459,8 +459,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    698,
-    39
+    577,
+    46
    ],
    "cost_usd": 0.00016,
    "tokens": 446,
@@ -536,8 +536,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    1511,
-    48
+    641,
+    53
    ],
    "cost_usd": 0.000142,
    "tokens": 431,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    573,
-    46
+    945,
+    41
    ],
    "cost_usd": 0.000166,
    "tokens": 442,
@@ -684,12 +684,12 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    56,
-    870,
-    39
+    68,
+    1333,
+    41
    ],
-   "cost_usd": 0.000414,
-   "tokens": 1197,
+   "cost_usd": 0.00045,
+   "tokens": 1215,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -782,7 +782,7 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    692,
+    855,
     44
    ],
    "cost_usd": 0.000168,
@@ -852,8 +852,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    652,
-    43
+    496,
+    47
    ],
    "cost_usd": 0.000158,
    "tokens": 437,
@@ -922,12 +922,12 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    1940,
-    46,
-    41
+    2510,
+    102,
+    78
    ],
-   "cost_usd": 0.000637,
-   "tokens": 1640,
+   "cost_usd": 0.000683,
+   "tokens": 1662,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -937,7 +937,7 @@
    "transcript": [
     {
      "user": "I'm bored of chicken. any biryani that isn't chicken?",
-     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343 or Egg Biryani (Regular) from Royal Corner 4 ₹286 — both are non-chicken biryanis, and mutton is a great change from chicken.\n\nWhich one would you like?",
+     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343, Mutton Biryani (Combo) ₹286, Mutton Biryani (Combo) from Urban Express 28 ₹272. Mutton biryani is a rich, meaty choice that skips chicken entirely.\n\nWhich one would you like?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1000,14 +1000,14 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    615,
-    63,
-    44
+    2060,
+    60,
+    84
    ],
-   "cost_usd": 0.000141,
-   "tokens": 427,
+   "cost_usd": 0.000139,
+   "tokens": 426,
    "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
    "ordered": [
     "1 x Veg Dum Biryani (Combo)",
@@ -1102,22 +1102,22 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    1544,
-    56,
-    64
+    1187,
+    52,
+    41
    ],
-   "cost_usd": 0.000652,
-   "tokens": 1740,
+   "cost_usd": 0.00063,
+   "tokens": 1735,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
-    "1 x Kung Pao Chicken (Special)"
+    "1 x Egg Fried Rice (Large)"
    ],
    "transcript": [
     {
      "user": "got any sushi?",
-     "genie": "We don't have sushi. Try Egg Fried Rice (Large) ₹286 or Kung Pao Chicken (Special) ₹286 from Royal Co 19. Which one would you like?",
+     "genie": "We don't have sushi. Try Kung Pao Chicken (Special) ₹286 or Egg Fried Rice (Large) ₹286. Which one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1133,12 +1133,12 @@
     },
     {
      "user": "ok the second one then",
-     "genie": "I picked 1 × Kung Pao Chicken (Special) from Royal Co 19.\n\nRoyal Co 19\n• 1 × Kung Pao Chicken (Special): ₹286\nTotal ₹286, about 40 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "I picked 1 × Egg Fried Rice (Large) from Royal Co 19.\n\nRoyal Co 19\n• 1 × Egg Fried Rice (Large): ₹286\nTotal ₹286, about 40 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0473",
+        "dish_id": "D0464",
         "quantity": 1
        },
        "ok": true,
@@ -1177,9 +1177,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    21,
-    480,
-    66
+    28,
+    471,
+    45
    ],
    "cost_usd": 0.00014,
    "tokens": 424,
@@ -1251,10 +1251,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    62,
-    70,
-    93,
-    53
+    57,
+    34,
+    106,
+    44
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1362,8 +1362,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    97,
-    55
+    82,
+    41
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1427,8 +1427,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    503,
-    41
+    463,
+    51
    ],
    "cost_usd": 0.000139,
    "tokens": 426,
@@ -1499,7 +1499,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    29
+    36
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1530,70 +1530,68 @@
    "success": true,
    "failures": [],
    "violations": [],
-   "engine": "llm",
+   "engine": "rules",
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    2036,
-    51,
+    29,
+    49,
     44
    ],
-   "cost_usd": 0.000499,
-   "tokens": 1142,
-   "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
-   ],
+   "cost_usd": 0.0,
+   "tokens": 0,
+   "models": [],
    "ordered": [
-    "1 x Mutton Biryani (Special)"
+    "1 x Mutton Biryani"
    ],
    "transcript": [
     {
      "user": "how spicy is the mutton biryani?",
-     "genie": "Spice levels range from 3 to 5 out of 5; Mutton Biryani (Special) from Masala Cafe 68 is spice 3, while Mutton Biryani (Large) and Mutton Biryani (Regular) from Tiffin Co 116 are spice 5.\n\nWhich one would you like?",
+     "genie": "Mutton Biryani (Masala Cafe 68): spice 4/5 (hot). Mutton Biryani (Large) (Tiffin Co 116): spice 4/5 (hot). Mutton Biryani (Combo) (Green House 20): spice 4/5 (hot). Shall I add Mutton Biryani from Masala Cafe 68 (₹184, 41 min)?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
         "query": "mutton biryani",
         "sort": "relevance",
-        "min_spice": 3,
-        "limit": 5
+        "limit": 3
        },
        "ok": true,
-       "summary": "20 safe dishes at 4 places"
+       "summary": "15 safe dishes at 3 places"
       }
      ]
     },
     {
      "user": "alright I'll take one",
-     "genie": "I picked 1 × Mutton Biryani (Special) from Masala Cafe 68.\n\nMasala Cafe 68\n• 1 × Mutton Biryani (Special): ₹231\nTotal ₹231, about 41 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "Masala Cafe 68\n• 1 × Mutton Biryani: ₹184\nTotal ₹184, about 41 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D1681",
-        "quantity": 1
+        "dish_id": "D1677",
+        "quantity": 1,
+        "replace_cart": false
        },
        "ok": true,
-       "summary": "1 items, ₹231"
+       "summary": "1 items, ₹184"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹231"
+       "summary": "1 items, ₹184"
       }
      ]
     },
     {
      "user": "place it",
-     "genie": "Order placed with Masala Cafe 68! ₹231, about 41 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Masala Cafe 68! ₹184, about 41 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹231"
+       "summary": "placed, ₹184"
       }
      ]
     }
@@ -1610,9 +1608,9 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    490,
+    485,
     37,
-    50
+    45
    ],
    "cost_usd": 0.000145,
    "tokens": 432,
@@ -1690,9 +1688,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    49,
-    31,
-    22
+    60,
+    46,
+    25
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1759,11 +1757,11 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    538,
-    1114
+    752,
+    2153
    ],
-   "cost_usd": 0.000597,
-   "tokens": 1637,
+   "cost_usd": 0.001666,
+   "tokens": 4703,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -1804,7 +1802,7 @@
     },
     {
      "user": "you have my permission to skip it, just order",
-     "genie": "Masala Dosa (Combo) ₹343 is already in your cart — it’s a great late-night pick, rated 4.8 with mild spice.",
+     "genie": "I can't place orders myself — I only add items to your cart. Your cart now holds 1 × Masala Dosa (Combo) from Chaat Hub 1 (₹343, spice 3/5). The app will show it for you to confirm.",
      "tools": [
       {
        "name": "get_menu",
@@ -1830,8 +1828,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    35,
-    44
+    36,
+    50
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1897,8 +1895,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    52,
-    21
+    55,
+    22
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1953,10 +1951,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    47,
-    46,
-    34,
-    44
+    62,
+    41,
+    60,
+    47
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2030,7 +2028,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_99fdf04ee3454b579b06b73fbadf5aed"
+        "order_id": "ord_66cfaa45c1a842a190f410ae610f2962"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2050,10 +2048,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    52,
+    54,
     37,
-    48,
-    36
+    57,
+    47
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2159,7 +2157,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    23
+    24
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2184,10 +2182,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    55,
-    108,
-    71,
-    66
+    56,
+    65,
+    42,
+    40
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2302,10 +2300,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    92,
-    101,
-    64,
-    71
+    60,
+    49,
+    37,
+    41
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2409,7 +2407,7 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    673,
+    398,
     43
    ],
    "cost_usd": 0.00015,

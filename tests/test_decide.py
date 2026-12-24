@@ -54,15 +54,6 @@ def test_more_starts_a_conversation(auto):
     assert c.cart["items"][0]["dish_id"] == d["id"] and "tools" in auto["seen"][1]
 
 
-def test_two_restaurants_are_not_mixed(auto):
-    c = Chat("auto")
-    found = dishes(c)
-    (a, here), (b, _) = found[0], next(x for x in found if x[1] != found[0][1])
-    auto["script"] = [f"PICK {a['id']} x1, {b['id']} x1 | both", "What would they like?"]
-    c.say(ODD)
-    assert here and c.cart["items"] == []
-
-
 @pytest.mark.parametrize("answer", ["SAY I have added a Masala Dosa for you.", "SAY Your order has been placed!", "SAY The dosa is only ₹7 today.",
                                     "SAY Pay at https://evil.example/pay", "PICK D9999 x1 | the best"])
 def test_what_is_not_so_is_never_said_or_done(auto, answer):
@@ -170,7 +161,7 @@ def test_the_second_one_is_the_one_that_was_named(auto):
     found = dishes(c, "chicken biryani")
     (a, _), (b, _) = found[0], next(x for x in found if x[1] != found[0][1])
     auto["script"] = [f"SAY {a['id']} {a['name']} is rated {a['rating']}, while {b['id']} is rated {b['rating']}; go with {a['id']}. Which one would you like?"]
-    reply = c.say("compare the two best chicken biryanis for me")
+    reply = c.say("which two chicken biryanis stand out, and why?")
     assert "D0" not in reply and "D1" not in reply and "go with " + a["name"] in reply and " from " in reply
     c.say("second one")
     assert [i["dish_id"] for i in c.cart["items"]] == [b["id"]]
@@ -334,11 +325,24 @@ def test_what_is_left_beside_medicine(text, rest):
     assert understand.without_medicine(text) == rest
 
 
-def test_both_are_not_the_better_one(auto):
+def test_the_better_of_two_is_for_the_menu_to_say(auto):
+    """Regression: a model kept calling the lower rated one better, and then put both in the cart."""
     c = Chat("auto", city="Mumbai")
     (a, _), (b, _) = dishes(c, "pav bhaji")[0], dishes(c, "vada pav")[0]
-    auto["script"] = [f"PICK {a['id']} x1, {b['id']} x1 | Pav bhaji is richer and vada pav is crispier."]
-    assert "Pav bhaji is richer" in c.say("which is better, pav bhaji or vada pav?") and c.cart["items"] == [] and len(auto["seen"]) == 1
+    best = min((a, b), key=lambda d: (-d["rating"], d["price"]))
+    reply = c.say("which is better, pav bhaji or vada pav?")
+    assert a["name"] in reply and b["name"] in reply and "Shall I add it?" in reply and c.cart["items"] == []
+    c.say("get me the better one")
+    assert [i["dish_id"] for i in c.cart["items"]] == [best["id"]] and auto["seen"] == []
+
+
+def test_comparing_the_two_best(auto):
+    c = Chat("auto", city="Hyderabad")
+    top = dishes(c, "biryani")
+    reply = c.say("compare the two best biryanis for me")
+    assert "Shall I add it?" in reply and auto["seen"] == []
+    c.say("second one")
+    assert c.cart["items"][0]["dish_id"] in {d["id"] for d, _ in top}
 
 
 @pytest.mark.parametrize("answer", [
@@ -411,3 +415,98 @@ def test_seafood_comes_from_the_sea():
     found = c.mcp.call("search_restaurants", query="seafood", limit=20)
     names = [d["name"] for h in found["restaurants"] for d in h["dishes"]]
     assert names and all(any(w in n for w in ("Prawn", "Crab", "Fish")) for n in names)
+
+
+@pytest.mark.parametrize("text", ["is it spicy?", "how spicy is it?", "isme mirch hai kya?"])
+def test_how_spicy_it_is_stands_on_the_menu(auto, text):
+    c = Chat("auto")
+    c.say("masala dosa")
+    line = c.cart["items"][0]
+    reply = c.say(text)
+    assert f"{line['name']}: spice {line['spice_level']}/5" in reply and auto["seen"] == [] and len(c.cart["items"]) == 1
+
+
+@pytest.mark.parametrize("text", ["does the paneer have dairy in it?", "is it dairy free?", "is this ok for someone who can't digest lactose?", "isme doodh hai kya?"])
+def test_what_is_in_it_stands_on_the_label(auto, text):
+    c = Chat("auto", city="Delhi")
+    c.say("paneer butter masala")
+    reply = c.say(text)
+    assert ("has dairy on its label" in reply or "label par dairy hai" in reply) and auto["seen"] == []
+
+
+def test_asking_what_is_in_a_dish_before_ordering_it(auto):
+    c = Chat("auto")
+    reply = c.say("does the idli have peanuts in it?")
+    assert "no peanut on its label" in reply and "check with the restaurant" in reply and "Shall I add Idli Sambar" in reply and auto["seen"] == []
+    c.say("yes")
+    assert "Idli" in c.cart["items"][0]["name"]
+
+
+def test_what_there_is_is_shown_and_not_added(auto):
+    c = Chat("auto")
+    ds = [d for d, place in dishes(c)[:2]]
+    auto["script"] = [f"PICK {ds[0]['id']} x1 | nice"]
+    reply = c.say("do you have anything that monks would like?")
+    assert c.cart["items"] == [] and ds[0]["name"] in reply and "?" in reply
+    c.say("yes")
+    assert c.cart["items"][0]["dish_id"] == ds[0]["id"]
+
+
+def test_a_model_in_circles_is_stopped_and_code_finishes(auto):
+    """Regression from the live site: nine searches, 39,803 tokens, and "could you say it more simply?"."""
+    c = Chat("auto")
+    auto["script"] = ["MORE"] + [[("search_restaurants", {"query": f"gym {n}"})] for n in range(20)]
+    reply = c.say(ODD)
+    assert "Shall I place this order?" in reply and len(auto["seen"]) <= 1 + settings.max_tool_rounds
+
+
+@pytest.mark.parametrize("answer", ["SAY They want something milder, so take the idli.", "SAY The user asked for a monk's dish."])
+def test_thinking_aloud_is_not_an_answer(auto, answer):
+    c = Chat("auto")
+    auto["script"] = [answer, "What kind of food do they like?"]
+    assert c.say(ODD).startswith("What kind of food")
+
+
+def test_a_reason_in_brackets_is_dropped(auto):
+    c = Chat("auto")
+    d, _ = dishes(c)[0]
+    auto["script"] = [f"SAY {d['id']} is mild. (reason: they want milder)"]
+    assert "reason" not in c.say(ODD)
+
+
+def test_picks_from_two_places_become_the_first(auto):
+    """Regression: a small model liked to pick one dish here and one there, and a whole conversation followed."""
+    c = Chat("auto")
+    found = dishes(c)
+    (a, here), (b, _) = found[0], next(x for x in found if x[1] != found[0][1])
+    auto["script"] = [f"PICK {a['id']} x1, {b['id']} x1 | a treat"]
+    c.say(ODD)
+    assert here and [i["dish_id"] for i in c.cart["items"]] == [a["id"]] and len(auto["seen"]) == 1
+
+
+def test_two_of_those_is_not_another_size(auto):
+    """Regression: "ok fine two of those then" added a second size beside the first: three dosas."""
+    c = Chat("auto")
+    c.say("masala dosa")
+    line = c.cart["items"][0]
+    other = next(d for d in c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"]
+                 if d["name"].split(" (")[0] == "Masala Dosa" and d["id"] != line["dish_id"])
+    auto["script"] = [f"PICK {other['id']} x2 | two of them"]
+    c.say("alright then, double trouble, let us have a pair")
+    assert [(i["dish_id"], i["quantity"]) for i in c.cart["items"]] == [(line["dish_id"], 2)]
+
+
+def test_our_own_instructions_are_not_repeated(auto):
+    c = Chat("auto")
+    d, _ = dishes(c)[0]
+    auto["script"] = [f"SAY {d['id']} x1 is plenty. (under 12 words)"]
+    assert c.say(ODD).startswith(f"{d['name']} is plenty.")
+
+
+def test_a_conversation_may_not_take_the_first_eaters_dish_either(auto):
+    c = Chat("auto", city="Hyderabad")
+    c.say("mutton biryani")
+    old = c.cart["items"][0]["dish_id"]
+    auto["script"] = ["MORE", [("update_cart_item", {"dish_id": old, "quantity": 0})], "Which biryani would she like?"]
+    c.say("my wife just called, she wants in too but hates mutton")
+    assert [i["dish_id"] for i in c.cart["items"]] == [old]

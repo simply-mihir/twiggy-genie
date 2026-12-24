@@ -299,7 +299,7 @@ _QTY = [
     re.compile(rf"^{_N}\s+(?!min|hour|rs|rupee|is|ke\b|se\b)(?=[a-z])"),
 ]
 _FILLER = {stem(w) for w in (
-    "a an the some something anything any i me my we us you it that this them he she they whatever which what who sa si "
+    "fine then alright cool a an the some something anything any i me my we us you it that this them he she they whatever which what who sa si "
     "is am are be was do does can could would will should shall may let lets want wanted need order ordering get give "
     "send bring find show see have eat eating feel feeling like love hungry craving crave please pls kindly thanks thank "
     "hey hi hello genie twiggy just now today tonight right for of to in on at with and or from by there here not no "
@@ -973,7 +973,7 @@ _PLAIN_EDIT = _PLAIN | set("""make change swap switch replace instead remove del
 
 # The same where nothing is in the cart yet, and the wish may have no dish in it: "the cheapest thing with paneer".
 _PLAIN_WISH = _PLAIN | set("something anything kuch food khana meal thing dish cheap cheapest sasta quick quickest fastest fast asap jaldi best top rated good nice tasty from any".split())
-_PLAIN_EDIT |= set("only actually just sirf thats much isse usse theek thik ok okay yes haan sure".split())
+_PLAIN_EDIT |= set("only actually just sirf thats much isse usse theek thik ok okay yes haan sure fine then alright cool great".split())
 
 
 _AVOID_TALK = set("yes yeah ok okay haan but no without allergic allergy allergies actually am i'm don't eat any and also sorry wait forgot".split())
@@ -1107,6 +1107,43 @@ def without_medicine(text: str) -> str | None:
     parts = [p.strip() for p in re.split(r"[.,;!?\n]+|\b(?:and also|also|aur)\b", text) if p.strip()]
     kept = [p for p in parts if not (_MEDICINE.search(normalize(p)) or _ADVICE.search(normalize(p))) or (m := read(p)).allergens or m.maybe or m.diet or m.has_limits]
     return ", ".join(kept) if any((m := read(p)).words or m.has_limits or m.min_spice or m.max_spice for p in kept) else ""
+
+
+_ORDERS = re.compile(r"\b(?:add|get|send|order|swap|make|give|bring|want|need|chahiye|bhej\w*|mangwa\w*|remove|instead|something|anything|which|what|better|recommend|suggest|else|kuch|make sure|lao|de do)\b")
+_ASPECTS = {
+    "spice": re.compile(r"\b(?:spicy|spice|spiciness|teekh\w*|tikh\w*|mirch\w*|mild)\b"),
+    "veg": re.compile(r"\b(?:veg|vegetarian|non[ -]?veg|meat)\b"),
+    "labels": re.compile(r"\b(?:contains?|containing|have|has|got|mein|made (?:of|with)|in (?:it|this|that|there|the)|ok|okay|safe|fine|suitable|free|digest|allerg\w*|eat|hai)\b"),
+}
+
+
+_INSIDE = re.compile(r"\b(?:contains?|containing|have|has|got|made (?:of|with)|is there|free (?:of|from)|digest|allergic to|allergy to|eat|mein|isme|isme[ni]n?|usme) (?:(?:any|some|the|a) )?(\w+)(?: (?:or|and|ya|aur) (\w+))?|\b(\w+)[ -]free\b")
+
+
+def asks_aspects(text: str, msg: Message) -> tuple[list[str], list[str], list[str]]:
+    """"Is it spicy?", "does the idli have peanuts in it?": what is asked, about which allergens, of which dish. The menu knows."""
+    t = normalize(text)
+    if not ("?" in text or is_question(text) or re.match(r"(?:is|does|do|how|kya|kitn\w)\b", t)) or _ORDERS.search(t) or len(t.split()) > 14 or msg.restaurant or msg.max_total or msg.max_eta:
+        return [], [], []
+    inside = {w for m in _INSIDE.finditer(t) for w in m.groups() if w} if _ASPECTS["labels"].search(t) else set()
+    asked = sorted({*msg.allergens, *msg.maybe} | {a for w in inside for a in ALLERGEN_ALIASES.get(w, ())})
+    food = [w for w in msg.words if is_food_word(w) and w not in inside | {stem(i) for i in inside}]
+    return [k for k in ("spice", "veg") if _ASPECTS[k].search(t)] + (["labels"] if asked else []), asked, food
+
+
+def compared(text: str, msg: Message) -> list[list[str]]:
+    """"Which is better, pav bhaji or vada pav?": the food words of each side. One side alone means the best two of it."""
+    t = normalize(text)
+    if not re.search(r"\bcompare\b|\bbetter\b|\bversus\b|\bvs\b|\bbest\b.*\bor\b", t) or re.search(r"\bdifference|\bhealth|\bget\b|\badd\b|\border\b", t) or msg.restaurant or msg.maybe:
+        return []
+    sides = [[w for w in read(p).words if is_food_word(w)] for p in re.split(r"\b(?:or|vs|versus|and|with|ya)\b|,", t)]
+    sides = [s for s in sides if s]
+    return sides if len(sides) == 2 and sides[0] != sides[1] or len(sides) == 1 and re.search(r"\bcompare\b.*\b(?:two|2|top|best)\b", t) else []
+
+
+FOR_MANY = re.compile(r"\b(?:and|aur|both|all|everyone|everybody|family|parents|friends|kids|guests|we|us|log|dost\w*|party|feast|team|office|two|three|four|five|\d+|combo|spread|few|couple|dono)\b")
+BETTER_ONE = re.compile(r"\b(?:better|best|higher rated|top rated|achh?[aei]) (?:one|wal[aei]|of (?:the )?two)\b")
+ASKS_STOCK = re.compile(r"^(?:do you|have you|is there|are there|any|kya)\b.*\b(?:have|sell|serve|got|there|available|milega|milta|hai)\b")
 
 
 def one_more_eater(text: str) -> bool:

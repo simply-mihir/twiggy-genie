@@ -396,8 +396,10 @@ async def _ask_for_a_line(text: str, usage: Usage) -> str | None:
     return line if line and len(line) <= 200 else None
 
 
-async def one_line(messages: list[dict], usage: Usage, tokens: int) -> str | None:
-    """A short answer to a short question. One model at a time, but a slow one gets company, and the first good answer counts."""
+async def one_line(messages: list[dict], usage: Usage, tokens: int, patience: float = 1) -> str | None:
+    """A short answer to a short question. One model at a time, but a slow one gets company, and the first good answer counts.
+    `patience`: a longer question takes longer to read, and the models are in order of how good they are."""
+    enough = _LINE_S * patience
     models = _models()
     awake = sorted((m for m in models if not _rests_for(m) and (m in settings.llm_backups or not settings.llm_backups)), key=_is_slow)
     # Whoever does not count tokens first, then those with too few left for anything longer.
@@ -413,7 +415,7 @@ async def one_line(messages: list[dict], usage: Usage, tokens: int) -> str | Non
                     running[asyncio.ensure_future(_one_answer(newest, messages))] = newest
                 started = time.monotonic()
                 while running:
-                    done, _ = await asyncio.wait(running, timeout=max(_LINE_S - (time.monotonic() - started), 0) if waiting else None,
+                    done, _ = await asyncio.wait(running, timeout=max(enough - (time.monotonic() - started), 0) if waiting else None,
                                                  return_when=asyncio.FIRST_COMPLETED)
                     if not done:
                         log.info("%s is slow with its line", newest)
@@ -422,7 +424,7 @@ async def one_line(messages: list[dict], usage: Usage, tokens: int) -> str | Non
                     for task in done:
                         model = running.pop(task)
                         if line := _line_from(task, model, usage):
-                            if model == newest and time.monotonic() - started < _LINE_S:
+                            if model == newest and time.monotonic() - started < enough:
                                 _stalls.pop(model, None)
                             return line
                     if waiting and newest not in running.values():

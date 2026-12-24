@@ -120,7 +120,8 @@ class Settings:
     llm_turn_s: float = field(default_factory=lambda: float(_env("LLM_TURN_S", "15")))  # for all models together, per message; then the rules answer
     model_turns_per_hour: int = field(default_factory=lambda: int(_env("MODEL_TURNS_PER_HOUR", "60")))  # per user: the free quotas are everyone's
     llm_max_retries: int = field(default_factory=lambda: int(_env("LLM_MAX_RETRIES", "1")))
-    max_tool_rounds: int = 8
+    max_tool_rounds: int = 5
+    max_message_tokens: int = 9_000  # a model that goes in circles is stopped here, and code finishes
     turns_at_once: int = field(default_factory=lambda: int(_env("TURNS_AT_ONCE", "1")))  # not counting those waiting for a model
     threads: int = field(default_factory=lambda: int(_env("THREADS", "4")))
 
