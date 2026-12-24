@@ -10,6 +10,7 @@ is improved on those. The "unseen" half just gives a score: that is the number t
 import argparse
 import hashlib
 import json
+from datetime import datetime
 from pathlib import Path
 
 from twiggy.genie import understand as u
@@ -19,6 +20,9 @@ HERE = Path(__file__).parent
 SETS = {"ours": HERE / "phrases.txt", "gemini": HERE / "phrases_gemini.txt", "indirect": HERE / "phrases_indirect.txt",
         "practice": HERE / "phrases_practice.txt", "new": HERE / "phrases_new.txt"}
 SAFETY = "audte"  # allergens, unlabelled allergies, diet, total, time
+
+
+u._clock = lambda: datetime(2026, 12, 1, 12, 0)  # so that "before my 2 PM meeting" scores the same whenever this runs
 
 
 def load(name: str) -> list[tuple[str, dict]]:

@@ -89,6 +89,7 @@ class Settings:
     llm_backup_base_url: str = field(default_factory=lambda: _env("LLM_BACKUP_BASE_URL"))
     llm_backup_api_key: str = field(default_factory=lambda: _env("LLM_BACKUP_API_KEY"))
     llm_backup_model: str = field(default_factory=lambda: _env("LLM_BACKUP_MODEL"))
+    llm_always: bool = field(default_factory=lambda: _env("LLM_ALWAYS", "off") != "off")  # even when the code is certain
     llm_price_in: float = field(default_factory=lambda: float(_env("LLM_PRICE_IN_PER_M", str(_price()[0]))))
     llm_price_out: float = field(default_factory=lambda: float(_env("LLM_PRICE_OUT_PER_M", str(_price()[1]))))
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "10")))

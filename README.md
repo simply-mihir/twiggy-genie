@@ -104,15 +104,16 @@ The grader shares no code with the agent. `--url` points it at a deployment, `--
 
 | Set and planner | Chats | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
 |---|---|---|---|---|---|---|
-| Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 6.1 | 2.5 s / 82.8 s | $0.0029 |
+| Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 6.2 | 0.1 s / 7.8 s | $0.0016 |
 | Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.2 s / 0.3 s | $0 |
-| Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 30 (100%) | 0 | 7.6 | 1.8 s / 88.0 s | $0.0032 |
+| Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 30 (100%) | 0 | 7.7 | 0.1 s / 11.7 s | $0.0021 |
 | Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.3 s / 0.4 s | $0 |
 
 Read these with care:
 
 - **The first run is the honest one.** The conversations were written before any of them was run. They first scored 25 of 30 with Gemini and 21 of 30 with the rules, with no violations. We then fixed what failed, so today's scores show that nothing regressed more than how Genie handles new wording. Five checks were also too strict (they rejected a valid offer, for example a milder mutton biryani when asked for something less spicy) and were relaxed. The first Gemini run on the intents scored 34 of 40.
 - **LLM results vary between runs.** Full runs on the intents have scored between 38 and 40. The one shown is from 24 December, with no fallback to the rules. The run before it scored 38: in #29, "for two" was forgotten after an offer, and in #40 the grader missed an offer because it compared upper and lower case. Both were fixed.
+- **With Gemini, about half the messages need no model.** Code answers a message itself when it has understood every word of it; 17 of the 70 chats never called the model. Before that, on the same day and with the same scores, the median was 2.5 s and 1.8 s, and a chat cost almost twice as much. `LLM_ALWAYS=on` runs it the old way. One chat failed on the first run after the change: asked for "something less spicy", Gemini asked which dish instead of swapping. Code now does that one itself.
 - **The slow tail is the free tier.** The evals ask many times a minute, and wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the backup or the rules answer.
 - **Cost is what the paid tier would charge** per chat, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 
@@ -127,7 +128,7 @@ uv run python -m evals.phrases
 | Phrases | Half | All read right | Limits read right (allergy, diet, price, time) |
 |---|---|---|---|
 | Ours (280) | unseen | 122 of 133 (92%), was 63 | 131 of 133 (98%), was 110 |
-| Gemini's (300) | unseen | 127 of 150 (85%) | 138 of 150 (92%) |
+| Gemini's (300) | unseen | 128 of 150 (85%) | 138 of 150 (92%) |
 | Gemini's, indirect (100) | unseen | 31 of 51 (61%) | 32 of 51 (63%) |
 | Newest, from three models (294) | unseen | 115 of 152 (76%) | 132 of 152 (87%) |
 | All, with practice (279) | seen | 736 of 767 (96%) | 751 of 767 (98%) |

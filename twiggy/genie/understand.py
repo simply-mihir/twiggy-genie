@@ -238,7 +238,7 @@ _QTY = [
     re.compile(rf"^{_N}\s+(?!min|hour|rs|rupee|is|ke\b|se\b)(?=[a-z])"),
 ]
 _FILLER = {stem(w) for w in (
-    "a an the some something anything any i me my we us you it that this them he she they whatever which what who "
+    "a an the some something anything any i me my we us you it that this them he she they whatever which what who sa si "
     "is am are be was do does can could would will should shall may let lets want wanted need order ordering get give "
     "send bring find show see have eat eating feel feeling like love hungry craving crave please pls kindly thanks thank "
     "hey hi hello genie twiggy just now today tonight right for of to in on at with and or from by there here not no "
@@ -837,6 +837,32 @@ def how_many_more(text: str) -> int | None:
     return None
 
 
+# Words that cannot hide a meaning: when a message has nothing else in it but dishes and numbers, the code has understood
+# all of it, and there is nothing left for a model to add. "Not", "but" and "or" are left out on purpose.
+_PLAIN = set("""i i'd i'll we want need get give send bring order have take like would can could you me us my a an the some one of for
+    with to on it that this them those in please pls plz thanks mujhe mereko hume humein chahiye chaiye hai ka ki ke ko se liye bhai yaar
+    bhaiya bhejo do dena dijiye de lao mangwa mangwao mangao kar kardo karo ek plate plates portion portions people person log logo under
+    below within upto less than max maximum rupees rupee rs inr andar tak minute minutes min mins veg vegetarian spicy teekha tikha mild
+    now today tonight lunch dinner breakfast hungry""".split())
+_PLAIN_EDIT = _PLAIN | set("""make change swap switch replace instead remove delete drop hata hatao hatado nikal add more another extra fewer kam aur
+    same again double cheaper sasta faster quicker something else other different show dikhao what what's cart total bill where kuch wala wali
+    jagah badle badal badlo isko ise rather hmm hm that's it's too less bit little thoda zyada hot milder spicier price expensive""".split())
+
+
+def certain(text: str, msg: Message, cart_empty: bool) -> bool:
+    """Whether every word is one we know the meaning of, so that code can act on it without asking a model."""
+    if (msg.odd or msg.unknown or msg.maybe or msg.uncheckable or msg.unlabelled or msg.restaurant or msg.min_rating or msg.without
+            or QUESTION.search(text.lower()) or WEATHER.search(text.lower())):
+        return False
+    t, known = normalize(text), _PLAIN if cart_empty else _PLAIN_EDIT
+    if not all(w in known or w in _NUM or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", re.sub(r"^(?:no )?not (?:that|this)\b", "", t))):
+        return False
+    if cart_empty:
+        return bool(msg.words) and len(split_dishes(msg)) == 1 and not any(rx.search(t) for rx in (EDIT_QTY, SWAP, REMOVE, USUAL, TRACK))
+    what = kind(text, msg)
+    return what in ("quantity", "swap", "view", "track") or what == "remove" and bool(msg.words)
+
+
 def kind(text: str, msg: Message | None = None) -> str:
     """What someone with food in the cart is asking for. The order matters: the first that fits is it."""
     t, msg = normalize(text), msg or read(text)
@@ -850,6 +876,8 @@ def kind(text: str, msg: Message | None = None) -> str:
         return "quantity"
     if CHEAPER.search(t) or FASTER.search(t):
         return "swap"
+    if EDIT_QTY.search(t) and not _OTHER_HEAT.search(t) and not any(map(is_food_word, msg.words)):
+        return "quantity"  # "make it 3 instead"
     if VIEW.search(t):
         return "view"
     if TRACK.search(t):

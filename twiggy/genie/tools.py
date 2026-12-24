@@ -148,8 +148,17 @@ class Tools:
         return ToolResult(False, data, ms)
 
 
+_ssl = httpx2.create_ssl_context()  # loading the certificates costs more than the rest of a turn, so once is enough
+
+
+_server: dict = {}  # what the server said about itself the first time: it cannot change while this process runs
+
+
 @asynccontextmanager
 async def connect(token: str):
-    http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30)
-    async with http, Client(streamable_http_client(settings.mcp_url, http_client=http)) as client:
+    http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30, verify=_ssl)
+    # The server checks its own results against the same schemas; checking them again doubled the work of a turn.
+    async with http, Client(streamable_http_client(settings.mcp_url, http_client=http), validate_tool_results=False, **_server) as client:
+        if not _server and client.session.discover_result:
+            _server.update(mode=client.protocol_version, prior_discover=client.session.discover_result)
         yield Tools(client)

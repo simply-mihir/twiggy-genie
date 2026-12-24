@@ -49,7 +49,9 @@ flowchart LR
   R -- "yes to a live preview" --> place
   R -- "too vague" --> ask
   R -- "cancel, clear, group, ..." --> host[other host nodes]
-  R -- "a food request" --> think
+  R -- "every word understood" --> certain
+  certain -- "no result" --> think
+  R -- "any other food request" --> think
   R -- "no model" --> rules
   think -- "tool calls" --> tools --> think
   think -- "every model failed" --> rules
@@ -60,7 +62,13 @@ flowchart LR
 
 `route` is plain code. The model runs only in `think`, and there is no edge from it to `place`.
 
-Two shortcuts save model calls. When a message plainly names one dish and the cart is empty, the host searches first and hands the model the results. When the model then adds that one dish without trouble, the host writes the closing line itself. An ordinary order takes one model call instead of three.
+**The model is asked only when code is not certain.** "Masala dosa for two" or "make it 3" has nothing in it but dishes, numbers and a short list of plain words, so code acts at once (`understand.certain`). Any other word, such as "no peanuts", "something light" or "is it spicy?", goes to the model. The list is strict because a wrong guess costs more than a wait: on our 1,250 labelled phrases the check fired 73 times, was wrong once, and never on a limit or on a yes or no. If code finds nothing, the model still gets its turn. `LLM_ALWAYS=on` turns this off.
+
+Two more shortcuts save model calls. When a message plainly names one dish and the cart is empty, the host searches first and hands the model the results. When the model then adds that one dish without trouble, the host writes the closing line itself. An ordinary order takes one model call instead of three.
+
+## What a message costs the server
+
+The free host has a tenth of a processor, so processor time decides the wait more than the model does when several people chat. A message with no model call took 116 ms of it on a laptop. Three things were waste: loading the TLS certificates for every connection to our own MCP server (35 ms), checking its results against their schemas a second time, and asking it to describe itself again. Without them it is 46 ms. Genie still talks to the server over real MCP and HTTP.
 
 ## How Genie decides to ask or act
 

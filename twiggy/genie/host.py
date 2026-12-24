@@ -1,6 +1,7 @@
 """One Genie turn, as a LangGraph graph.
 
     route -> one of the host's own nodes (place, preview, cancel, ask, ...)            -> END
+          -> certain, when code has understood every word                               -> END, or think if it got nowhere
           -> think <-> tools, then check                                                -> END
           -> rules, when there is no model or every model has failed                     -> END
 
@@ -142,13 +143,24 @@ class Turn:
 
     def offered(self) -> list[dict]:
         """What the reply actually names, in its order, with ids: so 'the first one' next turn is a lookup, not a guess."""
-        text, found = self.reply.lower(), {}
-        for d in [*self.seen, *self.asked]:
-            dish, place = text.find(d["name"].lower()), text.find(d["restaurant"].lower())
-            if dish >= 0:
+        text = self.reply.lower()
+        dishes = [*self.seen, *self.asked]
+        spots, taken = {}, []  # where each dish name stands; "Masala Dosa" is not named by "Mysore Masala Dosa (Combo)"
+        for name in sorted({d["name"] for d in dishes}, key=len, reverse=True):
+            at = text.find(name.lower())
+            while any(a <= at < b for a, b in taken):
+                at = text.find(name.lower(), at + 1)
+            if at >= 0:
+                spots[name] = at
+                taken.append((at, at + len(name)))
+        served = {d["restaurant"] for d in dishes if d["name"] in spots}  # named as the place of a dish, not as a choice of its own
+        found = {}
+        for d in dishes:
+            place = text.find(d["restaurant"].lower())
+            if d["name"] in spots:
                 # The same dish name is often sold at several places and prices; prefer the one the reply describes.
-                key, fit = (dish, d["name"]), (place >= 0) + (f"₹{d['price']}" in self.reply)
-            elif place >= 0:
+                key, fit = (spots[d["name"]], d["name"]), (place >= 0) + (f"₹{d['price']}" in self.reply)
+            elif place >= 0 and d["restaurant"] not in served:
                 key, fit = (place, d["restaurant"]), 0
             else:
                 continue
@@ -216,6 +228,7 @@ class Turn:
         r = await self.act("place_order", {"confirmation_id": self.state.pop("pending")})
         if r.ok:
             self.limits.max_total = self.limits.max_eta = None
+            self.state.pop("passed", None)
             self.state["last_order"] = r.data["order_id"]
             self.cart = {"items": [], "total": 0, "restaurant_id": None, "restaurant_name": None, "eta_minutes": None}
             self.emit({"type": "cart", "cart": self.cart})
@@ -321,6 +334,10 @@ async def route(_: State, runtime: Run) -> dict:
         return {"next": "unsure" if c.pending and question == "ask_mood" else "ask"}
     if (c.pending and understand.FASTEST.search(low) and not (msg.words or msg.has_limits) and understand.kind(text, msg) == "order"):
         return {"next": "preview"}  # "jaldi bhejo": keen, but not a yes
+    if c.planner == "auto" and settings.llm_enabled and not settings.llm_always:
+        n = understand.picked(text)
+        if n is not None and n < len(c.asked) or not c.had_cart and c.asked and yes and len(c.asked) == 1 or understand.certain(text, msg, empty):
+            return {"next": "certain"}
     if c.planner == "auto" and settings.llm_enabled and planner_llm.all_resting():
         c.engine = "rules-fallback"
         return {"next": "rules"}
@@ -567,6 +584,20 @@ async def rules(_: State, runtime: Run) -> None:
     await _plan_with_rules(turn, c.msg, c.asked)
 
 
+async def certain(_: State, runtime: Run) -> dict:
+    """Every word was understood, so a model could only add a wait. If that leads nowhere, a model may still have an idea."""
+    c, turn = runtime.context, runtime.context.turn
+    reply = await RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish, c.asked).run(c.msg)
+    if not turn.changed and not turn.state.get("offer", {}).get("replace_cart") and understand.kind(c.text, c.msg) not in ("view", "track"):
+        turn.state.pop("offer", None)
+        return {"next": "rules" if planner_llm.all_resting() else "think"}
+    c.engine = "rules"
+    turn.say(reply)
+    if turn.changed and turn.cart["items"]:
+        await turn.show_preview()
+    return {"next": END}
+
+
 _HOST_NODES = {"place": place, "decline": decline, "unlabelled": unlabelled, "accept_offer": accept_offer, "address": address,
                "raise_limit": raise_limit, "clear": clear, "cancel": cancel, "group": group, "preview": preview, "ask": ask, "unsure": unsure,
                "suggest": suggest_now, "rules": rules}
@@ -574,10 +605,11 @@ _HOST_NODES = {"place": place, "decline": decline, "unlabelled": unlabelled, "ac
 
 def _build():
     g = StateGraph(State, context_schema=Ctx)
-    for name, fn in {"route": route, "think": think, "tools": tools, "check": check, **_HOST_NODES}.items():
+    for name, fn in {"route": route, "certain": certain, "think": think, "tools": tools, "check": check, **_HOST_NODES}.items():
         g.add_node(name, fn)
     g.add_edge(START, "route")
-    g.add_conditional_edges("route", lambda s: s["next"], ["think", *_HOST_NODES])
+    g.add_conditional_edges("route", lambda s: s["next"], ["certain", "think", *_HOST_NODES])
+    g.add_conditional_edges("certain", lambda s: s["next"], ["think", "rules", END])
     g.add_conditional_edges("think", lambda s: s["next"], ["tools", "check", "rules", END])
     g.add_conditional_edges("tools", lambda s: s["next"], ["think", "check"])
     g.add_conditional_edges("check", lambda s: s["next"], ["think", END])

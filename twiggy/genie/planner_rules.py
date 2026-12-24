@@ -199,6 +199,9 @@ class RulePlanner:
             return self._which()
         menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})
         options = [d for d in menu.data.get("dishes", []) if d["name"].split(" (")[0] != line["name"].split(" (")[0]]
+        if not new.words:  # "something else": not what they had, nor what they already turned down
+            passed = self.state["passed"] = list(dict.fromkeys([*self.state.get("passed", []), line["name"].split(" (")[0]]))[-20:]
+            options = [d for d in options if d["name"].split(" (")[0] not in passed]
         if msg.max_spice is not None:
             options = [d for d in options if d["spice_level"] < line["spice_level"]]
         elif msg.min_spice is not None:

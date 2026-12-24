@@ -307,6 +307,7 @@ def fake_llm(monkeypatch):
     monkeypatch.setattr(planner_llm, "client", lambda model: planner_llm.AsyncOpenAI(
         api_key="k", base_url=f"http://127.0.0.1:{port}/v1", max_retries=0))
     object.__setattr__(settings, "llm_api_key", "k")
+    monkeypatch.setitem(vars(settings), "llm_always", True)  # these tests are about the model, however plain the message
     object.__setattr__(settings, "llm_base_url", "https://generativelanguage.googleapis.com/v1beta/openai/")  # whose habits it copies
     object.__setattr__(settings, "llm_model", "fake")
     object.__setattr__(settings, "llm_max_retries", 0)
@@ -486,6 +487,55 @@ def test_busy_model_hands_over_to_the_backup(fake_llm):
     assert "Shall I place this order?" in c.say("masala dosa")
     assert [r["model"] for r in fake_llm["seen"]] == ["busy", "backup", "busy", "backup"]
     assert c.events[-1]["engine"] == "llm" and c.events[-1]["models"] == ["backup"] and c.cart["total"] == 343
+
+
+def test_plain_messages_need_no_model(fake_llm, monkeypatch):
+    monkeypatch.setitem(vars(settings), "llm_always", False)
+    c = Chat("auto")
+    assert "Shall I place this order?" in c.say("masala dosa for two please")
+    first = c.cart["items"][0]
+    assert first["quantity"] == 2 and "Masala Dosa" in first["name"]
+    c.say("make it 3 instead")
+    assert c.cart["items"][0]["quantity"] == 3 and c.cart["items"][0]["name"] == first["name"]
+    had = {first["name"].split(" (")[0]}
+    for text in ("something else", "not that, something else", "kuch aur dikhao"):  # never another size of it, nor one turned down before
+        c.say(text)
+        now = c.cart["items"][0]["name"].split(" (")[0]
+        assert now not in had and len(c.cart["items"]) == 1
+        had.add(now)
+    assert fake_llm["seen"] == [] and c.orders == [] and c.events[-1]["engine"] == "rules"
+    c.say("yes")
+    assert len(c.orders) == 1
+
+
+@pytest.mark.parametrize("text", ["something light, I had a long day", "masala dosa, no peanuts", "is masala dosa spicy?", "dosa but not masala",
+                                  "surprise me", "nuts make my throat swell, dosa please", "dosa from Chaat Hub 1"])
+def test_anything_less_plain_goes_to_the_model(fake_llm, monkeypatch, text):
+    monkeypatch.setitem(vars(settings), "llm_always", False)
+    Chat("auto").say(text)
+    assert fake_llm["seen"]
+
+
+def test_picking_from_what_a_model_offered(fake_llm, monkeypatch):
+    """Regression from the live site: a small model read 'the second one' as two of the first."""
+    monkeypatch.setitem(vars(settings), "llm_always", False)
+    c = Chat("auto")
+    dosa, idli = (c.mcp.call("search_restaurants", query=q, limit=1)["restaurants"][0] for q in ("masala dosa", "idli sambar"))
+    offers = [(h["dishes"][0], h["name"]) for h in (dosa, idli)]
+    fake_llm["script"] = [[("search_restaurants", {"query": q, "limit": 1}) for q in ("masala dosa", "idli sambar")],
+                          "How about " + " or ".join(f"{d['name']} from {r} (₹{d['price']})" for d, r in offers) + "?"]
+    c.say("feeling like something south indian, what do you have")
+    asked = len(fake_llm["seen"])
+    c.say("the second one")
+    assert [(i["dish_id"], i["quantity"]) for i in c.cart["items"]] == [(offers[1][0]["id"], 1)] and len(fake_llm["seen"]) == asked
+
+
+def test_when_code_gets_nowhere_the_model_is_asked(fake_llm, monkeypatch):
+    monkeypatch.setitem(vars(settings), "llm_always", False)
+    fake_llm["script"] = ["We have no sushi, sorry. Would you like some noodles?"]
+    c = Chat("auto", allergens=["dairy"])
+    c.say("butter chicken under 100")
+    assert fake_llm["seen"] and c.cart["items"] == []
 
 
 def test_the_log_says_which_model_failed_and_why():
