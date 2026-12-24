@@ -311,7 +311,7 @@ def main() -> int:
         "avg_tool_calls": round(statistics.mean(r["tool_calls"] for r in rows), 1),
         "latency_ms_p50": round(statistics.median(lat)), "latency_ms_p95": lat[int(len(lat) * 0.95) - 1],
         "avg_cost_usd": round(statistics.mean(r["cost_usd"] for r in rows), 6), "avg_tokens": round(statistics.mean(r["tokens"] for r in rows)),
-        "fell_back_to_rules": sum(r["fell_back"] for r in rows),
+        "fell_back_to_rules": sum(r["fell_back"] for r in rows), "chats_a_model_took_part_in": sum(bool(r["models"]) for r in rows),
     }
     for r in rows:
         print(f"{'PASS' if r['success'] else 'FAIL'} {r['id']:>2} {r['city']:<10} {r['text'][:46]:<46} "
@@ -322,7 +322,9 @@ def main() -> int:
               "These are not clean LLM numbers: check the key, the model name and your rate limit.")
     out = ROOT / "evals/results" / f"{'backup' if a.models == 'backup' else summary['engine']}{'' if a.set == 'intents' else '-' + a.set}.json"
     out.parent.mkdir(exist_ok=True)
-    if not ids:
+    if summary["engine"] == "llm" and summary["fell_back_to_rules"] > n / 10:
+        print("\nNot saved: rules answered in more than a tenth of the chats, so this says little about the model.")
+    elif not ids:
         out.write_text(json.dumps({"summary": summary, "intents": rows}, indent=1, ensure_ascii=False) + "\n")
         print(f"\nSaved {out.relative_to(ROOT)}")
     return 1 if summary["constraint_violations"] else 0
