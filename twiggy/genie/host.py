@@ -39,7 +39,7 @@ log = logging.getLogger("twiggy.genie")
 _CLAIMS_PLACED = re.compile(r"\border (?:has been |is |was )?(?:now )?(?:placed|confirmed)\b|\bplaced (?:your|the) order\b"
                             r"|\border (?:ho gaya|kar diya|place (?:ho|kar))", re.I)
 
-_CLAIMS_ADDED = re.compile(r"\bi(?:['’]ve| have)?(?: just| now)? added\b|\b(?:has|have) been added to (?:your|the) cart\b"
+_CLAIMS_ADDED = re.compile(r"(?:^|[.!\n]\s*)(?:done[,!.]? )?added\b|\bi(?:['’]ve| have)?(?: just| now)? added\b|\b(?:has|have) been added to (?:your|the) cart\b"
                            r"|\b(?:add|daal) (?:kar )?(?:diya|di|diye)\b", re.I)
 
 
@@ -146,22 +146,24 @@ class Turn:
         text = self.reply.lower()
         dishes = [*self.seen, *self.asked]
         spots, taken = {}, []  # where each dish name stands; "Masala Dosa" is not named by "Mysore Masala Dosa (Combo)"
-        for name in sorted({d["name"] for d in dishes}, key=len, reverse=True):
+        base = lambda d: d["name"].split(" (")[0]  # noqa: E731  models often leave out the "(Combo)"
+        for name in sorted({n for d in dishes for n in (d["name"], base(d))}, key=len, reverse=True):
             at = text.find(name.lower())
             while any(a <= at < b for a, b in taken):
                 at = text.find(name.lower(), at + 1)
             if at >= 0:
                 spots[name] = at
                 taken.append((at, at + len(name)))
-        served = {d["restaurant"] for d in dishes if d["name"] in spots}  # named as the place of a dish, not as a choice of its own
+        said = {d["name"]: d["name"] if d["name"] in spots else base(d) for d in dishes if d["name"] in spots or base(d) in spots}
+        served = {d["restaurant"] for d in dishes if d["name"] in said}  # named as the place of a dish, not as a choice of its own
         found = {}
         for d in dishes:
             place = text.find(d["restaurant"].lower())
-            if d["name"] in spots:
+            if d["name"] in said:
                 # The same dish is often sold at several places and prices. What stands between this name and the next is about it.
-                at = spots[d["name"]]
+                at = spots[said[d["name"]]]
                 about = text[at:min((x for x in spots.values() if x > at), default=len(text))]
-                key, fit = (at, d["name"]), 4 * (d["restaurant"].lower() in about) + 2 * (f"₹{d['price']}" in about) + (place >= 0)
+                key, fit = (at, said[d["name"]]), 4 * (d["restaurant"].lower() in about) + 2 * (f"₹{d['price']}" in about) + (place >= 0)
             elif place >= 0 and d["restaurant"] not in served:
                 key, fit = (place, d["restaurant"]), 0
             else:
@@ -282,6 +284,7 @@ class Ctx:
     engine: str = "host"
     tools: list[dict] = field(default_factory=list)
     had_cart: bool = False
+    before: list[dict] = field(default_factory=list)  # what was in the cart when they wrote
     pending: str | None = None
     offer: dict | None = None
     asked: list[dict] = field(default_factory=list)  # dishes named in the previous reply, if it was a question
@@ -298,7 +301,7 @@ async def route(_: State, runtime: Run) -> dict:
     turn, msg, text, state = c.turn, c.msg, c.text, c.turn.state
     turn.emit = runtime.stream_writer
     low, empty = normalize(text), not turn.cart["items"]
-    c.had_cart = not empty
+    c.had_cart, c.before = not empty, list(turn.cart["items"])
     # A yes only counts for the question asked in the message right before it.
     c.pending, c.offer, c.over_limit = (state.pop(k, None) for k in ("pending", "offer", "over_limit"))
     asked_before = state.pop("asked", False)
@@ -546,21 +549,41 @@ def _said_it_all(c: Ctx, calls: list[dict]) -> bool:
         return False
     d, place = turn.exact[line["dish_id"]]
     turn.say(turn.phrase("picked", what=f"{line['quantity']} × {d['name']}", restaurant=place, rating=d["rating"], spice=d["spice_level"],
-                         eta=d["eta_minutes"]) + _reason(c, calls[0]))
+                         eta=d["eta_minutes"]) + _reason(c, calls[0], d))
     return True
 
 
-def _reason(c: Ctx, call: dict) -> str:
-    """The model's own words on why, when there was more to the message than the name of a dish."""
+_MILD, _SPICY = re.compile(r"\b(?:mild|light|gentle|soothing|halk[aei])\b", re.I), re.compile(r"\b(?:spicy|fiery|hot|teekh\w*|tikh\w*)\b", re.I)
+_PROMISE = re.compile(r"\bfree\b|\bsafe\b|\ballerg|\bwithout\b|\bno \w+", re.I)  # what a dish leaves out is for the labels to say
+
+
+def _reason(c: Ctx, call: dict, dish: dict) -> str:
+    """The model's own words on why, when there was more to the message than the name of a dish, and only if they fit the dish."""
     why = json.loads(call["function"]["arguments"] or "{}").get(WHY)
     if not isinstance(why, str) or understand.only_names_food(c.text, c.msg) or len(why) > 200 or re.search(r"[?₹\n]", why):
         return ""
+    if _PROMISE.search(why) or _MILD.search(why) and dish["spice_level"] >= 3 or _SPICY.search(why) and dish["spice_level"] <= 1:
+        return ""
     return " " + why.strip()
+
+
+async def _finish_swap(c: Ctx) -> None:
+    """Asked for something else in place of the one dish there was, a model may add the new one and forget the old, or add it twice."""
+    turn, now = c.turn, c.turn.cart["items"]
+    if not turn.changed or len(c.before) != 1 or len(now) != 2 or understand.kind(c.text, c.msg) != "swap" or understand.ADD.search(normalize(c.text)):
+        return
+    old = c.before[0]
+    kept, new = next((i for i in now if i["dish_id"] == old["dish_id"]), None), next((i for i in now if i["dish_id"] != old["dish_id"]), None)
+    if kept and new and kept["quantity"] == old["quantity"]:
+        await turn.act("update_cart_item", {"dish_id": old["dish_id"], "quantity": 0})
+        if new["quantity"] != (qty := c.msg.quantity or old["quantity"]):
+            await turn.act("update_cart_item", {"dish_id": new["dish_id"], "quantity": qty})
 
 
 async def check(state: State, runtime: Run) -> dict:
     """The model is done. If the cart changed, preview it; one refused preview goes back to the model to fix."""
     c, turn = runtime.context, runtime.context.turn
+    await _finish_swap(c)
     if turn.changed and turn.cart["items"]:
         # An edit the user asked for is theirs to decide, not the model's to undo.
         if c.had_cart or state.get("retried"):
@@ -614,6 +637,7 @@ async def rules(_: State, runtime: Run) -> None:
         turn.say(turn.phrase("maybe_avoid", what=", ".join(maybe).replace("_", " ")))
         c.engine = "rules" if c.engine == "host" else c.engine
         return
+    await _finish_swap(c)
     if turn.changed and not c.had_cart and len(understand.split_dishes(c.msg)) > len(turn.cart["items"]):
         for i in list(turn.cart["items"]):  # it left after the first of several dishes: half an order is no use, so start over
             await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})

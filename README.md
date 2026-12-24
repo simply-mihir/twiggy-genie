@@ -107,6 +107,7 @@ The grader shares no code with the agent. `--url` points it at a deployment, `--
 | Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 6.0 | 0.1 s / 25.7 s | $0.0011 |
 | Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.2 s / 0.3 s | $0 |
 | Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 29 (97%) | 0 | 7.7 | 0.1 s / 46.6 s | $0.0020 |
+| Conversations, Groq alone (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`), on the live site | 30 | 26 (87%) | 0 | 7.6 | 0.6 s / 2.4 s | $0.0017 |
 | Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.3 s / 0.4 s | $0 |
 
 Read these with care:
@@ -115,6 +116,7 @@ Read these with care:
 - **LLM results vary between runs.** Full runs on the intents have scored between 38 and 40. The one shown is from 24 December. Both Gemini models ran out of their daily quota during it, and the rules answered one chat. An earlier run scored 38: in #29, "for two" was forgotten after an offer, and in #40 the grader missed an offer because it compared upper and lower case. Both were fixed.
 - **Most messages do not wait for the model.** Code answers a message itself when it has understood every word of it, so 113 of the 174 messages took under 0.7 s, and 17 of the 70 chats never called the model. Before that, on the same day and with the same scores, the median was 2.5 s and 1.8 s, and a chat cost almost twice as much. `LLM_ALWAYS=on` runs it the old way. One chat failed on the first run after the change: asked for "something less spicy", Gemini asked which dish instead of swapping. Code now does that one itself.
 - **The one miss was the grader's.** In conversation 25 Genie said the order was "being prepared", and the check wanted "preparing". The check now takes both; the score is left as it was.
+- **The backup models are quicker and less careful.** `--models backup` leaves Gemini out. Of the four misses, one said it had added a dish and had not, one added the cheaper dish twice beside the old one, one said a dish was not on the menu without looking, and one was the test's: our pauses gave the rider time to set off. Code now catches all three kinds; the score is from before that. In two of the 30 chats every model hit its limit per minute and the rules helped out.
 - **The slow tail is the free tier.** The evals ask many times a minute, and wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the backup or the rules answer.
 - **Cost is what the paid tier would charge** per chat, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 

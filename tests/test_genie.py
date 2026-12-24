@@ -527,6 +527,46 @@ def test_groq_is_asked_for_short_answers(monkeypatch):
     assert planner_llm._short("openai/gpt-oss-120b")["reasoning_effort"] == "low"
 
 
+def test_a_swap_a_model_left_half_done_is_finished(fake_llm):
+    """Regression from the evals on Groq (#28): 'anything cheaper?' added the cheaper dish twice and kept the old one."""
+    c = Chat("llm")
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001", "quantity": 2})], "There you go."]
+    c.say("two masala dosa")
+    place = c.cart["restaurant_id"]
+    other = next(d for d in c.mcp.call("get_menu", restaurant_id=place)["dishes"] if d["price"] < 343 or d["id"] != "D0001")
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": other["id"]})], [("add_to_cart", {"dish_id": other["id"]})], "Swapped it."]
+    c.say("something else instead")
+    assert [(i["dish_id"], i["quantity"]) for i in c.cart["items"]] == [(other["id"], 2)]
+    # Asked to add, both stay.
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001"})], "Added it."]
+    c.say("also add a masala dosa")
+    assert len(c.cart["items"]) == 2
+
+
+def test_a_dish_offered_without_its_size_can_be_picked():
+    """Regression from the evals on Groq (#13): it offered 'Veg Hakka Noodles', which the menu calls 'Veg Hakka Noodles (Combo)'."""
+    dish = lambda id, name, price, place: {"id": id, "name": name, "price": price, "restaurant": place, "restaurant_id": place}  # noqa: E731
+    turn = Turn(None, None, {}, None, False, [])
+    turn.seen = [dish("D1", "Kung Pao Chicken (Large)", 286, "Royal Co 19"), dish("D2", "Veg Hakka Noodles (Combo)", 272, "Urban Point 115"),
+                 dish("D3", "Veg Hakka Noodles", 300, "Royal Co 19"), dish("D4", "Idli Sambar (Combo)", 343, "Chaat Hub 1")]
+    turn.reply = "1. Kung Pao Chicken (Royal Co 19) – ₹286\n2. Veg Hakka Noodles (Urban Point 115) – ₹272\n3. Idli Sambar (Chaat Hub 1) – ₹343\nWhich one?"
+    assert [d["id"] for d in turn.offered()] == ["D1", "D2", "D4"]
+
+
+@pytest.mark.parametrize(("why", "spice", "kept"), [("A mild comfort.", 4, False), ("A mild comfort.", 1, True), ("Nice and spicy.", 1, False),
+                                                    ("It is nut-free.", 1, False), ("Halka aur aaram dene wala.", 2, True)])
+def test_a_reason_must_fit_the_dish(why, spice, kept):
+    from twiggy.genie import host, understand
+    text = "I had a long day, something nice"
+    c = host.Ctx(None, understand.read(text), text, "llm", [])
+    assert (host._reason(c, {"function": {"arguments": json.dumps({"why": why})}}, {"spice_level": spice}) != "") == kept
+
+
+def test_added_without_an_i_is_a_claim_too(fake_llm):
+    fake_llm["script"] = ["Added the Veg Hakka Noodles from Urban Point 115.", "Added the noodles!"]
+    assert "haven't added anything" in Chat("llm").say("ok noodles then")
+
+
 def test_a_claim_to_have_added_a_dish_is_checked_against_the_cart(fake_llm):
     """Regression from the live site: Gemini said 'cart mein add kar diya' after calling only get_menu."""
     fake_llm["script"] = [[("get_menu", {"restaurant_id": "R001"})], "Yeh lo, Masala Dosa cart mein add kar diya hai.",

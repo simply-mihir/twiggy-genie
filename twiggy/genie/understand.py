@@ -908,7 +908,7 @@ _PLAIN = set("""i i'd i'll we want need get give send bring order have take like
     now today tonight lunch dinner breakfast hungry""".split())
 _PLAIN_EDIT = _PLAIN | set("""make change swap switch replace instead remove delete drop hata hatao hatado nikal add more another extra fewer kam aur
     same again double cheaper sasta faster quicker something else other different show dikhao what what's cart total bill where kuch wala wali
-    jagah badle badal badlo isko ise rather hmm hm that's it's too less bit little thoda zyada hot milder spicier price expensive""".split())
+    jagah badle badal badlo isko ise rather hmm hm that's it's too less bit little thoda zyada hot milder spicier price expensive any anything got also too along bhi""".split())
 
 
 def certain(text: str, msg: Message, cart_empty: bool) -> bool:
@@ -922,7 +922,8 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
     if cart_empty:
         return bool(msg.words) and len(split_dishes(msg)) >= 1 and not any(rx.search(t) for rx in (EDIT_QTY, SWAP, REMOVE, USUAL, TRACK))
     what = kind(text, msg)
-    return what in ("quantity", "swap", "view", "track") or what == "remove" and bool(msg.words)
+    return what in ("quantity", "swap", "view", "track") or what in ("remove", "order") and bool(msg.words) and (
+        what == "remove" or len(split_dishes(msg)) == 1 and all(map(is_food_word, msg.words)))
 
 
 def only_names_food(text: str, msg: Message) -> bool:
