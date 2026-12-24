@@ -41,8 +41,13 @@ def stem(word: str) -> str:
     return _SYNONYMS.get(word, word)
 
 
+@functools.lru_cache(4096)  # every search splits the same few hundred dish names
+def _split(text: str) -> tuple[str, ...]:
+    return tuple(stem(w) for w in re.findall(r"[a-z0-9]+", text.lower()))
+
+
 def tokens(text: str) -> list[str]:
-    return [stem(w) for w in re.findall(r"[a-z0-9]+", text.lower())]
+    return list(_split(text))
 
 
 def query_tokens(query: str) -> list[str]:
@@ -148,31 +153,29 @@ def search(
     exclude_allergens: list[str] | None = None, min_price: int | None = None, max_price: int | None = None,
     min_rating: float | None = None, max_eta_minutes: int | None = None, min_spice: int | None = None,
     max_spice: int | None = None, exclude_words: list[str] | None = None, sort: str = "relevance", limit: int = 5,
-    dishes_per_restaurant: int = 3, like: list[str] | None = None,
+    dishes_per_restaurant: int = 3, like: list[str] | None = None, menus: list[Dish] | None = None,
 ) -> SearchOut:
-    """`like` ranks by closeness to a wish that has no match; it is how alternatives are chosen."""
+    """`like` ranks by closeness to a wish that has no match; it is how alternatives are chosen.
+    `menus` is what is open in the city, so that looking for alternatives does not load it again."""
     diet = stricter_diet(user.diet, diet)
     allergens = sorted({*user.allergens, *(exclude_allergens or [])})
-    conditions = [Restaurant.city == user.city, Restaurant.is_open.is_(True)]
-    for value, clause in [
-        (cuisine, lambda v: Restaurant.cuisine.ilike(v.strip().replace("%", "").replace("_", ""))),
-        (min_price, lambda v: Dish.price >= v), (max_price, lambda v: Dish.price <= v),
-        (min_rating, lambda v: Restaurant.rating >= v),
-        (min_spice, lambda v: Dish.spice_level >= v), (max_spice, lambda v: Dish.spice_level <= v),
-    ]:
-        if value is not None and value != "":
-            conditions.append(clause(value))
-    if veg_only:
-        conditions.append(Dish.veg_type == "veg")
+    tests = [test for value, test in [
+        (cuisine, lambda d: d.restaurant.cuisine.lower() == re.sub("[%_]", "", cuisine.strip()).lower()),
+        (min_price, lambda d: d.price >= min_price), (max_price, lambda d: d.price <= max_price),
+        (min_rating, lambda d: d.restaurant.rating >= min_rating),
+        (min_spice, lambda d: d.spice_level >= min_spice), (max_spice, lambda d: d.spice_level <= max_spice),
+        (veg_only or None, lambda d: d.veg_type == "veg"),
+    ] if value is not None and value != ""]
     wanted, fixed = fix_typos(query_tokens(query))
     unwanted = [t for e in exclude_words or [] if (t := set(tokens(e)))]
     with read() as s:
-        dishes = list(s.scalars(select(Dish).join(Dish.restaurant).where(*conditions)))
+        if menus is None:
+            menus = list(s.scalars(select(Dish).join(Dish.restaurant).where(Restaurant.city == user.city, Restaurant.is_open.is_(True))))
         shut = [] if not wanted else [
             r.name for r in s.scalars(select(Restaurant).where(Restaurant.city == user.city, Restaurant.is_open.is_(False)))
             if set(wanted) <= set(tokens(r.name)) and _names_restaurant(set(wanted))]
 
-    dishes = [d for d in dishes if not any(t <= set(tokens(d.name)) for t in unwanted)]
+    dishes = [d for d in menus if all(test(d) for test in tests) and not any(t <= set(tokens(d.name)) for t in unwanted)]
 
     travel: dict[str, int] = {}
     for d in dishes:
@@ -258,12 +261,12 @@ def search(
     if not hits:
         if query or cuisine or min_spice or max_spice or min_rating:
             alternatives = search(user, diet=diet, exclude_allergens=allergens, max_price=max_price, veg_only=veg_only,
-                                  max_eta_minutes=max_eta_minutes, exclude_words=exclude_words, limit=3, dishes_per_restaurant=1,
+                                  max_eta_minutes=max_eta_minutes, exclude_words=exclude_words, limit=3, dishes_per_restaurant=1, menus=menus,
                                   like=[*wanted, *query_tokens(cuisine or "")] or None).restaurants
         if wanted and not blocked:
             # Say which filter is in the way, so nobody has to search again to find out.
             sold = lambda **f: [h for r in [search(user, query=query, diet=diet, exclude_allergens=allergens,  # noqa: E731
-                                                   exclude_words=exclude_words, veg_only=veg_only, limit=3, **f)] if r.match == "exact" for h in r.restaurants]
+                                                   exclude_words=exclude_words, veg_only=veg_only, limit=3, menus=menus, **f)] if r.match == "exact" for h in r.restaurants]
             limits = dict(min_price=min_price, max_price=max_price, min_rating=min_rating, max_eta_minutes=max_eta_minutes,
                           min_spice=min_spice, max_spice=max_spice)
             if cuisine and (elsewhere := sold(**limits, sort=sort)):
@@ -273,9 +276,7 @@ def search(
                         "Say so, and offer from alternatives.")
             else:
                 note += " Other spellings, cuisines or filters will not find it either."
-        with read() as s:
-            cuisines = sorted(s.scalars(select(Restaurant.cuisine).distinct().where(
-                Restaurant.city == user.city, Restaurant.is_open.is_(True))))
+        cuisines = sorted({d.restaurant.cuisine for d in menus})
     applied = {"city": user.city, "diet": diet, "exclude_allergens": allergens, "open_now": True}
     applied |= {k: v for k, v in dict(
         query=query, cuisine=cuisine, veg_only=veg_only, min_price=min_price, max_price=max_price,

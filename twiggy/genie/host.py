@@ -456,10 +456,9 @@ async def think(state: State, runtime: Run) -> dict:
     if not state.get("messages"):
         tools = [t for t in await turn.tools.schemas() if t["function"]["name"] != "cancel_order"]
         c.tools = [planner_llm.slim_schema(t) for t in tools]
-        now = await to_thread.run_sync(suggest.now, turn.user)
         new = [{"role": "system", "content": planner_llm.system_prompt(
             turn.user, turn.limits, turn.cart, turn.state.get("shown", []), turn.hinglish, c.msg.quantity,
-            f"{now['greeting']} {now['reason']}")}, *c.history, {"role": "user", "content": c.text}, *await _look_ahead(c)]
+            suggest.moment(turn.user))}, *c.history, {"role": "user", "content": c.text}, *await _look_ahead(c)]
     if state.get("rounds", 0) >= settings.max_tool_rounds:
         if turn.changed and turn.cart["items"]:  # never leave a changed cart unmentioned
             turn.say(turn.phrase("so_far"))

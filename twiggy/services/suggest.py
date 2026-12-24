@@ -102,15 +102,27 @@ def _orderable(user: User, idea: str) -> bool:
     return bool(found.restaurants) and found.match == "exact"
 
 
+def _this_hour() -> tuple:
+    hour = datetime.now(timezone(timedelta(hours=5, minutes=30))).hour
+    return next(h for h in _HOURS if h[0] <= hour < h[1])
+
+
+def _outside(sky: dict | None, city: str) -> str:
+    return f"It's {sky['kind']} in {city} right now, {sky['temp_c']}°C." if sky else ""
+
+
+def moment(user: User) -> str:
+    """The time of day and the weather, in a line. Unlike now(), it searches no menus."""
+    return f"{_this_hour()[2]} {_outside(weather(user.city), user.city)}"
+
+
 def now(user: User) -> dict:
     """Ideas this user can really order: weather first, then the time of day."""
-    hour = datetime.now(timezone(timedelta(hours=5, minutes=30))).hour
-    _, _, greeting, by_hour = next(h for h in _HOURS if h[0] <= hour < h[1])
+    _, _, greeting, by_hour = _this_hour()
     sky = weather(user.city)
     by_sky = [i for i in _WEATHER_IDEAS.get(sky["kind"], []) if _orderable(user, i)][:2] if sky else []
     ideas = by_sky + [i for i in by_hour if _orderable(user, i) and i not in by_sky][:2]
-    reason = f"It's {sky['kind']} in {user.city} right now, {sky['temp_c']}°C." if sky else ""
-    return {"greeting": greeting, "weather": sky, "reason": reason, "ideas": ideas or ["something light and mild"]}
+    return {"greeting": greeting, "weather": sky, "reason": _outside(sky, user.city), "ideas": ideas or ["something light and mild"]}
 
 
 def starters(user: User) -> dict:

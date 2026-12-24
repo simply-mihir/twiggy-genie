@@ -68,7 +68,14 @@ Two more shortcuts save model calls. When a message plainly names one dish and t
 
 ## What a message costs the server
 
-The free host has a tenth of a processor, so processor time decides the wait more than the model does when several people chat. A message with no model call took 116 ms of it on a laptop. Three things were waste: loading the TLS certificates for every connection to our own MCP server (35 ms), checking its results against their schemas a second time, and asking it to describe itself again. Without them it is 46 ms. Genie still talks to the server over real MCP and HTTP.
+The free host has a tenth of a processor, so when several people chat, processor time decides the wait more than the model does. Measured on a laptop, a message answered by code went from 116 to 48 ms of it, and one that asks a model from 203 to 92 ms. What went was waste:
+
+- loading the TLS certificates for every connection to our own MCP server (35 ms);
+- checking its results against their schemas a second time, and asking it to describe itself again;
+- searching the menus for ideas, only to tell the model the time of day and the weather;
+- loading a city's menu up to four times in one search that finds nothing.
+
+Genie still talks to the server over real MCP and HTTP, and 1,440 searches gave the same answers before and after.
 
 ## How Genie decides to ask or act
 
