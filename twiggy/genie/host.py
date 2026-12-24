@@ -708,6 +708,7 @@ def _remember_wish(state: dict, text: str, msg: understand.Message, empty: bool)
         "plain": before.get("plain", True) and (understand.certain(text, msg, empty) or understand.no_preference(text, msg)),
         "min_spice": keep.get("min_spice", msg.min_spice), "max_spice": keep.get("max_spice", msg.max_spice),
         "veg": msg.dish_diet == "veg" or before.get("veg", False) and not msg.words,
+        "words": msg.words or before.get("words", []),
     }
 
 

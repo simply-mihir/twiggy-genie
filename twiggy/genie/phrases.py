@@ -101,6 +101,8 @@ _PHRASES = {
     "quantity": ("Done, {what}.", "Ho gaya, {what}."),
     "not_in_cart": ("There is no {what} in your cart.", "Aapke cart mein {what} nahi hai."),
     "removed": ("Removed {what}.", "{what} hata diya."),
+    "took_out": ("I took out {what}, which does not fit that.", "{what} hata diya, woh isme fit nahi hota."),
+    "still_fits": ("Noted. By the menu's labels, what is in your cart fits that.", "Theek hai. Menu ke labels ke hisaab se aapka cart isme fit hai."),
     "now_empty": ("Your cart is empty now.", "Ab cart khaali hai."),
     "no_swap": ("{restaurant} has nothing safe for you that fits that swap, so I left the cart as it is.",
                 "{restaurant} mein aapke liye waisi koi safe dish nahi hai, isliye cart waisa hi rakha hai."),

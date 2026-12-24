@@ -77,6 +77,8 @@ class RulePlanner:
                 kind = "swap"  # "naan nahi, roti chahiye"
             if kind == "swap":
                 return await self._swap(msg)
+            if kind == "order" and (msg.allergens or msg.diet) and not msg.words:
+                return await self._recheck(msg)
             if kind == "remove" and (u.REMOVE.search(t) or self._line(msg.without, only_named=True)):
                 return await self._remove(msg)
             if kind == "quantity" and (not any(map(u.is_food_word, msg.words)) or self._line(msg.words, only_named=True)):
@@ -184,6 +186,26 @@ class RulePlanner:
         r = await self.act("update_cart_item", {"dish_id": line["dish_id"], "quantity": 0})
         done = self.say("removed", what=line["name"])
         return done if r.data.get("items") else f"{done} {self.say('now_empty')}"
+
+    async def _recheck(self, msg: Message) -> str:
+        """"Yes, but no nuts" with food in the cart is about that food, not a wish for one more dish."""
+        lines = list(self.cart["items"])
+        menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})
+        if not menu.ok:
+            return menu.message
+        safe = {d["id"] for d in menu.data["dishes"]}
+        clash = [i for i in lines if i["dish_id"] not in safe]
+        for i in clash or lines[:1]:  # with nothing to take out, the same quantity again: the host shows the order afresh
+            await self.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0 if clash else i["quantity"]})
+        if not clash:
+            return self.say("still_fits")
+        gone = self.say("took_out", what=", ".join(i["name"] for i in clash))
+        if len(lines) > 1:
+            return gone
+        wish = self.state.get("wish", {})
+        return f"{gone} " + await self._order(replace(
+            msg, text="", words=wish.get("words", []), quantity=lines[0]["quantity"], min_spice=wish.get("min_spice"),
+            max_spice=wish.get("max_spice"), dish_diet="veg" if wish.get("veg") else None))
 
     async def _swap(self, msg: Message) -> str:
         t = normalize(msg.text)

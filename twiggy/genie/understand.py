@@ -911,12 +911,17 @@ _PLAIN_EDIT = _PLAIN | set("""make change swap switch replace instead remove del
     jagah badle badal badlo isko ise rather hmm hm that's it's too less bit little thoda zyada hot milder spicier price expensive any anything got also too along bhi""".split())
 
 
+_AVOID_TALK = set("yes yeah ok okay haan but no without allergic allergy allergies actually am i'm don't eat any and also sorry wait forgot".split())
+
+
 def certain(text: str, msg: Message, cart_empty: bool) -> bool:
     """Whether every word is one we know the meaning of, so that code can act on it without asking a model."""
     if (msg.odd or msg.unknown or msg.maybe or msg.uncheckable or msg.unlabelled or msg.restaurant or msg.min_rating or msg.without
             or QUESTION.search(text.lower()) or WEATHER.search(text.lower())):
         return False
     t, known = normalize(text), _PLAIN if cart_empty else _PLAIN_EDIT
+    if not cart_empty and (msg.allergens or msg.diet) and not msg.words and kind(text, msg) == "order":
+        return all(w in known | _AVOID_TALK or read(f"no {w}").allergens for w in re.findall(r"[^\W\d_][\w'-]*", t))
     if cart_empty and _lists_dishes(msg):
         known = _PLAIN | _AND
     if not all(w in known or w in _NUM or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", re.sub(r"^(?:no )?not (?:that|this)\b|^and\b", "", t))):

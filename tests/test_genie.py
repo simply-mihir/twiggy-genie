@@ -563,6 +563,42 @@ def test_a_model_cannot_add_mutton_when_chicken_was_named(fake_llm):
     assert not any("Mutton" in i["name"] for i in c.cart["items"])
 
 
+@pytest.mark.parametrize("text", ["yes but no nuts", "no nuts please", "actually I am allergic to nuts"])
+def test_an_allergy_named_late_replaces_the_dish(text):
+    """Regression from a busy test on the live site: it added a second dessert, kept the one with nuts, and every yes was refused."""
+    c = Chat("rules")
+    c.say("something sweet under 200")
+    assert "Rasmalai" in c.cart["items"][0]["name"]
+    reply = c.say(text)
+    assert "took out Rasmalai" in reply and "Shall I place this order" in reply
+    assert len(c.cart["items"]) == 1 and "Rasmalai" not in c.cart["items"][0]["name"]
+    assert not c.orders
+    c.say("yes")
+    assert len(c.orders) == 1
+
+
+def test_an_allergy_that_changes_nothing_leaves_the_cart_alone():
+    c = Chat("rules")
+    c.say("masala dosa")
+    before = c.cart["items"]
+    reply = c.say("no peanuts please")
+    assert "fits that" in reply and "Shall I place this order" in reply and c.cart["items"] == before
+
+
+def test_a_late_diet_takes_out_only_what_does_not_fit():
+    c = Chat("rules", city="Mumbai")
+    c.say("one paneer biryani and two egg biryanis")
+    assert "took out Egg Biryani" in c.say("actually I'm vegetarian")
+    assert [i["name"].split(" (")[0] for i in c.cart["items"]] == ["Paneer Biryani"]
+
+
+def test_a_late_allergy_needs_no_model():
+    from twiggy.genie import understand
+    sure = lambda t: understand.certain(t, understand.read(t), False)  # noqa: E731
+    assert sure("yes but no nuts") and sure("no dairy please")
+    assert not sure("no nuts for my son, the rest of us are fine")
+
+
 def test_limits_a_model_made_up_are_dropped(fake_llm):
     """Regression from the evals on Groq (#3): it split the usual budget over three dishes and said no biryani was that cheap."""
     fake_llm["script"] = [[("search_restaurants", {"query": "biryani", "max_price": 166, "max_spice": 1, "user_said_max_total": 166})], "Which one?"]
