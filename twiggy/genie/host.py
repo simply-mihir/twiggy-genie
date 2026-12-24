@@ -600,6 +600,18 @@ async def _finish_swap(c: Ctx) -> None:
             await turn.act("update_cart_item", {"dish_id": new["dish_id"], "quantity": qty})
 
 
+_WANTS_A_LIST = re.compile(r"\?|\b(?:show|list|options?|choices?|menu|which|what|suggest\w*|recommend\w*|compare|dikha\w*|batao|kya|kaun\w*)\b", re.I)
+
+
+def _asked_needlessly(c: Ctx) -> bool:
+    """They named a dish or a requirement, the search found exactly that, and the model asks "which one?" instead of picking."""
+    turn, msg = c.turn, c.msg
+    return ("?" in turn.reply and not turn.changed and not c.had_cart and bool(turn.exact) and not _WANTS_A_LIST.search(normalize(c.text))
+            and not _WANTS_A_LIST.search(c.text) and not (msg.restaurant or msg.unknown or msg.odd or msg.maybe or msg.uncheckable)
+            and bool(msg.words or msg.max_total or msg.max_eta or msg.min_spice or msg.max_spice)  # an allergy alone is no order
+            and understand.kind(c.text, msg) == "order")
+
+
 async def check(state: State, runtime: Run) -> dict:
     """The model is done. If the cart changed, preview it; one refused preview goes back to the model to fix."""
     c, turn = runtime.context, runtime.context.turn
@@ -619,6 +631,11 @@ async def check(state: State, runtime: Run) -> dict:
                 "[app] Your reply was withdrawn: you said you added something, but you called no cart tool and the cart "
                 "did not change. Call add_to_cart now if the user asked for it, or answer without claiming it.")}]}
         turn.say(turn.phrase("not_added"))
+    elif not state.get("retried") and _asked_needlessly(c):
+        turn.withdraw()
+        return {"next": "think", "retried": True, "messages": [{"role": "user", "content": (
+            "[app] Your question was withdrawn: the message says enough, and your search found dishes that fit. Pick the best "
+            "match yourself and call add_to_cart now, with the quantity they gave. They see it and can change it before anything is ordered.")}]}
     elif not turn.cart["items"] and "?" not in turn.reply and turn.offered():
         turn.say(turn.phrase("pick"))
     elif not turn.cart["items"] and "?" not in turn.reply and turn.instead:

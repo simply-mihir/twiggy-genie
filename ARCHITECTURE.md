@@ -123,6 +123,7 @@ More providers must not mean less care:
 
 - **Every model is held to the same rules.** They get the same tools, without preview, place or cancel, and limits are enforced beneath MCP.
 - **Email and UPI addresses, card and phone numbers are taken out** of what people type before any model sees it, and the delivery address out of Genie's own earlier previews. Free tiers may keep what they are sent. The user's name and account id are never sent. Diet, allergies and city are, because the model needs them, and so are the first names friends gave in a group order.
+- **A clear wish gets a dish, not a question.** NVIDIA's models liked to ask "which one?" after a search had found just what was asked for. Such a question goes back to the model once, with the instruction to pick.
 - **Thinking aloud is not shown.** A `<think>` block at the start is held back. If tool-call markup or half a thought turns up in the text, the reply is withdrawn and the next model answers.
 
 ## Group orders

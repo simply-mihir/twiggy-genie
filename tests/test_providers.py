@@ -181,3 +181,31 @@ def test_a_line_is_opened_before_it_is_needed(monkeypatch):
     monkeypatch.setattr(planner_llm, "_touched", {})
     asyncio.run(twice())
     assert knocks == ["https://integrate.api.nvidia.com/v1"]  # the first is being asked anyway, and one knock is enough
+
+
+def searched(stub, *then, city, query):
+    """The model searches and then does this. Returns the chat, in a city that sells the dish."""
+    c = Chat("llm", city=city)
+    found = c.mcp.call("search_restaurants", query=query)["restaurants"][0]["dishes"][0]["id"]
+    stub["script"] = [[("search_restaurants", {"query": query})], *([("add_to_cart", {"dish_id": found})] if s == "add" else s for s in then)]
+    return c
+
+
+@pytest.mark.parametrize("text,city,query", [
+    ("a veg biryani for my mother", "Hyderabad", "paneer biryani"), ("south indian, light", "Chennai", "south indian"),
+    ("मुझे मूंगफली से एलर्जी है। दो पनीर बिरयानी चाहिए", "Hyderabad", "paneer biryani")])
+def test_a_clear_wish_is_not_answered_with_a_question(four, text, city, query):
+    """Regression from the evals on NVIDIA (#5, #12, #14, #30): it found the right food, then asked which one."""
+    c = searched(four, "I found several. Which one would you like?", "add", "Done.", city=city, query=query)
+    assert "several" not in c.say(text) and c.cart["items"] and c.orders == []
+
+
+@pytest.mark.parametrize("text", ["show me your biryanis", "which biryani is mild", "I am allergic to peanuts, just so you know", "biryani from Nowhere Palace"])
+def test_a_question_that_makes_sense_stands(four, text):
+    c = searched(four, "I found several. Which one would you like?", "add", city="Hyderabad", query="paneer biryani")
+    assert "Which one would you like?" in c.say(text) and not c.cart["items"]
+
+
+def test_it_is_told_only_once(four):
+    c = searched(four, "Which one?", "Really, which one?", city="Hyderabad", query="paneer biryani")
+    assert c.say("a veg biryani for my mother").startswith("Really, which one?")

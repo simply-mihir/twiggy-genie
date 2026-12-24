@@ -107,7 +107,7 @@ class Settings:
     llm_backup_model: str = field(default_factory=lambda: _env("LLM_BACKUP_MODEL"))
     # These two need only a key. NVIDIA's is free, and it counts requests rather than tokens.
     nvidia_api_key: str = field(default_factory=lambda: _env("NVIDIA_API_KEY"))
-    nvidia_model: str = field(default_factory=lambda: _env("NVIDIA_MODEL", "qwen/qwen4-35b-a3b,nvidia/nemotron-3.5-lightning-30b-a3b"))
+    nvidia_model: str = field(default_factory=lambda: _env("NVIDIA_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b,nvidia/nemotron-3.5-lightning-30b-a3b"))
     nvidia_per_minute: int = field(default_factory=lambda: int(_env("NVIDIA_PER_MINUTE", "36")))  # it allows about 40
     # Ollama's cloud bills every token since December 2026. An Ollama of your own is free: OLLAMA_BASE_URL=http://localhost:11434/v1
     ollama_base_url: str = field(default_factory=lambda: _env("OLLAMA_BASE_URL"))
