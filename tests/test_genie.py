@@ -489,6 +489,32 @@ def test_rules_standing_in_for_a_model_say_what_they_understood(fake_llm):
     assert "busy" not in Chat("auto").say("masala dosa please")  # nothing in this to miss
 
 
+def test_a_model_that_leaves_halfway_through_two_dishes_is_covered_for(fake_llm):
+    """Regression from the evals on Groq (#3): it added the paneer biryani, ran into its limit, and the egg biryanis were forgotten."""
+    c = Chat("auto", city="Mumbai", diet="eggetarian")
+    dish = c.mcp.call("search_restaurants", query="paneer biryani")["restaurants"][0]["dishes"][0]
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": dish["id"]})], 429]
+    c.say("one paneer biryani and two egg biryanis")
+    assert sorted((i["quantity"], i["name"].split(" (")[0]) for i in c.cart["items"]) == [(1, "Paneer Biryani"), (2, "Egg Biryani")]
+
+
+def test_removing_what_is_not_there_removes_nothing():
+    """The same chat: 'remove the egg one' took out the paneer, the only dish there was."""
+    c = Chat(city="Mumbai", diet="eggetarian")
+    c.say("paneer biryani")
+    assert "no egg in your cart" in c.say("remove the egg one") and len(c.cart["items"]) == 1
+    c.say("remove the paneer")
+    assert c.cart["items"] == []
+
+
+def test_groq_is_asked_for_short_answers(monkeypatch):
+    for k, v in {"llm_model": "gemini", "llm_base_url": "https://generativelanguage.googleapis.com/v1beta/openai/", "llm_backup_api_key": "k",
+                 "llm_backup_model": "openai/gpt-oss-120b, qwen/qwen3.8-27b", "llm_backup_base_url": "https://api.groq.com/openai/v1"}.items():
+        monkeypatch.setitem(vars(settings), k, v)
+    assert planner_llm._short("gemini") == {} and planner_llm._short("qwen/qwen3.8-27b") == {"max_completion_tokens": 450}
+    assert planner_llm._short("openai/gpt-oss-120b")["reasoning_effort"] == "low"
+
+
 def test_a_claim_to_have_added_a_dish_is_checked_against_the_cart(fake_llm):
     """Regression from the live site: Gemini said 'cart mein add kar diya' after calling only get_menu."""
     fake_llm["script"] = [[("get_menu", {"restaurant_id": "R001"})], "Yeh lo, Masala Dosa cart mein add kar diya hai.",

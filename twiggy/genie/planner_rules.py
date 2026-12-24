@@ -175,6 +175,9 @@ class RulePlanner:
         return self.say("quantity", what=f"{n} × {line['name']}") if r.ok else r.message
 
     async def _remove(self, msg: Message) -> str:
+        foods = [w for w in [*msg.words, *msg.without] if u.is_food_word(w)]
+        if foods and not self._line(foods, only_named=True):  # "remove the egg one" must not take out the only dish there is
+            return f"{self.say('not_in_cart', what=' '.join(foods))} {self._describe_cart()}"
         line = self._line([*msg.words, *msg.without])
         if not line:
             return self._which()

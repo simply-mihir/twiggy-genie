@@ -614,6 +614,10 @@ async def rules(_: State, runtime: Run) -> None:
         turn.say(turn.phrase("maybe_avoid", what=", ".join(maybe).replace("_", " ")))
         c.engine = "rules" if c.engine == "host" else c.engine
         return
+    if turn.changed and not c.had_cart and len(understand.split_dishes(c.msg)) > len(turn.cart["items"]):
+        for i in list(turn.cart["items"]):  # it left after the first of several dishes: half an order is no use, so start over
+            await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
+        turn.changed = False
     if turn.changed:  # the model failed after moving the cart: show it, do not add more on top
         turn.say(turn.phrase("dropped_out"))
         if turn.cart["items"]:

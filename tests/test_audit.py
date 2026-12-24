@@ -402,7 +402,8 @@ def test_instead_after_calling_it_off_is_a_new_wish():
 def test_cheapest_is_enough_to_act_on(dishes):
     c = Chat(city="Chennai")
     c.say("what's the cheapest thing you have?")
-    low = min(p["price"] for p in dishes if p["id"] == c.cart["items"][0]["dish_id"])
+    chosen = c.cart["items"][0]["dish_id"]
+    low = next(p["price"] for p in dishes if p["id"] == chosen)
     assert low == Mcp(eval_token(city="Chennai")).call("search_restaurants", sort="price", limit=1)["restaurants"][0]["dishes"][0]["price"]
 
 

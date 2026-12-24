@@ -99,6 +99,7 @@ _PHRASES = {
     "cart": ("Your cart from {restaurant}: {lines}. Total ₹{total}.", "{restaurant} se aapka cart: {lines}. Total ₹{total}."),
     "which_line": ("Which one do you mean: {what}?", "Aap kiski baat kar rahe hain: {what}?"),
     "quantity": ("Done, {what}.", "Ho gaya, {what}."),
+    "not_in_cart": ("There is no {what} in your cart.", "Aapke cart mein {what} nahi hai."),
     "removed": ("Removed {what}.", "{what} hata diya."),
     "now_empty": ("Your cart is empty now.", "Ab cart khaali hai."),
     "no_swap": ("{restaurant} has nothing safe for you that fits that swap, so I left the cart as it is.",

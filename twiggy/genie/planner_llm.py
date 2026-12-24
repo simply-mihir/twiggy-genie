@@ -173,6 +173,14 @@ def _for_provider(model: str, messages: list[dict]) -> list[dict]:
     return out
 
 
+def _short(model: str) -> dict:
+    """Groq sets aside 1,024 output tokens per request unless told otherwise, and its free tier allows Qwen 1,000 a minute:
+    it refused every one. Our answers are a tool call or three sentences."""
+    if "groq.com" not in settings.llm_provider(model)[0]:
+        return {}
+    return {"max_completion_tokens": 800, "reasoning_effort": "low"} if "gpt-oss" in model else {"max_completion_tokens": 450}
+
+
 def system_prompt(user: User, limits, cart: dict, shown: list[dict], hinglish: bool = False,
                   quantity: int | None = None, now: str = "unknown") -> str:
     stated = {k: v for k, v in vars(limits).items() if v}
@@ -269,7 +277,7 @@ async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage
     text, calls, finish, used = "", {}, None, None
     stream = await client(model).chat.completions.create(
         model=model, messages=_for_provider(model, messages), tools=tools, temperature=0.2, stream=True,
-        stream_options={"include_usage": True},
+        stream_options={"include_usage": True}, **_short(model),
     )
     async for chunk in stream:
         used = chunk.usage or used  # Gemini repeats a running total in every chunk: only the last one counts

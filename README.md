@@ -137,7 +137,7 @@ uv run python -m evals.phrases
 - The fairest comparison is the newest batch, scored before anyone read it: with the rules from before and after the last round, first messages read right went from 100 to 123 of 160, and edits from 89 to 100 of 134.
 - We also tried classifiers on sentence embeddings (multilingual MiniLM, potion) and on character n-grams. On 60 unseen edits they got 38 to 45 right alone and at best 55 together with the rules, which get 53 without them; the embedding models needed 809 MB and 1.9 GB of memory. Gemini 3.5 Flash got all 60 and Gemma 4 31B 59. So the effort went into better rules and into always having a language model: see `LLM_BACKUP_MODEL`.
 - Hints are hard for rules, so they do not have to guess: when an allergen comes up in a story they cannot place, Genie asks "should I keep dairy out of your food?" On first contact, 23 of the 36 indirect allergies were read and 8 more led to the question; before, 12 were read and the rest ignored. The price was 11 questions nobody needed among the other 64.
-- A last check on 69 hints written for it, before the rules were changed to fit them: 35 read right, up from 27. All 10 about allergies were among them; the misses were about money, hurry or heat.
+- A last check on 69 hints written for it, before the rules were changed to fit them: 35 read right, up from 27. All 10 about allergies were among them; the misses were about money, hurry, heat and, in five cases, eating vegetarian.
 - When no model is left and a message holds more than a dish name, Genie says what it understood and how to name anything it missed, before it shows the order.
 - Some labels in Gemini's unseen half are wrong, and were left that way.
 - None of the phrases that are not a yes is read as one.

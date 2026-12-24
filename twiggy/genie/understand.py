@@ -920,7 +920,7 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
     if not all(w in known or w in _NUM or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", re.sub(r"^(?:no )?not (?:that|this)\b", "", t))):
         return False
     if cart_empty:
-        return bool(msg.words) and len(split_dishes(msg)) == 1 and not any(rx.search(t) for rx in (EDIT_QTY, SWAP, REMOVE, USUAL, TRACK))
+        return bool(msg.words) and len(split_dishes(msg)) >= 1 and not any(rx.search(t) for rx in (EDIT_QTY, SWAP, REMOVE, USUAL, TRACK))
     what = kind(text, msg)
     return what in ("quantity", "swap", "view", "track") or what == "remove" and bool(msg.words)
 
