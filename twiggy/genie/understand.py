@@ -757,7 +757,8 @@ def split_dishes(msg: Message) -> list[Message]:
     """'2 mutton biryani and 1 prawn curry' -> one message per dish, each with its own words and quantity."""
     parts = [read(p) for p in re.split(r"\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*", normalize(msg.text)) if p.strip()]
     for p in parts:
-        p.words = [w for w in p.words if is_food_word(w)]
+        # "prawns and I are not on speaking terms": cut in two, the first half looks like an order. The whole message knows better.
+        p.words = [w for w in p.words if is_food_word(w) and (w in msg.words or not msg.allergens)]
     return [p for p in parts if p.words]
 
 

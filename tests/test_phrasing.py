@@ -367,3 +367,11 @@ def test_the_log_says_why_a_stream_broke(fake_llm, caplog):
     fake_llm["script"] = ["stream error"]
     Chat("auto").say("something for the monks next door")
     assert "Failed to call a function" in caplog.text
+
+
+@pytest.mark.parametrize("text,dishes", [
+    ("prawns and I are not on speaking terms, fried rice", [["fried", "rice"]]),
+    ("no peanuts please, masala dosa and pav bhaji", [["masala", "dosa"], ["pav", "bhaji"]]),
+])
+def test_what_makes_them_ill_is_not_one_of_several_dishes(text, dishes):
+    assert [p.words for p in understand.split_dishes(understand.read(text))] == dishes
