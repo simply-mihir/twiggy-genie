@@ -280,6 +280,9 @@ def fake_llm(monkeypatch):
         finish = None if isinstance(step, str) and step.endswith("~") else "stop"  # "~" marks a reply that breaks off
         aloud = step["content"] if isinstance(step, dict) else None
         step = step["calls"] if isinstance(step, dict) else step
+        if step == "stream error":  # Groq, when a model writes a tool call it cannot read
+            error = json.dumps({"error": {"message": "Failed to call a function.", "code": "tool_use_failed"}})
+            return StreamingResponse(iter([f"data: {error}\n\n"]), media_type="text/event-stream")
         silence = 0
         if isinstance(step, str) and "…" in step:  # "Let me…3": says that much, then nothing for three seconds
             step, silence = step.split("…")[0], float(step.split("…")[1])
@@ -399,7 +402,7 @@ def test_a_reply_that_breaks_off_is_withdrawn_and_retried(fake_llm):
 def test_a_reply_cut_off_by_an_outage_is_withdrawn(fake_llm, monkeypatch):
     async def dies(*_):
         yield "Let me che"
-        raise planner_llm.APIConnectionError(request=httpx2.Request("POST", "http://llm"))
+        raise openai.APIConnectionError(request=httpx2.Request("POST", "http://llm"))
 
     monkeypatch.setattr(planner_llm, "stream_reply", dies)
     c = Chat("auto")
@@ -442,6 +445,15 @@ def test_a_model_that_falls_silent_mid_sentence_is_replaced(fake_llm, monkeypatc
     c, t0 = Chat("llm"), time.monotonic()
     assert c.say("hmm, surprise me with something nice") == "What are you in the mood for?"
     assert time.monotonic() - t0 < 3 and c.events[-1]["models"] == ["backup"]
+
+
+def test_an_error_inside_a_stream_goes_to_the_next_model(fake_llm, monkeypatch):
+    """Regression from the evals on Groq: such an error skipped the other models and went straight to the rules."""
+    monkeypatch.setitem(vars(settings), "llm_model", "clumsy, backup")
+    fake_llm["script"] = ["stream error", "What are you in the mood for?"]
+    c = Chat("auto")
+    assert c.say("hmm, surprise me with something nice") == "What are you in the mood for?"
+    assert c.events[-1]["models"] == ["backup"] and c.events[-1]["engine"] == "llm"
 
 
 def test_when_one_provider_is_slow_the_other_is_asked_next(fake_llm, monkeypatch):

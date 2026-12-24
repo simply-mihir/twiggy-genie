@@ -9,8 +9,7 @@ from collections.abc import AsyncIterator
 from contextvars import ContextVar
 
 from openai import (
-    APIConnectionError,
-    APIStatusError,
+    APIError,
     AsyncOpenAI,
     AuthenticationError,
     NotFoundError,
@@ -82,7 +81,8 @@ class CutOff(OpenAIError):
     """The stream closed politely, but in the middle of the answer."""
 
 
-_RETRY = (APIConnectionError, APIStatusError, CutOff)  # timeouts included; what one model refuses, the next may take
+# Timeouts included, and errors reported inside a stream that began well, which are plain APIErrors: what one model refuses, the next may take.
+_RETRY = (APIError, CutOff)
 
 
 class Usage:
@@ -174,8 +174,8 @@ def _for_provider(model: str, messages: list[dict]) -> list[dict]:
 
 
 def _short(model: str) -> dict:
-    """Groq sets aside 1,024 output tokens per request unless told otherwise, and its free tier allows Qwen 1,000 a minute:
-    it refused every one. Our answers are a tool call or three sentences."""
+    """Groq sets aside 1,024 output tokens per request unless told otherwise, and its free tier allows Qwen 1,000 a minute,
+    so it could refuse a request as too large. Our answers are a tool call or three sentences."""
     if "groq.com" not in settings.llm_provider(model)[0]:
         return {}
     return {"max_completion_tokens": 800, "reasoning_effort": "low"} if "gpt-oss" in model else {"max_completion_tokens": 450}
