@@ -7,6 +7,7 @@ import threading
 import time
 
 import httpx2
+import openai
 import pytest
 import uvicorn
 from conftest import Mcp, eval_token
@@ -485,6 +486,14 @@ def test_busy_model_hands_over_to_the_backup(fake_llm):
     assert "Shall I place this order?" in c.say("masala dosa")
     assert [r["model"] for r in fake_llm["seen"]] == ["busy", "backup", "busy", "backup"]
     assert c.events[-1]["engine"] == "llm" and c.events[-1]["models"] == ["backup"] and c.cart["total"] == 343
+
+
+def test_the_log_says_which_model_failed_and_why():
+    def error(kind, status, message):
+        return kind(message, response=httpx2.Response(status, request=httpx2.Request("POST", "https://llm.test")), body=None)
+    said = planner_llm._reason(error(openai.RateLimitError, 429, "Limit 8000 tokens per minute in org_01abc, try again in 7s"))
+    assert said == "RateLimitError 429 Limit 8000 tokens per minute in org, try again in 7s"
+    assert planner_llm._reason(error(openai.AuthenticationError, 401, "Incorrect API key provided: sk-12")) == "AuthenticationError 401"
 
 
 @pytest.mark.parametrize("script", [[429], [[("search_restaurants", {"query": "dosa"})], 500]])

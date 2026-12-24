@@ -122,6 +122,13 @@ def _rest(model: str, e: OpenAIError) -> None:
         _resting[model] = (time.monotonic() + min(seconds, _LONGEST_REST_S), e)
 
 
+def _reason(e: OpenAIError) -> str:
+    """For the log: enough to tell a used-up quota from a busy server, without account ids or anything about a key."""
+    status = getattr(e, "status_code", None)
+    said = "" if status in (None, 401, 403) else re.sub(r"\borg_\w+", "org", " ".join(str(getattr(e, "message", "")).split()))[:300]
+    return " ".join(str(x) for x in (type(e).__name__, status, said) if x)
+
+
 def _rests_for(model: str) -> float:
     left = _resting[model][0] - time.monotonic() if model in _resting else 0
     if left <= 0:
@@ -221,7 +228,7 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                         yield None
                     failure = e
                     _rest(model, e)
-                    log.info("%s failed: %s", model, type(e).__name__)
+                    log.warning("%s failed: %s; resting %.0f s", model, _reason(e), _rests_for(model))
         raise failure or _resting[settings.llm_models[0]][1]
     finally:
         await _stop(running)
