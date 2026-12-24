@@ -563,6 +563,32 @@ def test_a_model_cannot_add_mutton_when_chicken_was_named(fake_llm):
     assert not any("Mutton" in i["name"] for i in c.cart["items"])
 
 
+def test_limits_a_model_made_up_are_dropped(fake_llm):
+    """Regression from the evals on Groq (#3): it split the usual budget over three dishes and said no biryani was that cheap."""
+    fake_llm["script"] = [[("search_restaurants", {"query": "biryani", "max_price": 166, "max_spice": 1, "user_said_max_total": 166})], "Which one?"]
+    c = Chat("llm", city="Mumbai")
+    c.say("one paneer biryani and two egg biryanis")
+    asked = [e["args"] for e in c.events if e["type"] == "tool" and e["name"] == "search_restaurants"]
+    assert asked and not any({"max_price", "max_spice"} & set(a) for a in asked)
+
+
+@pytest.mark.parametrize(("text", "args", "dropped"), [
+    ("paneer biryani", {"max_price": 166}, {"max_price"}), ("paneer biryani under 300", {"max_price": 300, "max_spice": 1}, {"max_spice"}),
+    ("a mild paneer biryani", {"max_spice": 2}, set()), ("biryani, 250 hi hai", {"max_price": 250}, set()),
+    ("biryani, month end hai", {"max_price": 150}, set()), ("biryani for my toddler", {"max_spice": 1}, set())])
+def test_only_limits_nobody_hinted_at_are_dropped(text, args, dropped):
+    from twiggy.genie import understand
+    assert understand.made_up(text, understand.read(text), args) == dropped
+
+
+@pytest.mark.parametrize(("text", "plain"), [
+    ("one paneer biryani and two egg biryanis", True), ("2 vada pav aur 1 pani puri", True), ("egg and chicken biryani", False),
+    ("masala dosa and a coke", False), ("paneer biryani and make it quick", False), ("masala dosa and no nuts", False)])
+def test_a_plain_list_of_dishes_needs_no_model(text, plain):
+    from twiggy.genie import understand
+    assert understand.certain(text, understand.read(text), True) == plain
+
+
 def test_and_in_front_of_a_plain_addition_needs_no_model():
     from twiggy.genie import understand
     sure = lambda t: understand.certain(t, understand.read(t), False)  # noqa: E731

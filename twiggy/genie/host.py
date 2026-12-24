@@ -527,6 +527,8 @@ async def tools(state: State, runtime: Run) -> dict:
             content = {"error": {"code": "NOT_WHAT_THEY_ASKED", "message": f"They asked for {' '.join(c.msg.words)}, and this is {dish['name']}. "
                                  "Add what they named, or if there is none, say so and ask before adding something else."}}
         else:
+            for limit in understand.made_up(c.text, c.msg, args):
+                del args[limit]
             content = (await c.turn.act(call["function"]["name"], args)).data
         out.append({"role": "tool", "tool_call_id": call["id"],
                     "content": json.dumps(planner_llm.compact(content), ensure_ascii=False)[:12000]})

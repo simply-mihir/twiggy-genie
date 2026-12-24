@@ -917,6 +917,8 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
             or QUESTION.search(text.lower()) or WEATHER.search(text.lower())):
         return False
     t, known = normalize(text), _PLAIN if cart_empty else _PLAIN_EDIT
+    if cart_empty and _lists_dishes(msg):
+        known = _PLAIN | _AND
     if not all(w in known or w in _NUM or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", re.sub(r"^(?:no )?not (?:that|this)\b|^and\b", "", t))):
         return False
     if cart_empty:
@@ -926,12 +928,30 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
         what == "remove" or len(split_dishes(msg)) == 1 and all(map(is_food_word, msg.words)))
 
 
+_AND = {"and", "aur"}
+
+
+def _lists_dishes(msg: Message) -> bool:
+    """"Two vada pav and a masala dosa": each part is a dish of its own, unlike "egg and chicken biryani" or "dosa and make it quick"."""
+    parts, dishes = [p for p in re.split(r",|&|\+|\band\b|\baur\b|\bplus\b", normalize(msg.text)) if p.strip()], split_dishes(msg)
+    return len(parts) == len(dishes) and all(set(d.words) - _MAIN for d in dishes)
+
+
 def only_names_food(text: str, msg: Message) -> bool:
     """"I want pad thai": besides plain words there is only what must be a dish, even if no menu here has it."""
-    return all(w in _PLAIN or w in _NUM or stem(w) in msg.words or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", normalize(text)))
+    return all(w in _PLAIN | _AND or w in _NUM or stem(w) in msg.words or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", normalize(text)))
 
 
 _MAIN = set("chicken mutton paneer egg fish prawn crab veg".split())
+
+
+def made_up(text: str, msg: Message, args: dict) -> set[str]:
+    """Limits in a model's search that nobody asked for. A message with only dishes in it hides no hint of a price or of mild food."""
+    if not msg.words or not only_names_food(text, msg) or re.search(r"\d\d", text) and not msg.has_limits:
+        return set()
+    said = {"max_price": msg.max_total, "user_said_max_total": msg.max_total, "max_eta_minutes": msg.max_eta, "user_said_max_minutes": msg.max_eta,
+            "max_spice": msg.max_spice, "min_spice": msg.min_spice, "min_rating": msg.min_rating}
+    return {k for k, v in said.items() if k in args and not v}
 
 
 def other_dish(text: str, msg: Message, name: str) -> bool:
