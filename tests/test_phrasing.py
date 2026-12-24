@@ -268,12 +268,12 @@ def test_an_allergy_the_menus_do_not_label(text, what):
 
 def test_with_no_room_for_a_conversation_a_model_still_says_what_was_meant(fake_llm):
     fake_llm["says"] = "Rate limit reached. Please retry in 40s."
-    fake_llm["script"] = [429, "anything, vegetarian, mild"]
+    fake_llm["script"] = [429, "anything, vegetarian, mild, cheap"]
     c = Chat("auto")
     c.say("something for the monks next door")
     small = fake_llm["seen"][1]
     assert c.events[-1]["engine"] == "rules-fallback" and "tools" not in small and len(str(small)) < 3500
-    assert c.cart["items"] and "I understood: veg, mild" in "".join(e.get("text", "") for e in c.events)
+    assert c.cart["items"] and "I understood: veg, mild, cheap" in "".join(e.get("text", "") for e in c.events)
     c.say("chicken pizza")  # nothing puzzling here, so nobody is asked
     assert len(fake_llm["seen"]) == 2
 

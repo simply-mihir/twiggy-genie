@@ -635,6 +635,9 @@ def _own_up(c: Ctx) -> str:
     heard += ["mild"] if msg.max_spice else ["spicy"] if msg.min_spice else []
     heard += [f"up to ₹{msg.max_total}"] if msg.max_total else []
     heard += [f"within {msg.max_eta} min"] if msg.max_eta else []
+    t = normalize(msg.text)
+    heard += ["cheap"] if not msg.max_total and understand.CHEAPEST.search(t) else []
+    heard += ["quick"] if not msg.max_eta and understand.FASTEST.search(t) else []
     return turn.phrase("heard", what=", ".join(heard)) if heard else turn.phrase("heard_nothing")
 
 

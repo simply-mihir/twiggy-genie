@@ -81,7 +81,7 @@ A second round took a plain message from 49 to 28 ms, and a mix with (fake) mode
 - A message makes 14 statements instead of 20 and waits for the database 34 times instead of 76: reads no longer open a transaction, a connection is only tested if it has been idle for 20 seconds, and Genie's own token is remembered for the turn it was made for.
 - Genie still sends real MCP requests over the official client, but when the server is itself, they are handed over inside the process instead of through a socket.
 
-On the live site, with eight people sending plain messages at once, the median went from 3.5 to 4.5 s down to 2.4 to 3.2 s, and the slowest reply from 8 to 10 s down to 3.3 to 4.5 s. The rest is the host's tenth of a processor.
+On the live site, with eight people sending plain messages at once, the median went from 3.5 to 4.5 s down to 2.0 to 3.3 s, and the slowest reply from 8 to 10 s down to 3.3 to 5.9 s. With eight chats that need a model it went from 4.0 to 2.7 s, and the slowest from 10.1 to 4.7 s. The rest is the host's tenth of a processor.
 
 Genie still talks to the server over real MCP and HTTP, and 1,440 searches gave the same answers before and after.
 

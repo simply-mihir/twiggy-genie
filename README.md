@@ -149,7 +149,7 @@ uv run python -m evals.phrases
   | Gemma's | 47 of 67 (70%) | 59 of 67 (88%) |
   | Gemini's, indirect | 33 of 51 (65%) | 42 of 51 (82%) |
 
-  The lines came from `gemini-3.6-flash`, sixty messages at a time, which is a larger model than the live ones, so expect somewhat less there. They are in [restated.json](evals/results/restated.json), so the score can be repeated without a key.
+  The lines came from `gemini-3.6-flash`, sixty messages at a time, which is a larger model than the live ones, so expect somewhat less there. On the live site, eight people sent such a hint at the same moment: all eight got their line from Groq's models, and seven were read right in 3 seconds or so; the eighth ("my wallet is on a ventilator") lost its "cheap". They are in [restated.json](evals/results/restated.json), so the score can be repeated without a key.
 - Some labels in Gemini's unseen half are wrong, and were left that way.
 - None of the phrases that are not a yes is read as one.
 - This is the reading done by code. When a model is available, it reads the message too, and a limit that only it understood is enforced as well.
