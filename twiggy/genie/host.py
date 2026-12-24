@@ -738,6 +738,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
         asked, how_many = state.pop("options", []), state.pop("how_many", None)
         if asked and how_many and (understand.is_yes(text) or understand.picked(text) is not None):
             msg.quantity = how_many  # "biryani for two", an offer, "the first one": still two
+        planner_llm.puzzled.set(not understand.only_names_food(text, msg))
         yield {"type": "meta", "conversation_id": cid}
 
         async with connect(token) as mcp:

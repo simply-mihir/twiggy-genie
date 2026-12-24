@@ -141,6 +141,11 @@ def _rests_for(model: str) -> float:
 backup_only: ContextVar[bool] = ContextVar("backup_only", default=False)  # for the evals: how good is Genie on the second provider alone?
 
 
+# How long a limit per minute is waited out. More for a message that holds something the rules could not place.
+_PATIENCE_S = {False: 2, True: 5}
+puzzled: ContextVar[bool] = ContextVar("puzzled", default=False)
+
+
 def _models() -> list[str]:
     return backup_only.get() and settings.llm_backups or settings.llm_models
 
@@ -148,7 +153,7 @@ def _models() -> list[str]:
 def all_resting() -> bool:
     """No configured model will answer now, and waiting for one would try the user's patience."""
     models = _models()
-    return bool(models) and min(map(_rests_for, models)) > 2 ** settings.llm_max_retries
+    return bool(models) and min(map(_rests_for, models)) > max(_PATIENCE_S[puzzled.get()], 2 ** settings.llm_max_retries)
 
 
 def client(model: str) -> AsyncOpenAI:

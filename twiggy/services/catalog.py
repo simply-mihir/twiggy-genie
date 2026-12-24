@@ -4,6 +4,7 @@ import functools
 import re
 import time
 from collections import defaultdict
+from dataclasses import dataclass
 from difflib import get_close_matches
 
 from sqlalchemy import select
@@ -59,17 +60,49 @@ def query_tokens(query: str) -> list[str]:
 _MENUS_KEPT_S = 3600
 
 
+@dataclass(frozen=True, slots=True)
+class _Place:
+    """A restaurant as search sees it: plain values, since reading a database object's fields a million times is slow."""
+    id: str
+    name: str
+    city: str
+    cuisine: str
+    description: str
+    lat: float
+    lng: float
+    rating: float
+    open_hours: str
+    is_open: bool
+    price_band: int
+
+
+@dataclass(frozen=True, slots=True)
+class _MenuItem:
+    id: str
+    restaurant_id: str
+    name: str
+    veg_type: str
+    jain_friendly: bool
+    spice_level: int
+    allergens: list[str]
+    price: int
+    prep_minutes: int
+    rating: float
+    restaurant: _Place
+
+
 @functools.lru_cache(1)
-def _load(_hour: int) -> tuple[dict[str, Restaurant], dict[str, list[Dish]]]:
+def _load(_hour: int) -> tuple[dict[str, _Place], dict[str, list[_MenuItem]]]:
+    fields = [getattr(Restaurant, f) for f in _Place.__slots__], [getattr(Dish, f) for f in _MenuItem.__slots__ if f != "restaurant"]
     with read() as s:
-        places = {r.id: r for r in s.scalars(select(Restaurant))}
-        menus: dict[str, list[Dish]] = {i: [] for i in places}
-        for d in s.scalars(select(Dish).order_by(Dish.id)):
-            menus[d.restaurant_id].append(d)
+        places = {r.id: _Place(*r) for r in s.execute(select(*fields[0]).order_by(Restaurant.id))}
+        menus: dict[str, list[_MenuItem]] = {i: [] for i in places}
+        for d in s.execute(select(*fields[1]).order_by(Dish.id)):
+            menus[d.restaurant_id].append(_MenuItem(*d, places[d.restaurant_id]))
     return places, menus
 
 
-def _catalogue() -> tuple[dict[str, Restaurant], dict[str, list[Dish]]]:
+def _catalogue() -> tuple[dict[str, _Place], dict[str, list[_MenuItem]]]:
     """Every restaurant and its menu, for looking around. Menus only change with a deploy, and reading a city's worth for
     each search was most of its cost. Nothing is ordered on the strength of this: cart, preview and order read the dish afresh."""
     return _load(int(time.monotonic() // _MENUS_KEPT_S))
@@ -138,7 +171,7 @@ def _profile(words: frozenset[str]) -> tuple[frozenset[str], frozenset[str], flo
     return frozenset(kinds), frozenset(d.restaurant.cuisine for d in same), spice
 
 
-def _likeness(d: Dish, wanted: list[str]) -> float:
+def _likeness(d: _MenuItem, wanted: list[str]) -> float:
     """How close a dish comes to a wish it does not match. 0 means nothing in common."""
     kinds, cuisines, spice = _profile(frozenset(wanted))
     name = set(tokens(d.name))
@@ -157,7 +190,7 @@ def _names_restaurant(shared: set[str]) -> bool:
     return len(shared) > 1 or bool(shared - _food_words())
 
 
-def restaurant_out(r: Restaurant, user: User) -> dict:
+def restaurant_out(r: _Place, user: User) -> dict:
     here = (user.lat, user.lng)
     return dict(
         id=r.id, name=r.name, city=r.city, cuisine=r.cuisine, rating=r.rating, price_band=r.price_band,
@@ -166,7 +199,7 @@ def restaurant_out(r: Restaurant, user: User) -> dict:
     )
 
 
-def dish_out(d: Dish, travel: int, reasons: list[dict]) -> DishOut:
+def dish_out(d: _MenuItem, travel: int, reasons: list[dict]) -> DishOut:
     return DishOut(
         id=d.id, name=d.name, price=d.price, veg_type=d.veg_type, jain_friendly=d.jain_friendly,
         spice_level=d.spice_level, allergens=d.allergens, rating=d.rating, eta_minutes=d.prep_minutes + travel,
@@ -179,7 +212,7 @@ def search(
     exclude_allergens: list[str] | None = None, min_price: int | None = None, max_price: int | None = None,
     min_rating: float | None = None, max_eta_minutes: int | None = None, min_spice: int | None = None,
     max_spice: int | None = None, exclude_words: list[str] | None = None, sort: str = "relevance", limit: int = 5,
-    dishes_per_restaurant: int = 3, like: list[str] | None = None, menus: list[Dish] | None = None,
+    dishes_per_restaurant: int = 3, like: list[str] | None = None, menus: list[_MenuItem] | None = None,
 ) -> SearchOut:
     """`like` ranks by closeness to a wish that has no match; it is how alternatives are chosen.
     `menus` is what is open in the city, so that looking for alternatives does not load it again."""
@@ -228,19 +261,19 @@ def search(
     if not dishes:
         match = "none"
 
-    groups: dict[str, list[Dish]] = defaultdict(list)
+    groups: dict[str, list[_MenuItem]] = defaultdict(list)
     for d in safe:
         groups[d.restaurant_id].append(d)
 
     likeness = {d.id: _likeness(d, like) for d in safe} if like else {}
 
-    def dish_key(d: Dish):
+    def dish_key(d: _MenuItem):
         if like:
             return (-likeness[d.id], -d.rating, d.price)
         eta = d.prep_minutes + travel[d.restaurant_id]
         return {"price": (d.price, -d.rating), "eta": (eta, -d.rating)}.get(sort, (-d.rating, d.price))
 
-    def group_key(ds: list[Dish]):
+    def group_key(ds: list[_MenuItem]):
         r = ds[0].restaurant
         if like:
             return (-likeness[ds[0].id], -(r.rating + ds[0].rating), r.id)

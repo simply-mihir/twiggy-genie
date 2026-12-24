@@ -1,5 +1,7 @@
 """New wording: how much of it is read right, and that Genie acts on it. The phrases live in evals/phrases*.txt."""
 
+import time
+
 import pytest
 from test_genie import Chat
 from test_genie import fake_llm as fake_llm  # noqa: PLC0414
@@ -264,3 +266,13 @@ def test_short_of_money_or_time(text, sort):
                                        ("garlic soup, my throat hurts", []), ("aloo paratha bhejo, pet kharab hai", [])])
 def test_an_allergy_the_menus_do_not_label(text, what):
     assert understand.read(text).unlabelled == what
+
+
+@pytest.mark.parametrize(("text", "engine"), [("the monks next door would approve of my plate tonight", "llm"), ("chicken pizza", "rules")])
+def test_a_short_limit_is_waited_out_only_for_a_puzzling_message(fake_llm, monkeypatch, text, engine):
+    """Four seconds for a model that can place a hint is worth it. For a plain dish name it is not."""
+    monkeypatch.setitem(planner_llm._resting, "fake", (time.monotonic() + 4, planner_llm.CutOff("busy")))
+    fake_llm["script"] = ["What are you in the mood for?"]
+    c = Chat("auto")
+    c.say(text)
+    assert c.events[-1]["engine"].startswith(engine)

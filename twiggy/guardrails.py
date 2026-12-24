@@ -1,5 +1,6 @@
 """Safety rules as pure functions. Every path to a cart or an order goes through check_dish()."""
 
+import functools
 import re
 import unicodedata
 
@@ -68,8 +69,14 @@ def normalize_allergens(values: list[str]) -> tuple[list[str], list[str]]:
     return sorted(known), unknown
 
 
+@functools.lru_cache(4096)  # one search asks this of hundreds of dishes, and there are few names
+def _by_name(name: str) -> tuple[frozenset[str], bool]:
+    """What the name alone gives away: allergens, and whether it is meat or fish."""
+    return frozenset(a for rx, a in _NAME_IMPLIES if rx.search(name)), bool(_NAME_NONVEG.search(name))
+
+
 def dish_allergens(name: str, labelled: list[str]) -> set[str]:
-    return set(labelled) | {a for rx, a in _NAME_IMPLIES if rx.search(name)}
+    return set(labelled) | _by_name(name)[0]
 
 
 def check_dish(dish, diet: str, allergens: list[str] | set[str]) -> list[dict]:
@@ -80,7 +87,7 @@ def check_dish(dish, diet: str, allergens: list[str] | set[str]) -> list[dict]:
     clash = sorted(dish_allergens(dish.name, dish.allergens) & set(allergens) | named)
     if clash:
         reasons.append({"rule": "allergen", "message": f"contains {', '.join(clash)}"})
-    kind = "nonveg" if _NAME_NONVEG.search(dish.name) else dish.veg_type
+    kind = "nonveg" if _by_name(dish.name)[1] else dish.veg_type
     diet_ok = {
         "nonveg": True,
         "eggetarian": kind in ("veg", "egg"),
