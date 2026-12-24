@@ -1,4 +1,4 @@
-"""Messages that went wrong when 24 new chats were tried on the live site on 25 December, and the rules that came of them."""
+"""Messages that went wrong when 78 new chats were tried on 25 December, and the rules that came of them."""
 
 import pytest
 from conftest import Mcp, eval_token
@@ -357,3 +357,42 @@ def test_is_it_available_is_answered_with_prices(auto):
     c = Chat("auto", city="Delhi")
     reply = c.say("is butter chicken available? how much")
     assert "Butter Chicken" in reply and "₹" in reply and not auto["seen"] and not c.cart["items"]
+
+
+@pytest.mark.parametrize("text", [
+    "without anything spicy", "I don't want anything spicy", "never spicy", "don't send spicy stuff", "anything but spicy", "not anything spicy", "nothing spicy",
+    "don't give me anything too spicy", "no spicy food", "without spice", "kuch bhi teekha nahi", "she can't eat anything that's spicy"])
+def test_no_to_spicy_is_never_a_wish_for_it(text):
+    """Regression: "I don't want anything spicy" was read as a wish for spicy food."""
+    msg = understand.read(text)
+    assert msg.max_spice and msg.max_spice <= 2 and not msg.min_spice
+
+
+@pytest.mark.parametrize("text", ["something spicy", "not mild", "make it spicy", "why not something spicy", "nothing but spicy food", "not spicy enough"])
+def test_yes_to_spicy_stays_one(text):
+    msg = understand.read(text)
+    assert msg.min_spice == 3 and not msg.max_spice
+
+
+@pytest.mark.parametrize("text,want", [
+    ("4 dosas, 2 of them mild", [(2, None), (2, 2)]), ("3 vada pav, 1 without anything spicy", [(2, None), (1, 2)]),
+    ("one spicy biryani and one mild one", [(1, None), (1, 2)])])
+def test_some_of_them_are_not_extra(text, want):
+    assert [(d.quantity or 1, d.max_spice) for d in understand.split_dishes(understand.read(text))] == want
+
+
+@pytest.mark.parametrize("text,line", [
+    ("send 3 vada pav, 1 without anything spicy", "3 vada pav, 1 mild"), ("3 vada pav, one of them mild, the kid is five", "2 vada pav and 1 mild vada pav")])
+def test_three_with_one_mild_comes_to_three(lines, text, line):
+    c = Chat("auto", city="Mumbai")
+    lines["script"] = [line]
+    c.say(text)
+    menu = {d["id"]: d for d in c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"]}
+    assert len(lines["seen"]) == 1 and sum(i["quantity"] for i in c.cart["items"]) == 3
+    assert any(menu[i["dish_id"]]["spice_level"] <= 2 for i in c.cart["items"])
+
+
+def test_a_closed_place_is_called_closed_by_code(auto):
+    """Regression: a model was asked to say it again, and said "isn't available"."""
+    c = Chat("auto")
+    assert "Spice Junction 13 is closed" in c.say("order a dessert from Spice Junction 13") and not auto["seen"] and not c.cart["items"]

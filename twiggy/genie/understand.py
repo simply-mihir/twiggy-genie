@@ -237,11 +237,15 @@ _EACH = re.compile(r"\b(?:each|apiece|per (?:person|head|plate|dish|piece|portio
 _HEAT = r"(?:spicy|spice|spices|spiciness|chill?i(?:es)?|mirch|mirchi|teekha|teekhi|masaledar|heat|hot|garam masala)"
 _LOW = (r"(?:no|not|nothing|zero|without|bina|less|low|lower|kam|minimal|little|barely|hardly|avoid|easy on(?: the)?|light on(?: the)?|(?:can'?t|cannot|can not|don'?t|do not|doesn'?t|won'?t|hates?|dislikes?)"
         r"(?: (?:handle|take|stand|like|want|eat|do|tolerate|have|enjoy))?)")
-_NOT_HOT = re.compile(rf"\b{_LOW}(?: (?:too|so|very|that|really|much|any|the|it|be|a lot of|overly|super|at all))* {_HEAT}\b(?! (?:chocolate|coffee|dog))|"
+_SPICED = r"(?:spicy|spice|chill?i(?:es)?|mirch\w*|teekh[ai]|masaledar)"
+_NOT_HOT = re.compile(rf"(?<!you )(?<!why )\b(?:not|no|never|without|avoid|skip|don'?t|do not|doesn'?t|does not|can'?t|cannot|won'?t)"  # "I don't want anything spicy"
+                      rf"(?: (?:want|like|eat|have|take|send|give|get|order|add|pick|handle|stand|to|me|us|him|her|them))*(?: (?:anything|any|things?|stuff|food))?(?: (?:that(?:'s| is)|which is))?"
+                      rf"(?: (?:too|so|very|really|remotely|even|slightly|overly))* {_SPICED}\b|\banything but (?:too |very )?{_SPICED}\b|"
+                      rf"\b{_LOW}(?: (?:too|so|very|that|really|much|any|the|it|be|a lot of|overly|super|at all))* {_HEAT}\b(?! (?:chocolate|coffee|dog))|"
                       rf"\b{_HEAT}(?: (?:bhi|bilkul|thoda|thodi|ekdum|bahut|zara|level|food|khana|powder|flakes))* (?:kam|nahi|mat|na ho|low|zero)\b|\b(?:no|not|without|avoid|bina) (?:heavy|strong|extra|too much|zyada) (?:masala|spices?|mirch\w*)\b|\bmasala (?:bilkul |bahut |thoda )?kam\b|\b(?:zero|no|without) (?:punch|kick|heat)\b|\b(?:toddler|infant|baby|(?:1|2|3|4|5|one|two|three|four|five)[ -]years?[ -]olds?)\b(?! corn)|(?<!not )\bfeeka\b(?! (?:mat|nahi|bilkul|na))|\btoo (?:spicy|hot|teekha)\b(?! (?:outside|today|here|weather))|\b(?:bahut|itna|kaafi) (?:zyada )?(?:spicy|hot|teekha) (?:hai|tha|ho|hota|lag\w*)\b|"
                       r"\b(?:bland|gentle(?! on (?:the|my) (?:bill|wallet|pocket|budget|purse))|soothing|halka[ -]phulka|halka|phulka|saada|sada|easy on (?:the|my) (?:stomach|tummy)|child[ -]friendly|kid[ -]friendly)\b")
 # "If I'm not sweating, it's not spicy enough": two negatives that ask for heat.
-_HOT_OR_NOTHING = re.compile(r"\bif\b.{0,40}\b(?:not|aren'?t|don'?t|doesn'?t)\b.{0,30}\b(?:sweat\w*|water\w*|burn\w*|cry\w*|tears)\b.{0,30}\b(?:not|isn'?t|useless|pointless|waste|bother|fail\w*)\b[^,.;]*|\bnot (?:spicy|hot) enough\b|"
+_HOT_OR_NOTHING = re.compile(r"\bif\b.{0,40}\b(?:not|aren'?t|don'?t|doesn'?t)\b.{0,30}\b(?:sweat\w*|water\w*|burn\w*|cry\w*|tears)\b.{0,30}\b(?:not|isn'?t|useless|pointless|waste|bother|fail\w*)\b[^,.;]*|\bnot (?:spicy|hot) enough\b|\b(?:not|nothing) (?:too |so )?mild\b(?! enough)|"
                              r"\b(?:mirch\w*|masala|spice)\b.{0,15}\b(?:kanjoo?si|kanjus\w*|kami) (?:mat|nahi|na)\b")
 _HOT = re.compile(r"\bfeeka (?:\w+ )?(?:mat|nahi|na)\b|\b(?:extra|more|zyada|aur) (?:\w+ ){0,2}(?:chill?i(?:es)?|mirch\w*|spic[ey]+)(?: flakes)?\b|\b(?:chill?i(?:es)?|mirch\w*) (?:\w+ ){0,3}(?:extra|zyada)\b|\b(?:kick|fiery|(?:on )?fire|blazing|scorching|chatpata|chatpati|chatpate|jhannatedar|jhannated\w*|zesty|(?:mirch|mirchi|muh|mooh|mouth) (?:faad|jala|jal)\w*|dhamakedar|"
                   r"(?:really|very|extra|super|like it|make it|nice and|proper|burning|ekdum) hot|hot (?:curry|noodles?|and spicy)|lots of (?:spice|heat|chill?i(?:es)?|mirch)|"
@@ -272,7 +276,7 @@ _LESS_SPICY = re.compile(r"\b((?:don'?t|do not|can'?t|cannot) (?:like |want |eat
                          r"light)\b")
 _MORE_SPICY = re.compile(r"\b(spicier|more spicy|spicy|teekha|tikha|hot and|masaledar|extra hot)\b")
 _TWO_OF_US = re.compile(r"\b(?:donon?|me and (?:my|the) (?!friends|family|kids|parents|team|gang|boys|girls)\w+|my (?!friends|family|kids|parents|team)\w+ and (?:me|i|myself)|both of us|the both of us|just us two|hum dono|dono|date night)\b")
-_ABOUT_THEM = r"(?! (?:are|is|were|don'?t|do not|want|wants|eat|eats|need|should|can'?t|cannot|hate|like|prefer|have|has|will)\b)"  # "two of them are vegetarian"
+_ABOUT_THEM = r"(?! (?:are|is|were|don'?t|do not|want|wants|eat|eats|need|should|can'?t|cannot|hate|like|prefer|have|has|will|mild|spicy|not|no|without|veg|vegetarian|extra|less)\b)"  # "two of them are vegetarian"
 _QTY = [
     re.compile(_DO_IS_TWO),
     re.compile(_JUST_N.format(n=_N)),
@@ -788,10 +792,14 @@ def read(text: str) -> Message:
 
 def split_dishes(msg: Message) -> list[Message]:
     """'2 mutton biryani and 1 prawn curry' -> one message per dish, each with its own words and quantity."""
-    parts = [read(p) for p in re.split(r"\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*", normalize(msg.text)) if p.strip()]
+    text = normalize(msg.text)
+    parts = [read(p) for p in re.split(r"\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*", text) if p.strip()]
     for last, p in zip([None, *parts], parts, strict=False):
         if last and last.words and not p.words and (p.min_spice or p.max_spice or p.dish_diet) and re.search(r"\b(?:one|wal[aei]|ek|\d)\b", p.text):
             p.words = [w for w in last.words if w not in _MEAT or not p.dish_diet]  # "one spicy biryani and one mild one"
+            some = p.quantity or 1
+            if (last.quantity or 0) > some and not (last.min_spice or last.max_spice or last.dish_diet) and re.search(rf"(?:,\s*{re.escape(p.text)}|\bof (?:them|those)\b)", text):
+                last.quantity, p.quantity = last.quantity - some, some  # "3 vada pav, 1 not spicy": three in all
             continue
         # "prawns and I are not on speaking terms": cut in two, the first half looks like an order. The whole message knows better.
         p.words = fix_typos([w for w in p.words if sounds_like_food(w) and (w in msg.words or not msg.allergens)])[0]
@@ -1134,6 +1142,8 @@ def for_each(line: str) -> str:
     """"1 biryani, mild and 1 biryani, spicy": the same dish for eaters who differ, put so that each half says all of its own.
     Empty if the line is one wish, or different dishes."""
     dishes = [d for d in map(read, re.split(r"\band\b", normalize(line))) if d.words]
+    if len(dishes) < 2:
+        dishes = split_dishes(read(line))  # "3 vada pav, 1 mild"
     if len(dishes) < 2 or not all(map(is_food_word, (w for d in dishes for w in d.words))) or len({tuple(d.words) for d in dishes}) == len(dishes):
         return ""
     return " and ".join(" ".join(filter(None, [str(d.quantity or 1), "veg" if d.dish_diet or d.diet else "", "mild" if d.max_spice else "spicy" if d.min_spice else "",

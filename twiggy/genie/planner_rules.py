@@ -338,7 +338,9 @@ class RulePlanner:
         if not added.ok:
             return added.message
         await self.act("update_cart_item", {"dish_id": line["dish_id"], "quantity": 0})
-        return self.say("swapped", old=line["name"], new=best["name"], spice=best["spice_level"], before=line["spice_level"])
+        if best["spice_level"] != line["spice_level"]:
+            return self.say("swapped", old=line["name"], new=best["name"], spice=best["spice_level"], before=line["spice_level"])
+        return self.say("swapped_price" if best["price"] != line["unit_price"] else "swapped_same", old=line["name"], new=best["name"], price=best["price"], before=line["unit_price"])
 
     # --- new orders ---
 

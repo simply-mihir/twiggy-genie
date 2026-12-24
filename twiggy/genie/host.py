@@ -124,6 +124,7 @@ class Turn:
         self.asked = asked  # dishes named in the previous reply, which this one may name again
         self.dishes: dict[str, dict] = {}  # the same, in full, by id
         self.instead: list[dict] = []  # what the last search suggested because it found nothing
+        self.closed: list[str] = []  # restaurants the last search knows but found closed
         self.figures: set[int] = set()  # every number the tools returned this turn: the only prices a model may quote
         self.exact: dict[str, tuple[dict, str]] = {}  # dish id -> (dish, restaurant), when the last search found just that
 
@@ -140,6 +141,7 @@ class Turn:
             self.cart = r.data
             self.emit({"type": "cart", "cart": r.data})
         if r.ok and name == "search_restaurants":
+            self.closed = r.data.get("closed_restaurants") or []
             self.exact = {d["id"]: (d, h["name"]) for h in r.data["restaurants"] for d in h["dishes"]} if r.data["match"] == "exact" else {}
             for h in r.data["restaurants"] or r.data["alternatives"]:
                 self._saw(h, h["dishes"])
@@ -943,6 +945,8 @@ async def certain(_: State, runtime: Run) -> dict:
     # "No pizza here. There is this, or this": a model would only take longer to say the same.
     told = not c.had_cart and (turn.offered() or len(understand.split_dishes(c.msg)) > 1)
     turn.reply = before
+    if c.msg.restaurant and any(reply == turn.phrase("closed", restaurant=r) for r in turn.closed):
+        told = True  # the place they named is closed: that settles it
     if not (turn.changed or told or turn.state.get("offer", {}).get("replace_cart") or understand.kind(c.text, c.msg) in ("view", "track", "usual")):
         turn.state.pop("offer", None)
         return {"next": "rules" if planner_llm.all_resting() else "think"}

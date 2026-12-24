@@ -116,6 +116,8 @@ _PHRASES = {
     "now_empty": ("Your cart is empty now.", "Ab cart khaali hai."),
     "no_swap": ("{restaurant} has nothing safe for you that fits that swap, so I left the cart as it is.",
                 "{restaurant} mein aapke liye waisi koi safe dish nahi hai, isliye cart waisa hi rakha hai."),
+    "swapped_same": ("Swapped {old} for {new}.", "{old} ki jagah {new} rakh diya."),
+    "swapped_price": ("Swapped {old} for {new} (₹{price} instead of ₹{before}).", "{old} ki jagah {new} rakh diya (₹{price}, pehle ₹{before} tha)."),
     "swapped": ("Swapped {old} for {new} (spice {spice}/5 instead of {before}/5).", "{old} ki jagah {new} rakh diya (spice {spice}/5, pehle {before}/5 tha)."),
     "details": ("{dish}: spice {spice}/5, rated {rating}, {labels}. Shall I add it?", "{dish}: spice {spice}/5, rating {rating}, {labels}. Add kar doon?"),
     "no_labels": ("no labelled allergens", "koi labelled allergen nahi"),
