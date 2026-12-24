@@ -78,17 +78,31 @@ _LINE_S = 1.5  # for one model while there is another to ask; most take half a s
 
 
 _NOISE = {"open_hours", "price_band", "distance_km", "travel_minutes", "is_open", "city", "applied", "safe_for_user",
-          "delivery_address", "placed_at", "history", "line_total", "description_redacted"}
+          "delivery_address", "placed_at", "history", "line_total", "description_redacted", "matching_dishes", "description", "deliverable"}
+
+
+def _dish_line(d: dict) -> str:
+    """A dish in 25 tokens instead of 60: "D1892 Paneer Biryani (Special) ₹343 veg, spice 4/5, rated 4.6, 22 min, has dairy+tree_nut"."""
+    return (f"{d['id']} {d['name']} ₹{d['price']} {d['veg_type']}, "
+            f"spice {d['spice_level']}/5, rated {d['rating']}, {d['eta_minutes']} min"
+            + (f", has {'+'.join(d['allergens'])}" if d.get("allergens") else "") + ("" if d.get("safe_for_user", True) else ", NOT SAFE FOR THEM"))
 
 
 def compact(value):
     """Drop fields the planner never uses, and empty ones. Fewer tokens, same facts."""
     if isinstance(value, dict):
+        if value.keys() >= {"id", "price", "veg_type", "spice_level", "rating", "eta_minutes"}:
+            return _dish_line(value)
         return {k: compact(v) for k, v in value.items() if k not in _NOISE and v not in (None, [], "", False)}
     return [compact(v) for v in value] if isinstance(value, list) else value
 
 
-_CHECKED_ANYWAY = {"maxLength", "minLength", "maxItems", "minItems"}
+def as_text(value) -> str:
+    """A tool's result as the model reads it."""
+    return json.dumps(compact(value), ensure_ascii=False, separators=(",", ":"))[:12000]
+
+
+_CHECKED_ANYWAY = {"maxLength", "minLength", "maxItems", "minItems", "minimum", "maximum"}
 
 
 def slim_schema(node):
@@ -99,17 +113,37 @@ def slim_schema(node):
     return [slim_schema(v) for v in node] if isinstance(node, list) else node
 
 
-def optional_fields(parameters: dict) -> dict:
-    """Models write null for what they leave out. Groq refuses the whole answer if the schema does not allow it; we drop nulls anyway."""
-    needed = parameters.get("required", [])
+def slim_tools(tools: list[dict]) -> list[dict]:
+    """Every step carries the tools, so they are kept short: "or null" is left to those who need it (_tools_for), and what two
+    tools describe in the same words is described once."""
+    said: dict[str, str] = {}
 
-    def loose(name: str, p: dict) -> dict:
-        if name in needed or "type" not in p:
-            return p
-        about = {k: v for k, v in p.items() if k in ("description", "default")}
-        return {"anyOf": [{k: v for k, v in p.items() if k not in about}, {"type": "null"}]} | about
+    def plain(tool: str, p: dict) -> dict:
+        p = {k: v for k, v in p.items() if k != "anyOf"} | next((o for o in p.get("anyOf", []) if o.get("type") != "null"), {})
+        about = p.get("description", "")
+        if len(about) > 40 and said.setdefault(about, tool) != tool:
+            p |= {"description": f"As in {said[about]}"}
+        return p
 
-    return parameters | {"properties": {n: loose(n, p) for n, p in parameters.get("properties", {}).items()}}
+    out = []
+    for f in (t["function"] for t in tools):
+        spec = f["parameters"]
+        props = {n: plain(f["name"], p) for n, p in spec.get("properties", {}).items()}
+        out.append({"type": "function", "function": slim_schema(f | {"parameters": spec | {"properties": props}})})
+    return out
+
+
+def _tools_for(model: str, tools: list[dict]) -> list[dict]:
+    """Models write null for what they leave out, and we drop it. Groq refuses the whole answer unless the schema allows it."""
+    if "groq.com" not in settings.llm_provider(model).base_url:
+        return tools
+
+    def loose(p: dict) -> dict:
+        return p | {"type": [p["type"], "null"]} | ({"enum": [*p["enum"], None]} if "enum" in p else {}) if isinstance(p.get("type"), str) else p
+
+    return [t | {"function": f | {"parameters": (spec := f["parameters"]) | {"properties": {
+        n: p if n in spec.get("required", []) else loose(p) for n, p in spec.get("properties", {}).items()}}}}
+        for t in tools for f in (t["function"],)]
 
 
 class CutOff(OpenAIError):
@@ -511,7 +545,7 @@ def _spoken(text: str) -> str | None:
 async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict]:
     text, shown, calls, finish, used = "", 0, {}, None, None
     stream = await _asking(model).chat.completions.create(
-        model=model, messages=_for_provider(model, messages), tools=tools, temperature=0.2, stream=True,
+        model=model, messages=_for_provider(model, messages), tools=_tools_for(model, tools), temperature=0.2, stream=True,
         stream_options={"include_usage": True}, **_short(model),
     )
     async for chunk in stream:

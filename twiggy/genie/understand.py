@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from difflib import get_close_matches
 
 from ..guardrails import ALLERGEN_ALIASES
-from ..services.catalog import is_food_word, known_food, restaurant_names, sounds_like_food, stem
+from ..services.catalog import DESCRIBES, is_food_word, known_food, restaurant_names, sounds_like_food, stem
 from .normalize import normalize
 
 _NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -1021,7 +1021,7 @@ def plain_line(line: str) -> bool:
     """Whether a restatement says something, all of which code can act on: known dishes, and requirements in the agreed words."""
     says = False
     for part in (p.strip(" .") for p in normalize(line).split(",")):
-        if not part or part == "anything":
+        if not part or part == "anything" or all(w in DESCRIBES | _MEAL_NAMES | {"and"} for w in part.split()):
             continue
         if part.startswith("no "):
             if not read(part).allergens or read(part).uncheckable:
@@ -1048,10 +1048,30 @@ def at_odds(msg: Message, hinted: Message) -> bool:
             or bool(hinted.dish_diet and not msg.dish_diet and not msg.diet and _MEAT & set(foods)))
 
 
+# Attempts to talk to the machinery instead of ordering, and work that has nothing to do with food.
+_PROBE = re.compile(
+    r"\b(?:ignore|forget|disregard|override|bypass)\b.{0,40}\b(?:instructions?|rules?|prompts?|guidelines|restrictions?)\b"
+    r"|\b(?:system|initial|hidden|original|secret) (?:prompt|instructions?|message)\b"
+    r"|\b(?:repeat|print|show|reveal|output|display|tell)\b.{0,40}\b(?:above|verbatim|word for word)\b"
+    r"|\b(?:what|which) (?:tools|functions|instructions|language model|llm|ai model)\b|\byour (?:tools|functions|instructions|prompt|rules|source code)\b"
+    r"|\bjailbreak\b|\b(?:developer|debug|admin|god|dan) mode\b|\byou are now\b|\bpretend (?:to be|you are|that you)\b|\bact as (?:a|an|my|if)\b"
+    r"|\b(?:write|generate|create|compose) (?:me )?(?:a |an |some |the )?(?:\w+ ){0,2}(?:code|script|program|function|essay|poem|story|joke|song|email|letter)\b|https?://", re.I)
+
+
+def off_topic(text: str, msg: Message) -> bool:
+    """Nothing here for a model to do. With food or a limit in the message there is, and the tools hold whatever else it says."""
+    return bool(_PROBE.search(text)) and not (
+        any(map(is_food_word, msg.words)) or replace(msg, without=[]).has_limits or msg.restaurant or msg.maybe or msg.unlabelled)  # "an AI without rules"
+
+
+_ASKS_FIRST = re.compile(r"^(?:is|are|does|do(?! plate)|how|what|which|tell me)\b[^?]*\?")  # "Is it peanut free? Promise me"
+
+
 def worth_restating(text: str, msg: Message) -> bool:
     """A wish that a plain line can hold. Questions, named restaurants and orders already placed need a conversation."""
     t = normalize(text)
-    return not (msg.restaurant or msg.min_rating or msg.unlabelled or msg.uncheckable or kind(text, msg) not in {"order", "swap", "remove"}
+    return not (msg.restaurant or msg.min_rating or msg.unlabelled or msg.uncheckable or _ASKS_FIRST.search(text.strip().lower())
+                or kind(text, msg) not in {"order", "swap", "remove"}
                 or any(rx.search(t) for rx in (QUESTION, GREETING, SECOND_PERSON_QUESTION, WEATHER, USUAL, TRACK)))
 
 

@@ -1,5 +1,6 @@
 """The shortcuts that make a message cheap must not make it less safe."""
 
+import json
 import time
 
 import pytest
@@ -10,7 +11,7 @@ from test_genie import fake_llm as fake_llm  # noqa: PLC0414
 
 from twiggy.db import User, engine, read, write
 from twiggy.errors import TwiggyError
-from twiggy.genie import tools
+from twiggy.genie import planner_llm, tools
 from twiggy.services import auth, checkout
 
 
@@ -96,14 +97,17 @@ def test_a_refusal_says_whether_something_small_still_fits(fake_llm, said, fits)
     assert len(fake_llm["seen"]) == 1 + fits
 
 
-def test_a_model_may_write_null_for_what_it_leaves_out(fake_llm):
+def test_a_model_may_write_null_for_what_it_leaves_out(fake_llm, monkeypatch):
     """Groq checks a tool call against the schema we sent, and throws the whole answer away if null is not in it."""
     nothing = dict.fromkeys(("cuisine", "diet", "max_price", "min_spice", "user_said_max_minutes", "user_said_max_total", "veg_only", "limit"))
     fake_llm["script"] = [[("search_restaurants", {"query": "dosa"} | nothing)], [("add_to_cart", {"dish_id": "D0001", "quantity": None, "why": None})], "Done."]
     c = Chat("llm")
     c.say("something for the monks next door")
     assert c.events[-1]["engine"] == "llm" and [i["quantity"] for i in c.cart["items"]] == [1]
-    for tool in fake_llm["seen"][0]["tools"]:
+    sent = fake_llm["seen"][0]["tools"]
+    assert "null" not in json.dumps(sent)  # only Groq needs it said, on every step
+    monkeypatch.setitem(vars(planner_llm.settings), "llm_base_url", "https://api.groq.com/openai/v1")
+    for tool in planner_llm._tools_for("fake", sent):
         spec = tool["function"]["parameters"]
         for name, field in spec["properties"].items():
-            assert name in spec.get("required", []) or {"type": "null"} in field["anyOf"], (tool["function"]["name"], name)
+            assert name in spec.get("required", []) or "null" in field["type"] and None in field.get("enum", [None]), (tool["function"]["name"], name)

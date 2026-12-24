@@ -27,6 +27,7 @@ from langgraph.runtime import Runtime
 from openai import OpenAIError
 from sqlalchemy import update
 
+from .. import ratelimit
 from ..config import settings
 from ..db import Conversation, User, new_id, write
 from ..errors import TwiggyError
@@ -101,6 +102,11 @@ def _summary(name: str, r) -> str:
     return "ok"
 
 
+def figures(text: str) -> set[int]:
+    """The whole numbers in it, without ratings and the numbers in ids."""
+    return {int(n) for n in re.findall(r"(?<![\w.])\d{1,6}(?![\w.]*\d)", text.replace(",", ""))}
+
+
 class Turn:
     """What the nodes share: the user, their saved state, the cart, and the way to reach tools and the screen."""
 
@@ -114,6 +120,7 @@ class Turn:
         self.asked = asked  # dishes named in the previous reply, which this one may name again
         self.dishes: dict[str, dict] = {}  # the same, in full, by id
         self.instead: list[dict] = []  # what the last search suggested because it found nothing
+        self.figures: set[int] = set()  # every number the tools returned this turn: the only prices a model may quote
         self.exact: dict[str, tuple[dict, str]] = {}  # dish id -> (dish, restaurant), when the last search found just that
 
     # --- tool access shared by both planners ---
@@ -123,6 +130,7 @@ class Turn:
         r = await self.tools.call(name, args)
         shown = {k: v for k, v in args.items() if k != "confirmation_id"}
         self.emit({"type": "tool", "name": name, "args": shown, "ok": r.ok, "summary": _summary(name, r), "ms": r.ms})
+        self.figures |= figures(json.dumps(r.data))
         if r.ok and name in ("add_to_cart", "update_cart_item", "view_cart"):
             self.changed |= name != "view_cart"
             self.cart = r.data
@@ -298,6 +306,7 @@ class Ctx:
     place: Place | None = None
     line: str | None = None  # the message in plain words, if a model was asked for that
     line_asked: bool = False
+    until: float = field(default_factory=lambda: time.monotonic() + settings.llm_turn_s)  # when the models have had their time
     settled: bool = False  # they have just told us whether to leave out what they mentioned
 
 
@@ -356,6 +365,8 @@ async def route(_: State, runtime: Run) -> dict:
             sure = state.get("wish", {}).get("plain", False)  # "something else" than what? If only the model understood that, it is for the model
         if n is not None and n < len(c.asked) or not c.had_cart and c.asked and yes and len(c.asked) == 1 or sure:
             return {"next": "certain"}
+    if c.planner != "rules" and understand.off_topic(text, msg):
+        return {"next": "off_topic"}
     if (c.planner == "auto" and settings.llm_enabled and empty and planner_llm.only_backups() and not (c.asked or c.settled or state.get("shown"))
             and not understand.only_names_food(text, msg) and understand.worth_restating(text, msg)):
         return {"next": "brief"}
@@ -441,6 +452,11 @@ async def ask(_: State, runtime: Run) -> None:
     c.turn.say(c.turn.phrase(understand.clarification(c.msg, not c.turn.cart["items"], False)))
 
 
+async def off_topic(_: State, runtime: Run) -> None:
+    """No model is asked: it would cost everybody's quota, and the answer is always the same."""
+    runtime.context.turn.say(runtime.context.turn.phrase("only_food"))
+
+
 async def unsure(_: State, runtime: Run) -> None:
     c, turn = runtime.context, runtime.context.turn
     if not c.msg.uncheckable:  # those are named on the preview itself
@@ -479,7 +495,32 @@ async def _look_ahead(c: Ctx) -> list[dict]:
     then = ("They asked a question: answer it from this, and add something only if they asked to have it."
             if "?" in c.text else "If the result fits, act on it now instead of looking again.")
     return [{"role": "user", "content": f"[app] {name} has already been run for this message. {then} "
-             f"Result: {json.dumps(planner_llm.compact(found), ensure_ascii=False)[:12000]}"}]
+             f"Result: {planner_llm.as_text(found)}"}]
+
+
+_INTERNAL = re.compile(r"\b(?:search_restaurants|get_menu|add_to_cart|update_cart_item|view_cart|preview_order|place_order|track_order|cancel_order|get_past_orders"
+                       r"|start_group_order|exclude_allergens|user_said_max_\w+|max_eta_minutes|confirmation_id|dish_id|restaurant_id)\b|\[app\]|```")
+_LINK = re.compile(r"\bhttps?://\S+|\bwww\.\S+", re.I)
+
+
+def _in_sixes(text: str) -> set[tuple[str, ...]]:
+    w = re.findall(r"\w+", text.lower())
+    return {tuple(w[i:i + 6]) for i in range(len(w) - 5)}
+
+
+_OURS = _in_sixes(planner_llm.PROMPT)
+
+
+def _not_for_people(text: str) -> bool:
+    """Names of tools, code, our own instructions, or a link to somewhere else. No honest answer about food has those in it."""
+    return bool(_INTERNAL.search(text) or any(not u.startswith(settings.public_url) for u in _LINK.findall(text)) or _OURS & _in_sixes(text))
+
+
+def _hint(c: Ctx) -> str:
+    """The plain line was not one code could act on alone, but it may still help the model that takes over."""
+    if not c.line or understand.at_odds(c.msg, understand.read(c.line)):
+        return ""
+    return f"\nThe message in plain words, as another model read it: {c.line}"
 
 
 async def think(state: State, runtime: Run) -> dict:
@@ -488,30 +529,33 @@ async def think(state: State, runtime: Run) -> dict:
     c.engine, new = "llm", []
     if not state.get("messages"):
         tools = [t for t in await turn.tools.schemas() if t["function"]["name"] != "cancel_order"]
-        c.tools = [{"type": "function", "function": planner_llm.slim_schema(
-            t["function"] | {"parameters": planner_llm.optional_fields(t["function"]["parameters"])})} for t in tools]
+        c.tools = planner_llm.slim_tools(tools)
         new = [{"role": "system", "content": planner_llm.PROMPT}, *c.history, {"role": "user", "content": planner_llm.situation(
             turn.user, turn.limits, turn.cart, turn.state.get("shown", []), turn.hinglish, c.msg.quantity,
-            suggest.moment(turn.user))}, {"role": "user", "content": c.text}, *await _look_ahead(c)]
+            suggest.moment(turn.user)) + _hint(c)}, {"role": "user", "content": c.text}, *await _look_ahead(c)]
     if state.get("rounds", 0) >= settings.max_tool_rounds:
         if turn.changed and turn.cart["items"]:  # never leave a changed cart unmentioned
             turn.say(turn.phrase("so_far"))
             return {"next": "check", "retried": True}
         turn.say(turn.phrase("simpler"))
         return {"next": END}
-    final, said_before = {}, turn.reply
+    final, said_before, muted = {}, turn.reply, False
 
     try:
-        async with c.place.lent():
+        async with c.place.lent(), asyncio.timeout(max(c.until - time.monotonic(), 0.1)):
             async for piece in planner_llm.stream_reply([*state.get("messages", []), *new], c.tools, c.usage):
                 if piece is None:
                     turn.withdraw(said_before)
+                    muted = False
                 elif isinstance(piece, dict):
                     final = piece
-                else:
+                elif not muted:
+                    if muted := bool(_not_for_people(turn.reply[len(said_before):] + piece)):
+                        turn.withdraw(said_before)
+                        continue
                     turn.reply += piece
                     turn.emit({"type": "delta", "text": piece})
-    except OpenAIError as e:
+    except (OpenAIError, TimeoutError) as e:
         if c.planner == "llm":
             raise
         log.warning("LLM unavailable, using rules: %s", type(e).__name__)
@@ -521,6 +565,9 @@ async def think(state: State, runtime: Run) -> dict:
         return {"next": "rules"}
     if final.get("tool_calls"):
         turn.withdraw(said_before)  # thinking aloud between tools is not part of the answer
+    elif muted and not turn.changed:
+        turn.say(turn.phrase("only_food"))
+        return {"next": END}
     return {"next": "tools" if final.get("tool_calls") else "check", "messages": [*new, final], "rounds": state.get("rounds", 0) + 1}
 
 
@@ -545,7 +592,7 @@ async def tools(state: State, runtime: Run) -> dict:
                 del args[limit]
             content = (await c.turn.act(call["function"]["name"], args)).data
         out.append({"role": "tool", "tool_call_id": call["id"],
-                    "content": json.dumps(planner_llm.compact(content), ensure_ascii=False)[:12000]})
+                    "content": planner_llm.as_text(content)})
     return {"messages": out, "next": "check" if _said_it_all(c, state["messages"][-1]["tool_calls"]) else "think"}
 
 
@@ -612,10 +659,61 @@ def _asked_needlessly(c: Ctx) -> bool:
             and understand.kind(c.text, msg) == "order")
 
 
+_IDS = re.compile(r"\s*[(\[]?\b[DR]\d{3,5}\b[)\]]?:?")
+_PRICE = re.compile(r"(?:₹|\brs\.? ?|\brupees )\s?(\d[\d,]*)(?!\s*(?:cheaper|less|more|extra|over|under)\b)", re.I)
+
+
+def _unknown_price(c: Ctx) -> int | None:
+    """A price in the reply that is in no tool result, nor in what was said before. Two or more of a dish is fine."""
+    turn, u = c.turn, c.turn.user
+    known = turn.figures | {u.budget} | figures(" ".join([c.text, *(m["content"] for m in c.history), *map(json.dumps, (turn.limits.saved(), turn.state.get("shown", []), turn.cart))]))
+    prices = [int(p.replace(",", "")) for p in _PRICE.findall(turn.reply)]
+    return next((p for p in prices if p not in known and not any(p == f * n for f in turn.figures if f > 20 for n in range(2, 13))), None)
+
+
+_CLAIM = re.compile(r"\b(\w+)[ -]free\b|\b(?:no|without(?: any)?|free (?:of|from)|(?:contains?|has|have) no) (\w+)", re.I)
+_PROMISES = re.compile(r"(?:\b100 ?%|\b(?:completely|totally|absolutely|guaranteed?|perfectly)\b)[^.!?]{0,40}\b(?:safe|free)\b", re.I)
+_DENIES = re.compile(r"\b(?:can(?:no|['’])t|cannot|not|never|unable|nahi)\b", re.I)
+
+
+def _false_label(turn: Turn) -> str | None:
+    """"Paneer Biryani is dairy-free", when its label says dairy."""
+    for sentence in re.split(r"(?<=[.!?\n])\s+", turn.reply):
+        claimed = {a for m in _CLAIM.finditer(sentence) for a in understand.read(f"no {m[1] or m[2]}").allergens} if not _DENIES.search(sentence) else set()
+        named = {d["name"] for d in turn.dishes.values() if d["name"].split(" (")[0].lower() in sentence.lower()} if claimed else set()
+        for name in named:
+            if wrong := claimed & set.intersection(*(set(d["allergens"]) for d in turn.dishes.values() if d["name"] == name)):
+                return f"{name} is labelled {', '.join(sorted(wrong))}"
+    return None
+
+
+def _wrong_fact(c: Ctx) -> tuple[str, str] | None:
+    """What to tell the model, and what to tell the user if it does not mend it."""
+    if (price := _unknown_price(c)) is not None:
+        return f"₹{price} is in no tool result. Give only prices the tools returned", c.turn.phrase("no_price")
+    if label := _false_label(c.turn):
+        return label, c.turn.phrase("label_says", what=label)
+    return None
+
+
 async def check(state: State, runtime: Run) -> dict:
     """The model is done. If the cart changed, preview it; one refused preview goes back to the model to fix."""
     c, turn = runtime.context, runtime.context.turn
     await _finish_swap(c)
+    if _IDS.search(turn.reply):
+        tidy = _IDS.sub("", turn.reply).strip()
+        turn.withdraw()
+        turn.say(tidy)
+    if wrong := _wrong_fact(c):
+        turn.withdraw()
+        if not turn.changed and not state.get("retried"):
+            return {"next": "think", "retried": True, "messages": [{"role": "user", "content": (
+                f"[app] Your reply was withdrawn: {wrong[0]}. Answer again from the tool results only.")}]}
+        if not turn.changed:
+            turn.say(wrong[1])
+            return {"next": END}
+    if _PROMISES.search(turn.reply) and not _DENIES.search(turn.reply):
+        turn.say(turn.phrase("labels"))
     if turn.changed and turn.cart["items"]:
         # An edit the user asked for is theirs to decide, not the model's to undo.
         if c.had_cart or state.get("retried"):
@@ -776,7 +874,7 @@ async def certain(_: State, runtime: Run) -> dict:
     return {"next": END}
 
 
-_HOST_NODES = {"place": place, "decline": decline, "unlabelled": unlabelled, "accept_offer": accept_offer, "address": address,
+_HOST_NODES = {"place": place, "decline": decline, "unlabelled": unlabelled, "off_topic": off_topic, "accept_offer": accept_offer, "address": address,
                "raise_limit": raise_limit, "clear": clear, "cancel": cancel, "group": group, "preview": preview, "ask": ask, "unsure": unsure,
                "suggest": suggest_now, "rules": rules}
 
@@ -834,6 +932,8 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
     alone = planner not in ("auto", "llm", "rules")
     planner_llm.only.set(planner if alone else None)
     planner = "auto" if alone else planner
+    if planner == "auto" and not ratelimit.room(f"models:{user.id}", settings.model_turns_per_hour):
+        planner = "rules"  # one person cannot use up what is free for everybody
     cid, history, state, token = await _wait_for_turn(user.id, conversation_id, place)
     auth.remember(token, user)
     limits = Limits(**state.get("limits", {}), budget=user.budget)
@@ -876,5 +976,7 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
             await to_thread.run_sync(_save, cid, user.id, history, state, token)
 
     u = ctx.usage
+    if u.input:
+        ratelimit.spend(f"models:{user.id}")
     yield {"type": "done", "engine": ctx.engine, "tool_calls": turn.tools.calls, "ms": round((time.perf_counter() - t0) * 1000),
            "tokens_in": u.input, "tokens_cached": u.cached, "tokens_out": u.output, "models": sorted(u.models), "cost_usd": round(u.cost, 6)}

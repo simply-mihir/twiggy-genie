@@ -21,6 +21,10 @@ _NOISE = set(
     "order get me i want please for of with and or in from to my nice good tasty best light spicy hot mild less "
     "veg vegetarian nonveg jain free cheap quick fast restaurant restaurants style item items option options".split()
 )
+# How people, and models, describe food without naming any: "warm soft food" is no dish on any menu.
+DESCRIBES = frozenset(
+    "warm soft comfort comforting soothing gentle easy homely homemade filling hearty tasty yummy delicious fresh digestible digest "
+    "chew chewy tender fancy impressive romantic".split())
 _SYNONYMS = {"dosai": "dosa", "biriyani": "biryani", "briyani": "biryani", "shrimp": "prawn", "sweet": "dessert", "meetha": "dessert", "mithai": "dessert", "murgh": "chicken", "murg": "chicken", "anda": "egg",
              "chawal": "rice", "machli": "fish", "gosht": "mutton", "idly": "idli", "daal": "dal", "vadai": "vada", "wada": "vada",
              "poori": "puri", "bhajji": "bhaji", "parantha": "paratha", "biriani": "biryani", "jhinga": "prawn", "chaawal": "rice"}
@@ -53,7 +57,7 @@ def tokens(text: str) -> list[str]:
 
 
 def query_tokens(query: str) -> list[str]:
-    noise = {stem(w) for w in _NOISE}
+    noise = {stem(w) for w in _NOISE | DESCRIBES}
     return list(dict.fromkeys(t for t in tokens(query) if t not in noise))
 
 
@@ -163,17 +167,18 @@ def sounds_like_food(word: str) -> bool:
 
 
 @functools.lru_cache(2048)
-def _profile(words: frozenset[str]) -> tuple[frozenset[str], frozenset[str], float | None]:
-    """What a wish is like: its kinds of food, the cuisines that serve it anywhere, and its usual spice."""
+def _profile(words: frozenset[str]) -> tuple[frozenset[str], frozenset[str], float | None, bool]:
+    """What a wish is like: its kinds of food, the cuisines that serve it anywhere, its usual spice, and whether it is always meatless."""
     same = [d for menu in _catalogue()[1].values() for d in menu if words <= set(tokens(f"{d.name} {d.restaurant.cuisine}"))]
     kinds = {_KIND[w] for w in words if w in _KIND}
     spice = sum(d.spice_level for d in same) / len(same) if same else None
-    return frozenset(kinds), frozenset(d.restaurant.cuisine for d in same), spice
+    return frozenset(kinds), frozenset(d.restaurant.cuisine for d in same), spice, bool(same) and all(d.veg_type != "nonveg" for d in same)
 
 
 def _likeness(d: _MenuItem, wanted: list[str]) -> float:
-    """How close a dish comes to a wish it does not match. 0 means nothing in common."""
-    kinds, cuisines, spice = _profile(frozenset(wanted))
+    """How close a dish comes to a wish it does not match. Above 0 they have something in common. Below, only the spice and the
+    meat speak: where nobody sells desserts, a mild idli is still nearer to one than a crab curry."""
+    kinds, cuisines, spice, meatless = _profile(frozenset(wanted))
     name = set(tokens(d.name))
     score = 4.0 * len(name & set(wanted))
     if kinds & {_KIND[w] for w in name if w in _KIND}:
@@ -182,7 +187,7 @@ def _likeness(d: _MenuItem, wanted: list[str]) -> float:
         score += 2
     if d.veg_type == "nonveg" and _MEATS & set(wanted):
         score += 2
-    return score - (abs(d.spice_level - spice) / 5 if score and spice is not None else 0)
+    return score - (abs(d.spice_level - spice) / 5 if spice is not None else 0) - (not score and meatless and d.veg_type == "nonveg")
 
 
 def _names_restaurant(shared: set[str]) -> bool:
@@ -318,9 +323,10 @@ def search(
     alternatives, cuisines = [], []
     if not hits:
         if query or cuisine or min_spice or max_spice or min_rating:
-            alternatives = search(user, diet=diet, exclude_allergens=allergens, max_price=max_price, veg_only=veg_only,
-                                  max_eta_minutes=max_eta_minutes, exclude_words=exclude_words, limit=3, dishes_per_restaurant=1, menus=menus,
-                                  like=[*wanted, *query_tokens(cuisine or "")] or None).restaurants
+            near = functools.partial(search, user, diet=diet, exclude_allergens=allergens, max_price=max_price, veg_only=veg_only,
+                                     max_eta_minutes=max_eta_minutes, exclude_words=exclude_words, limit=3, dishes_per_restaurant=1, menus=menus,
+                                     like=[*wanted, *query_tokens(cuisine or "")] or None)
+            alternatives = near(min_spice=min_spice, max_spice=max_spice).restaurants or near().restaurants  # someone who asked for mild still wants mild
         if wanted and not blocked:
             # Say which filter is in the way, so nobody has to search again to find out.
             sold = lambda **f: [h for r in [search(user, query=query, diet=diet, exclude_allergens=allergens,  # noqa: E731

@@ -264,7 +264,7 @@ def start_server(planner: str):
         port = s.getsockname()[1]
     env = os.environ | {"PORT": str(port), "RATE_LIMITS": "off", "WEATHER": "off",  # same prompt whatever the sky does
                         "PUBLIC_URL": f"http://127.0.0.1:{port}", "MCP_URL": f"http://127.0.0.1:{port}/mcp",
-                        "LOG_LEVEL": "warning", "LLM_MAX_RETRIES": "6"}  # wait out free-tier rate limits rather than fall back
+                        "LOG_LEVEL": "warning", "LLM_MAX_RETRIES": "6", "LLM_TURN_S": "600"}  # wait out free-tier rate limits rather than fall back
     if planner == "rules":
         env |= {"LLM_API_KEY": "", "LLM_MODEL": ""}
     proc = subprocess.Popen([sys.executable, "-m", "twiggy"],
