@@ -22,7 +22,7 @@ def test_someone_who_wants_it_mild_is_offered_mild_things():
     assert not r["restaurants"] and all(d["spice_level"] <= 1 for h in r["alternatives"] for d in h["dishes"]) and r["alternatives"]
 
 
-@pytest.mark.parametrize("query", ["warm soft food", "something soft and easy to digest", "comforting meal"])
+@pytest.mark.parametrize("query", ["warm soft food", "something soft and easy to digest", "comforting meal", "impressive date night dinner"])
 def test_a_description_is_not_the_name_of_a_dish(query):
     """Regression from the live site: a toothless grandmother got a list of other things, for want of a dish called "warm soft"."""
     r = search("Hyderabad", query=query, max_spice=1)

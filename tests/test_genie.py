@@ -662,7 +662,9 @@ def test_a_reason_must_fit_the_dish(why, spice, kept):
 
 def test_added_without_an_i_is_a_claim_too(fake_llm):
     fake_llm["script"] = ["Added the Veg Hakka Noodles from Urban Point 115.", "Added the noodles!"]
-    assert "haven't added anything" in Chat("llm").say("ok noodles then")
+    c = Chat("llm")
+    reply = c.say("ok noodles then")
+    assert "Added" not in reply and "Noodle" in c.cart["items"][0]["name"] and "Shall I place this order?" in reply  # they named a dish, so code adds it
 
 
 def test_a_claim_to_have_added_a_dish_is_checked_against_the_cart(fake_llm):
@@ -678,7 +680,7 @@ def test_a_claim_to_have_added_a_dish_is_checked_against_the_cart(fake_llm):
 def test_a_repeated_false_claim_is_replaced_by_the_truth(fake_llm):
     fake_llm["script"] = ["I've added Masala Dosa to your cart.", "I have added Masala Dosa."]
     c = Chat("llm")
-    assert c.say("masala dosa please") == "Sorry, I haven't added anything yet. Which dish would you like?"
+    assert c.say("something for the monks next door") == "Sorry, I haven't added anything yet. Which dish would you like?" and not c.cart["items"]
 
 
 def test_an_offer_ends_with_a_question_and_is_remembered_with_ids(fake_llm):

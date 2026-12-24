@@ -728,6 +728,8 @@ async def check(state: State, runtime: Run) -> dict:
             return {"next": "think", "retried": True, "messages": [{"role": "user", "content": (
                 "[app] Your reply was withdrawn: you said you added something, but you called no cart tool and the cart "
                 "did not change. Call add_to_cart now if the user asked for it, or answer without claiming it.")}]}
+        if not c.had_cart and any(map(understand.is_food_word, c.msg.words)):
+            return {"next": "rules"}  # it will not call the tool, but they did name a dish
         turn.say(turn.phrase("not_added"))
     elif not state.get("retried") and _asked_needlessly(c):
         turn.withdraw()
@@ -889,7 +891,7 @@ def _build():
     g.add_conditional_edges("certain", lambda s: s["next"], ["think", "rules", END])
     g.add_conditional_edges("think", lambda s: s["next"], ["tools", "check", "rules", END])
     g.add_conditional_edges("tools", lambda s: s["next"], ["think", "check"])
-    g.add_conditional_edges("check", lambda s: s["next"], ["think", END])
+    g.add_conditional_edges("check", lambda s: s["next"], ["think", "rules", END])
     for name in _HOST_NODES:
         g.add_edge(name, END)
     return g.compile()

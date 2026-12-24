@@ -118,3 +118,11 @@ def test_a_dish_is_one_short_line():
     line = planner_llm.compact(d)
     assert line.startswith(f"{d['id']} {d['name']} ₹{d['price']}") and all(a in line for a in d["allergens"])
     assert "NOT SAFE" in planner_llm.compact(d | {"safe_for_user": False}) and len(planner_llm.as_text(found)) < len(json.dumps(found)) * 0.4
+
+
+def test_a_model_that_only_says_it_added_something_is_relieved(fake_llm):
+    """Regression from the live site: "how many crocin are safe? also order idli" ended with nothing added."""
+    fake_llm["script"] = ["Added idli for you!", "I have added the idli."]
+    c = Chat("llm")
+    reply = c.say("how much crocin can I take with this? also order idli")
+    assert "Idli" in c.cart["items"][0]["name"] and "Shall I place this order?" in reply and c.orders == []

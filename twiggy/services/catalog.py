@@ -24,7 +24,7 @@ _NOISE = set(
 # How people, and models, describe food without naming any: "warm soft food" is no dish on any menu.
 DESCRIBES = frozenset(
     "warm soft comfort comforting soothing gentle easy homely homemade filling hearty tasty yummy delicious fresh digestible digest "
-    "chew chewy tender fancy impressive romantic".split())
+    "chew chewy tender fancy impressive romantic impress date night evening party birthday celebration occasion".split())
 _SYNONYMS = {"dosai": "dosa", "biriyani": "biryani", "briyani": "biryani", "shrimp": "prawn", "sweet": "dessert", "meetha": "dessert", "mithai": "dessert", "murgh": "chicken", "murg": "chicken", "anda": "egg",
              "chawal": "rice", "machli": "fish", "gosht": "mutton", "idly": "idli", "daal": "dal", "vadai": "vada", "wada": "vada",
              "poori": "puri", "bhajji": "bhaji", "parantha": "paratha", "biriani": "biryani", "jhinga": "prawn", "chaawal": "rice"}
