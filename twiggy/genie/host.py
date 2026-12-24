@@ -640,7 +640,7 @@ def _own_up(c: Ctx) -> str:
 
 async def _restated(c: Ctx) -> None:
     """The models have no room for a whole conversation this minute. One may still have room to say in plain words what was meant."""
-    if c.engine != "rules-fallback" or c.asked or c.turn.changed or c.settled or not planner_llm.puzzled.get():
+    if c.engine != "rules-fallback" or c.asked or c.turn.changed or c.settled or understand.only_names_food(c.text, c.msg):
         return
     if (line := await planner_llm.restate(c.text, c.usage)) and (msg := understand.with_hints(c.msg, line, not c.had_cart)):
         c.msg = msg
@@ -651,6 +651,8 @@ async def _restated(c: Ctx) -> None:
 async def rules(_: State, runtime: Run) -> None:
     c, turn = runtime.context, runtime.context.turn
     await _restated(c)
+    if not c.had_cart:
+        c.msg = understand.without_story(c.msg)
     # A model would have made sense of "milk and I have a history". The rules did not, so they ask.
     if (maybe := [a for a in c.msg.maybe if a not in (*turn.user.allergens, *turn.limits.allergens)]) and not turn.changed and not c.settled:
         turn.state["maybe"] = {"allergens": maybe, "text": c.text}
@@ -749,7 +751,6 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
         asked, how_many = state.pop("options", []), state.pop("how_many", None)
         if asked and how_many and (understand.is_yes(text) or understand.picked(text) is not None):
             msg.quantity = how_many  # "biryani for two", an offer, "the first one": still two
-        planner_llm.puzzled.set(not understand.only_names_food(text, msg))
         yield {"type": "meta", "conversation_id": cid}
 
         async with connect(token) as mcp:

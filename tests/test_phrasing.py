@@ -1,7 +1,5 @@
 """New wording: how much of it is read right, and that Genie acts on it. The phrases live in evals/phrases*.txt."""
 
-import time
-
 import pytest
 from test_genie import Chat
 from test_genie import fake_llm as fake_llm  # noqa: PLC0414
@@ -268,16 +266,6 @@ def test_an_allergy_the_menus_do_not_label(text, what):
     assert understand.read(text).unlabelled == what
 
 
-@pytest.mark.parametrize(("text", "engine"), [("the monks next door would approve of my plate tonight", "llm"), ("chicken pizza", "rules")])
-def test_a_short_limit_is_waited_out_only_for_a_puzzling_message(fake_llm, monkeypatch, text, engine):
-    """Four seconds for a model that can place a hint is worth it. For a plain dish name it is not."""
-    monkeypatch.setitem(planner_llm._resting, "fake", (time.monotonic() + 4, planner_llm.CutOff("busy")))
-    fake_llm["script"] = ["What are you in the mood for?"]
-    c = Chat("auto")
-    c.say(text)
-    assert c.events[-1]["engine"].startswith(engine)
-
-
 def test_with_no_room_for_a_conversation_a_model_still_says_what_was_meant(fake_llm):
     fake_llm["says"] = "Rate limit reached. Please retry in 40s."
     fake_llm["script"] = [429, "anything, vegetarian, mild"]
@@ -322,3 +310,16 @@ def test_a_restatement_cannot_lose_a_dish_order_or_change_a_cart():
     text = "milk and my tummy fight all night"
     late = _hinted(text, "2 pizza, no dairy, cheap", new_order=False)
     assert (late.allergens, late.text, late.quantity) == (["dairy"], text, None)
+
+
+@pytest.mark.parametrize("text,words", [
+    ("my wallet is on a ventilator, get me dinner", []),
+    ("saas is visiting and her kitchen never saw a bone, something nice", []),
+    ("meeting starts any moment now, quick bite of something", []),
+    ("khachapuri, for dinner", ["khachapuri"]),
+    ("i want khachapuri, some food for two", ["khachapuri"]),
+    ("something like khachapuri", ["khachapuri"]),
+    ("my friend is at home, dosa", ["dosa"]),
+])
+def test_a_story_is_not_searched_for_as_a_dish(text, words):
+    assert understand.without_story(understand.read(text)).words == words

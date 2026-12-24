@@ -107,7 +107,7 @@ _HARM = re.compile(r"\b(?:hospital\w*|emergency|epi ?pen|throat|hives?|rash(?:es
                    r"(?:disagrees?|not (?:agree|sit well)|(?:doesn'?t|don'?t) (?:agree|sit well))|not good for|bad for|trouble|(?:can'?t|cannot|can not) (?:do|have|eat|digest|handle|process|tolerate|stomach|be near)|"
                    r"(?:cut(?:ting)? out|giv(?:en|ing) up|gave up|quit|stopped (?:eating|having)|sworn off|swore off|i'?m off|we'?re off|staying off|lay off)|"
                    # a feud with a food, and what happens after it
-                   r"enem(?:y|ies)|dushman\w*|nemesis|(?:at )?war with|(?:don'?t|doesn'?t|never|can'?t) get along|not (?:on (?:good|talking) terms|friends|my friends?)|no friend of|(?:hates?|hated) (?:me|my|us|him|her)|"
+                   r"enem(?:y|ies)|dushman\w*|nemesis|(?:at )?war with|(?:don'?t|doesn'?t|never|can'?t) get along|not (?:on (?:good|talking|speaking|great|the best(?: of)?) terms|friends|my friends?)|no friend of|(?:hates?|hated) (?:me|my|us|him|her)|"
                    r"(?:nahi|kabhi nahi) (?:banti|bani|jamti|jamta|pachta|pachti)|(?:banti|jamti|raas) nahi|36 ka|betray\w*|destroy\w*|ruin(?:s|ed)?|wreck(?:s|ed)?|punish\w*|explodes?|balloon\w*|(?:bathroom|toilet|washroom)|"
                    r"gala (?:band|bandh|kharab|sooj)\w*|hont|chh?ath?i|seene|z[ae]h?[ae]r|jaher|poison\w*|toxic|venom|dosti (?:tod|khatam|nahi)\w*|(?:broke|break|breaking) ?up|breakup|divorce\w*|katti|"
                    r"land(?:s|ed)? (?:me|him|her|us) in|in (?:the )?er|ambulance|icu|injection|benadryl|cetirizine|avil|antihistamines?|sneez\w*|puff(?:s|y|ed)?|turns? (?:red|purple|blue|into a)|(?:red )?(?:patches|spots)|daane|chakatte|saans|ulti|ultiyan|aspataal|haspatal|"
@@ -966,6 +966,20 @@ def other_dish(text: str, msg: Message, name: str) -> bool:
     asked, got = _MAIN & set(msg.words), _MAIN & set(re.findall(r"[a-z]+", name.lower()))
     plain = all(w in _PLAIN_EDIT or w in _NUM or w == "and" or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", normalize(text)))
     return bool(plain and asked and not asked & got and got and kind(text, msg) == "order")
+
+
+_A_MEAL = re.compile(r"\b(?:something|anything|some|any|kuch|food|khana|dinner|lunch|breakfast|brunch|supper|snacks?|meal|bite)\b")
+
+
+def without_story(msg: Message) -> Message:
+    """"My wallet is on a ventilator, get me dinner": no dish is called a ventilator. Only where a clause of its own asks
+    for food without naming any, and every word we do not know is in one that asks for nothing."""
+    if not msg.words or any(is_food_word(w) or sounds_like_food(w) for w in msg.words):
+        return msg
+    clauses = [c.strip() for c in re.split(r"[,.;!?]", normalize(msg.text)) if c.strip()]
+    asks = [c for c in clauses if _A_MEAL.search(c) and not set(read(c).words) - {"bite"}]
+    story = [c for c in clauses if c not in asks and len(c.split()) >= 4 and not _ASKS.search(re.sub(r"\bany (?:moment|minute|second|time)\b", "", c))]
+    return replace(msg, words=[], unknown=[]) if asks and len(asks) + len(story) == len(clauses) else msg
 
 
 def with_hints(msg: Message, line: str, new_order: bool) -> Message | None:
