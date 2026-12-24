@@ -1036,6 +1036,18 @@ def plain_line(line: str) -> bool:
     return says
 
 
+_MEAT = {"chicken", "mutton", "fish", "prawn", "crab", "egg", "keema", "lamb"}
+
+
+def at_odds(msg: Message, hinted: Message) -> bool:
+    """A model read a limit into the message that rules out the very food they named: "cashews nearly killed me, paneer
+    something" is not about dairy. It may be right ("milk and I are enemies, paneer tikka"), so this is worth a second look."""
+    new = set(hinted.allergens) - set(msg.allergens) - set(msg.maybe)
+    foods = [w for w in msg.words if is_food_word(w)]
+    return (any(new & set(read(f"no {w}").allergens) for w in foods)
+            or bool(hinted.dish_diet and not msg.dish_diet and not msg.diet and _MEAT & set(foods)))
+
+
 def worth_restating(text: str, msg: Message) -> bool:
     """A wish that a plain line can hold. Questions, named restaurants and orders already placed need a conversation."""
     t = normalize(text)

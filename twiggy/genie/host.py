@@ -697,7 +697,8 @@ async def brief(_: State, runtime: Run) -> dict:
     something code does not know, or leads nowhere, the message gets a whole conversation after all."""
     c, turn = runtime.context, runtime.context.turn
     line = await _plain_words(c)
-    if line and understand.plain_line(line) and (msg := understand.with_hints(c.msg, line, True)) and not msg.maybe and not msg.uncheckable:
+    if line and understand.plain_line(line) and (msg := understand.with_hints(c.msg, line, True)) and not (
+            msg.maybe or msg.uncheckable or understand.at_odds(c.msg, msg)):
         _take(c, msg)
         reply = await RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish).run(msg)
         before, turn.reply = turn.reply, turn.reply + reply

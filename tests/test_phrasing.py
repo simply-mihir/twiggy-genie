@@ -461,3 +461,14 @@ def test_no_buttons_for_what_was_understood():
     c = Chat(city="Delhi")
     c.say("rogan josh")
     assert not any(e["type"] == "fixes" for e in c.events)
+
+
+@pytest.mark.parametrize("text,line,odd", [
+    ("cashews once sent me to the emergency room, paneer something", "paneer, no tree nuts, no dairy", True),
+    ("cashews once sent me to the emergency room, paneer something", "paneer, no tree nuts", False),
+    ("the monks next door are eating with us, chicken biryani", "chicken biryani, vegetarian", True),
+    ("the monks next door are eating with us, masala dosa", "masala dosa, vegetarian", False),
+])
+def test_a_line_against_the_dish_they_named_gets_a_second_look(text, line, odd):
+    msg = understand.read(text)
+    assert understand.at_odds(msg, understand.with_hints(msg, line, True)) == odd
