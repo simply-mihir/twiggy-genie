@@ -508,6 +508,45 @@ def test_plain_messages_need_no_model(fake_llm, monkeypatch):
     assert len(c.orders) == 1
 
 
+def test_something_else_keeps_to_the_wish(fake_llm, monkeypatch):
+    """Regression from the live site: 'mild food, my stomach is bad', then 'something else', gave a spicier dish."""
+    monkeypatch.setitem(vars(settings), "llm_always", False)
+
+    def spice(c):
+        menu = c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"]
+        return next(d for d in menu if d["id"] == c.cart["items"][0]["dish_id"])["spice_level"]
+
+    c = Chat("rules")
+    c.say("mild dosa please")
+    first = c.cart["items"][0]["dish_id"]
+    assert spice(c) <= 2
+    c.say("something else")
+    assert c.cart["items"][0]["dish_id"] != first and spice(c) <= 2
+
+
+@pytest.mark.parametrize("wish", ["kuch light sa, long day at work", "mild food please, my stomach is bad"])
+def test_a_wish_only_a_model_understood_stays_with_the_model(fake_llm, monkeypatch, wish):
+    monkeypatch.setitem(vars(settings), "llm_always", False)
+    c = Chat("auto")
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001"})], "Something light."]
+    c.say(wish)
+    asked = len(fake_llm["seen"])
+    c.say("something else")
+    assert len(fake_llm["seen"]) > asked
+
+
+def test_the_wish_changes_with_what_is_said():
+    from twiggy.genie import understand
+    from twiggy.genie.host import _remember_wish
+    state = {}
+    say = lambda text, empty=False: (_remember_wish(state, text, understand.read(text), empty), state["wish"])[1]  # noqa: E731
+    assert say("mild dosa please", True)["max_spice"] == 2 and state["wish"]["plain"]
+    assert say("something else")["max_spice"] == 2  # still mild
+    assert say("something spicier")["max_spice"] is None  # until they say otherwise
+    assert not say("my stomach is bad, mild food")["plain"]
+    assert not say("masala dosa")["plain"]  # and that holds for the rest of the order
+
+
 @pytest.mark.parametrize("text", ["something light, I had a long day", "masala dosa, no peanuts", "is masala dosa spicy?", "dosa but not masala",
                                   "surprise me", "nuts make my throat swell, dosa please", "dosa from Chaat Hub 1"])
 def test_anything_less_plain_goes_to_the_model(fake_llm, monkeypatch, text):

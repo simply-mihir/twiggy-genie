@@ -863,6 +863,11 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
     return what in ("quantity", "swap", "view", "track") or what == "remove" and bool(msg.words)
 
 
+def no_preference(text: str, msg: Message) -> bool:
+    """"Surprise me, 400 at most": anything will do, so nothing about the food needs remembering."""
+    return bool(DELEGATES.search(normalize(text))) and not (msg.words or msg.odd or msg.maybe or msg.min_spice or msg.max_spice or msg.without)
+
+
 def kind(text: str, msg: Message | None = None) -> str:
     """What someone with food in the cart is asking for. The order matters: the first that fits is it."""
     t, msg = normalize(text), msg or read(text)

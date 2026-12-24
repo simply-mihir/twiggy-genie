@@ -202,6 +202,10 @@ class RulePlanner:
         if not new.words:  # "something else": not what they had, nor what they already turned down
             passed = self.state["passed"] = list(dict.fromkeys([*self.state.get("passed", []), line["name"].split(" (")[0]]))[-20:]
             options = [d for d in options if d["name"].split(" (")[0] not in passed]
+            wish = self.state.get("wish", {})  # they asked for something mild, and still want it
+            if msg.min_spice is None and msg.max_spice is None:
+                options = [d for d in options if (wish.get("min_spice") or 0) <= d["spice_level"] <= (wish.get("max_spice") or 9)]
+            new.dish_diet = "veg" if wish.get("veg") else None
         if msg.max_spice is not None:
             options = [d for d in options if d["spice_level"] < line["spice_level"]]
         elif msg.min_spice is not None:

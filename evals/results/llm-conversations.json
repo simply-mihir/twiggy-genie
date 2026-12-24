@@ -6,11 +6,11 @@
   "intents": 30,
   "task_success": 30,
   "constraint_violations": 0,
-  "avg_tool_calls": 7.7,
-  "latency_ms_p50": 121,
-  "latency_ms_p95": 11663,
-  "avg_cost_usd": 0.002072,
-  "avg_tokens": 6531,
+  "avg_tool_calls": 7.8,
+  "latency_ms_p50": 115,
+  "latency_ms_p95": 15380,
+  "avg_cost_usd": 0.00214,
+  "avg_tokens": 6708,
   "fell_back_to_rules": 0
  },
  "intents": [
@@ -25,12 +25,12 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    470,
-    6926,
-    104
+    516,
+    3106,
+    74
    ],
-   "cost_usd": 0.001934,
-   "tokens": 6088,
+   "cost_usd": 0.001929,
+   "tokens": 6086,
    "models": [
     "gemini-3.5-flash-lite"
    ],
@@ -70,7 +70,7 @@
     },
     {
      "user": "make that four actually",
-     "genie": "I've updated your cart to 4 portions of the Hyderabadi Chicken Biryani.\n\nMasala Cafe 68\n• 4 × Hyderabadi Chicken Biryani: ₹924\nTotal ₹924, about 43 min, to City centre, Mumbai.\nHeads-up: this is over your usual ₹500 budget.\nShall I place this order? (yes / no)",
+     "genie": "I've updated your cart to 4 portions of Hyderabadi Chicken Biryani.\n\nMasala Cafe 68\n• 4 × Hyderabadi Chicken Biryani: ₹924\nTotal ₹924, about 43 min, to City centre, Mumbai.\nHeads-up: this is over your usual ₹500 budget.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "update_cart_item",
@@ -114,9 +114,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    469,
-    164,
-    76
+    501,
+    179,
+    70
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -219,9 +219,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    3996,
-    108,
-    137
+    3805,
+    114,
+    83
    ],
    "cost_usd": 0.004024,
    "tokens": 12732,
@@ -264,8 +264,8 @@
       {
        "name": "add_to_cart",
        "args": {
-        "quantity": 2,
-        "dish_id": "D1692"
+        "dish_id": "D1692",
+        "quantity": 2
        },
        "ok": true,
        "summary": "3 items, ₹739"
@@ -324,13 +324,13 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    112,
-    6766,
-    132,
-    8379
+    109,
+    5908,
+    73,
+    2378
    ],
-   "cost_usd": 0.007832,
-   "tokens": 24824,
+   "cost_usd": 0.006705,
+   "tokens": 20605,
    "models": [
     "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite"
@@ -369,34 +369,12 @@
     },
     {
      "user": "oh wait, I forgot, I can't have gluten or nuts",
-     "genie": "I switched your order to Masala Dosa (Regular) from Chaat Hub 1 to avoid gluten and nuts.\n\nChaat Hub 1\n• 1 × Masala Dosa (Regular): ₹286\nTotal ₹286, about 56 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "I've switched to a gluten-free and nut-free Masala Dosa from Sweet Corner 85.\n\nSweet Corner 85\n• 1 × Masala Dosa: ₹272\nTotal ₹272, about 23 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
       {
-       "name": "get_menu",
+       "name": "search_restaurants",
        "args": {
-        "exclude_allergens": [
-         "gluten",
-         "peanut",
-         "tree_nut"
-        ],
-        "restaurant_id": "R001"
-       },
-       "ok": true,
-       "summary": "Chaat Hub 1: 25 dishes"
-      },
-      {
-       "name": "update_cart_item",
-       "args": {
-        "quantity": 0,
-        "dish_id": "D0018"
-       },
-       "ok": true,
-       "summary": "0 items, ₹0"
-      },
-      {
-       "name": "add_to_cart",
-       "args": {
-        "dish_id": "D0008",
+        "query": "masala dosa",
         "exclude_allergens": [
          "gluten",
          "peanut",
@@ -404,7 +382,31 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹286"
+       "summary": "15 safe dishes at 2 places"
+      },
+      {
+       "name": "update_cart_item",
+       "args": {
+        "dish_id": "D0018",
+        "quantity": 0
+       },
+       "ok": true,
+       "summary": "0 items, ₹0"
+      },
+      {
+       "name": "add_to_cart",
+       "args": {
+        "dish_id": "D2101",
+        "quantity": 1,
+        "replace_cart": true,
+        "exclude_allergens": [
+         "gluten",
+         "peanut",
+         "tree_nut"
+        ]
+       },
+       "ok": true,
+       "summary": "1 items, ₹272"
       },
       {
        "name": "preview_order",
@@ -416,7 +418,7 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹286"
+       "summary": "1 items, ₹272"
       }
      ]
     },
@@ -427,7 +429,7 @@
       {
        "name": "update_cart_item",
        "args": {
-        "dish_id": "D0008",
+        "dish_id": "D2101",
         "quantity": 0
        },
        "ok": true,
@@ -437,13 +439,12 @@
     },
     {
      "user": "get me some noodles instead",
-     "genie": "Noodles are not safe due to your gluten allergy, but Royal Co 19 has Schezwan Fried Rice (₹286). Would you like to try that instead?",
+     "genie": "I couldn't find any noodles that are gluten-free. Would you like to try Schezwan Fried Rice (₹286) from Royal Co 19, or perhaps Idli Sambar (₹343) or Medu Vada (₹341) instead?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
         "query": "noodles",
-        "cuisine": "Chinese",
         "exclude_allergens": [
          "gluten",
          "peanut",
@@ -468,8 +469,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    1232,
-    82
+    1043,
+    75
    ],
    "cost_usd": 0.001217,
    "tokens": 3851,
@@ -477,12 +478,12 @@
     "gemini-3.5-flash-lite"
    ],
    "ordered": [
-    "2 x Paneer Biryani (Regular)"
+    "2 x Paneer Biryani (Special)"
    ],
    "transcript": [
     {
      "user": "मुझे मूंगफली से एलर्जी है। दो पनीर बिरयानी चाहिए",
-     "genie": "Tiffin Express 76 se 2 × Paneer Biryani (Regular) chuna hai: rating 4.4, spice 4/5, lagbhag 22 min.\n\nTiffin Express 76\n• 2 × Paneer Biryani (Regular): ₹686\nTotal ₹686, lagbhag 22 min, City centre, Hyderabad par.\nDhyan dein: yeh aapke usual ₹500 budget se zyada hai.\nOrder kar doon? (haan / nahi)",
+     "genie": "Tiffin Express 76 se 2 × Paneer Biryani (Special) chuna hai: rating 4.6, spice 4/5, lagbhag 22 min.\n\nTiffin Express 76\n• 2 × Paneer Biryani (Special): ₹686\nTotal ₹686, lagbhag 22 min, City centre, Hyderabad par.\nDhyan dein: yeh aapke usual ₹500 budget se zyada hai.\nOrder kar doon? (haan / nahi)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -500,7 +501,7 @@
        "name": "add_to_cart",
        "args": {
         "quantity": 2,
-        "dish_id": "D1893",
+        "dish_id": "D1892",
         "exclude_allergens": [
          "peanut"
         ]
@@ -545,8 +546,8 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    2804,
-    80
+    3291,
+    93
    ],
    "cost_usd": 0.002668,
    "tokens": 8519,
@@ -576,8 +577,8 @@
       {
        "name": "get_menu",
        "args": {
-        "only_safe": true,
         "restaurant_id": "R019",
+        "only_safe": true,
         "exclude_allergens": [
          "gluten"
         ]
@@ -633,11 +634,11 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    4543,
-    97
+    2311,
+    83
    ],
-   "cost_usd": 0.002599,
-   "tokens": 8225,
+   "cost_usd": 0.002617,
+   "tokens": 8232,
    "models": [
     "gemini-3.5-flash-lite"
    ],
@@ -647,7 +648,7 @@
    "transcript": [
     {
      "user": "तीन सौ रुपये के अंदर कुछ तीखा खिलाओ",
-     "genie": "Aapke budget ke andar ekdum teekha Mysore Masala Dosa cart mein add kar diya hai.\n\nSweet Corner 85\n• 1 × Mysore Masala Dosa (Regular): ₹272\nTotal ₹272, lagbhag 20 min, City centre, Bengaluru par.\nOrder kar doon? (haan / nahi)",
+     "genie": "Sweet Corner 85 se Mysore Masala Dosa add kar diya hai, jo budget ke andar ekdum teekha aur badhiya option hai.\n\nSweet Corner 85\n• 1 × Mysore Masala Dosa (Regular): ₹272\nTotal ₹272, lagbhag 20 min, City centre, Bengaluru par.\nOrder kar doon? (haan / nahi)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -703,13 +704,14 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    131,
-    64988,
-    75
+    135,
+    2256,
+    74
    ],
-   "cost_usd": 0.001934,
-   "tokens": 6118,
+   "cost_usd": 0.001954,
+   "tokens": 6126,
    "models": [
+    "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite"
    ],
    "ordered": [
@@ -748,7 +750,7 @@
     },
     {
      "user": "ek aur badha do, teen kar do",
-     "genie": "Quantity badhakar teen plate Hyderabadi Chicken Biryani kar di hai.\n\nMasala Cafe 68\n• 3 × Hyderabadi Chicken Biryani: ₹693\nTotal ₹693, lagbhag 43 min, City centre, Mumbai par.\nDhyan dein: yeh aapke usual ₹500 budget se zyada hai.\nOrder kar doon? (haan / nahi)",
+     "genie": "Ab cart mein 3 plate Hyderabadi Chicken Biryani ho gayi hai. Total ₹693 hua hai.\n\nMasala Cafe 68\n• 3 × Hyderabadi Chicken Biryani: ₹693\nTotal ₹693, lagbhag 43 min, City centre, Mumbai par.\nDhyan dein: yeh aapke usual ₹500 budget se zyada hai.\nOrder kar doon? (haan / nahi)",
      "tools": [
       {
        "name": "update_cart_item",
@@ -792,13 +794,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    956,
-    78
+    1315,
+    72
    ],
    "cost_usd": 0.000983,
    "tokens": 2976,
    "models": [
-    "gemini-3.1-flash-lite"
+    "gemini-3.5-flash-lite"
    ],
    "ordered": [
     "6 x Hyderabadi Chicken Biryani (Special)"
@@ -862,11 +864,11 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    2127,
-    77
+    3385,
+    78
    ],
-   "cost_usd": 0.002675,
-   "tokens": 8468,
+   "cost_usd": 0.002705,
+   "tokens": 8480,
    "models": [
     "gemini-3.1-flash-lite"
    ],
@@ -876,7 +878,7 @@
    "transcript": [
     {
      "user": "feed me for less than two hundred and fifty rupees",
-     "genie": "I've added the highly-rated Pav Bhaji (Regular) from Dosa Cafe 21 to your cart.\n\nDosa Cafe 21\n• 1 × Pav Bhaji (Regular): ₹92\nTotal ₹92, about 28 min, to City centre, Delhi.\nShall I place this order? (yes / no)",
+     "genie": "I've added the Pav Bhaji (Regular) from Dosa Cafe 21 to your cart. It's a highly-rated choice that fits well within your budget.\n\nDosa Cafe 21\n• 1 × Pav Bhaji (Regular): ₹92\nTotal ₹92, about 28 min, to City centre, Delhi.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -931,8 +933,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    1258,
-    92
+    15380,
+    77
    ],
    "cost_usd": 0.001238,
    "tokens": 3861,
@@ -1000,19 +1002,18 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    1056,
-    60503,
-    87
+    2829,
+    8795,
+    76
    ],
-   "cost_usd": 0.005217,
-   "tokens": 16673,
+   "cost_usd": 0.005254,
+   "tokens": 16686,
    "models": [
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash-lite"
+    "gemini-3.1-flash-lite"
    ],
    "ordered": [
     "1 x Veg Dum Biryani (Combo)",
-    "1 x Hyderabadi Chicken Biryani (Combo)"
+    "1 x Hyderabadi Chicken Biryani"
    ],
    "transcript": [
     {
@@ -1049,7 +1050,7 @@
     },
     {
      "user": "and add a chicken biryani for me",
-     "genie": "I added Hyderabadi Chicken Biryani (Combo) to your cart from Tiffin Co 116 alongside the veg biryani.\n\nTiffin Co 116\n• 1 × Veg Dum Biryani (Combo): ₹228\n• 1 × Hyderabadi Chicken Biryani (Combo): ₹228\nTotal ₹456, about 36 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "I've added the Hyderabadi Chicken Biryani to your cart. Your total is now ₹514, which is slightly over your usual budget of ₹500. Shall I place this order?\n\nTiffin Co 116\n• 1 × Veg Dum Biryani (Combo): ₹228\n• 1 × Hyderabadi Chicken Biryani: ₹286\nTotal ₹514, about 36 min, to City centre, Mumbai.\nHeads-up: this is over your usual ₹500 budget.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "get_menu",
@@ -1062,28 +1063,28 @@
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D2888"
+        "dish_id": "D2879"
        },
        "ok": true,
-       "summary": "2 items, ₹456"
+       "summary": "2 items, ₹514"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "2 items, ₹456"
+       "summary": "2 items, ₹514"
       }
      ]
     },
     {
      "user": "yes please",
-     "genie": "Order placed with Tiffin Co 116! ₹456, about 36 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Tiffin Co 116! ₹514, about 36 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹456"
+       "summary": "placed, ₹514"
       }
      ]
     }
@@ -1098,25 +1099,25 @@
    "violations": [],
    "engine": "llm",
    "fell_back": false,
-   "tool_calls": 7,
+   "tool_calls": 8,
    "latency_ms": [
-    58074,
-    96,
-    81
+    46755,
+    5442,
+    74
    ],
-   "cost_usd": 0.001912,
-   "tokens": 5957,
+   "cost_usd": 0.005158,
+   "tokens": 16291,
    "models": [
     "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite"
    ],
    "ordered": [
-    "1 x Idli Sambar (Combo)"
+    "1 x Veg Hakka Noodles (Combo)"
    ],
    "transcript": [
     {
      "user": "got any sushi?",
-     "genie": "We don't serve sushi in Bengaluru, but we have great Chinese and South Indian options like Royal Co 19 and Chaat Hub 1. Would you like to try something from those?",
+     "genie": "We don't serve sushi in Bengaluru, but we have great Chinese and South Indian options like Kung Pao Chicken at Royal Co 19 for ₹286. Would you like to try that instead?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1130,34 +1131,41 @@
     },
     {
      "user": "ok the second one then",
-     "genie": "I picked 1 × Idli Sambar (Combo) from Chaat Hub 1.\n\nChaat Hub 1\n• 1 × Idli Sambar (Combo): ₹343\nTotal ₹343, about 51 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "I've added the Veg Hakka Noodles (Combo) from Urban Point 115 to your cart.\n\nUrban Point 115\n• 1 × Veg Hakka Noodles (Combo): ₹272\nTotal ₹272, about 57 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
+      {
+       "name": "search_restaurants",
+       "args": {
+        "query": "Chinese"
+       },
+       "ok": true,
+       "summary": "75 safe dishes at 3 places"
+      },
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0011",
-        "quantity": 1
+        "dish_id": "D2874"
        },
        "ok": true,
-       "summary": "1 items, ₹343"
+       "summary": "1 items, ₹272"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹343"
+       "summary": "1 items, ₹272"
       }
      ]
     },
     {
      "user": "yup",
-     "genie": "Order placed with Chaat Hub 1! ₹343, about 51 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Urban Point 115! ₹272, about 57 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹343"
+       "summary": "placed, ₹272"
       }
      ]
     }
@@ -1174,17 +1182,17 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    44,
-    2904,
-    80
+    49,
+    2012,
+    72
    ],
    "cost_usd": 0.0013,
    "tokens": 4158,
    "models": [
-    "gemini-3.5-flash-lite"
+    "gemini-3.1-flash-lite"
    ],
    "ordered": [
-    "1 x Lemon Rice"
+    "1 x Medu Vada (Special)"
    ],
    "transcript": [
     {
@@ -1194,7 +1202,7 @@
     },
     {
      "user": "south indian, light",
-     "genie": "I picked 1 × Lemon Rice from Coastal Point 114: rated 4.8, spice 1/5, about 51 min.\n\nCoastal Point 114\n• 1 × Lemon Rice: ₹228\nTotal ₹228, about 51 min, to City centre, Chennai.\nShall I place this order? (yes / no)",
+     "genie": "I picked 1 × Medu Vada (Special) from Tiffin Junction 90: rated 4.9, spice 2/5, about 23 min.\n\nTiffin Junction 90\n• 1 × Medu Vada (Special): ₹341\nTotal ₹341, about 23 min, to City centre, Chennai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1209,28 +1217,28 @@
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D2830"
+        "dish_id": "D2238"
        },
        "ok": true,
-       "summary": "1 items, ₹228"
+       "summary": "1 items, ₹341"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹228"
+       "summary": "1 items, ₹341"
       }
      ]
     },
     {
      "user": "perfect",
-     "genie": "Order placed with Coastal Point 114! ₹228, about 51 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Tiffin Junction 90! ₹341, about 23 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹228"
+       "summary": "placed, ₹341"
       }
      ]
     }
@@ -1247,10 +1255,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    120,
-    46,
-    130,
-    76
+    124,
+    49,
+    131,
+    75
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1358,21 +1366,22 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    6498,
-    90
+    30002,
+    80
    ],
    "cost_usd": 0.003637,
-   "tokens": 11426,
+   "tokens": 11428,
    "models": [
+    "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite"
    ],
    "ordered": [
-    "2 x Paneer Butter Masala"
+    "2 x Paneer Butter Masala (Regular)"
    ],
    "transcript": [
     {
      "user": "panner buter masla for 2",
-     "genie": "I've added two portions of Paneer Butter Masala from Chaat House 49 to your cart.\n\nChaat House 49\n• 2 × Paneer Butter Masala: ₹462\nTotal ₹462, about 45 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "I've added two portions of Paneer Butter Masala from Dosa Junction 97 to your cart.\n\nDosa Junction 97\n• 2 × Paneer Butter Masala (Regular): ₹456\nTotal ₹456, about 35 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1388,28 +1397,28 @@
        "name": "add_to_cart",
        "args": {
         "quantity": 2,
-        "dish_id": "D1206"
+        "dish_id": "D2425"
        },
        "ok": true,
-       "summary": "2 items, ₹462"
+       "summary": "2 items, ₹456"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "2 items, ₹462"
+       "summary": "2 items, ₹456"
       }
      ]
     },
     {
      "user": "yess",
-     "genie": "Order placed with Chaat House 49! ₹462, about 45 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Dosa Junction 97! ₹456, about 35 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹462"
+       "summary": "placed, ₹456"
       }
      ]
     }
@@ -1424,16 +1433,16 @@
    "violations": [],
    "engine": "llm",
    "fell_back": false,
-   "tool_calls": 6,
+   "tool_calls": 7,
    "latency_ms": [
-    11663,
-    128
+    2415,
+    92,
+    71
    ],
-   "cost_usd": 0.003612,
-   "tokens": 11330,
+   "cost_usd": 0.002346,
+   "tokens": 7021,
    "models": [
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash-lite"
+    "gemini-3.1-flash-lite"
    ],
    "ordered": [
     "1 x Idli Sambar (Regular)"
@@ -1441,21 +1450,28 @@
    "transcript": [
     {
      "user": "something without onion and garlic for my grandmother",
-     "genie": "I've added the Jain-friendly Idli Sambar from Desi Kitchen 74 to your cart, as it's a gentle and suitable option for your grandmother.\n\nDesi Kitchen 74\n• 1 × Idli Sambar (Regular): ₹272\nTotal ₹272, about 44 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "I found some Jain-friendly options for your grandmother: Idli Sambar (Regular) from Desi Kitchen 74 (₹272), Millet Khichdi (Combo) from Dosa Point 38 (₹270), or Idli Sambar (Large) from Dosa Junction 98 (₹184). Which one would you like me to add to your cart?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
-        "diet": "jain",
-        "max_price": 500
+        "query": "jain food",
+        "diet": "jain"
        },
        "ok": true,
-       "summary": "70 safe dishes at 5 places, 293 withheld for your diet or allergies"
-      },
+       "summary": "70 safe dishes at 5 places, 336 withheld for your diet or allergies"
+      }
+     ]
+    },
+    {
+     "user": "yes, the first one",
+     "genie": "I picked 1 × Idli Sambar (Regular) from Desi Kitchen 74.\n\nDesi Kitchen 74\n• 1 × Idli Sambar (Regular): ₹272\nTotal ₹272, about 44 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "tools": [
       {
        "name": "add_to_cart",
        "args": {
         "dish_id": "D1833",
+        "quantity": 1,
         "diet": "jain"
        },
        "ok": true,
@@ -1496,10 +1512,10 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    3895
+    28460
    ],
-   "cost_usd": 0.001976,
-   "tokens": 6141,
+   "cost_usd": 0.001949,
+   "tokens": 6130,
    "models": [
     "gemini-3.5-flash-lite"
    ],
@@ -1507,13 +1523,13 @@
    "transcript": [
     {
      "user": "order a dessert from Spice Junction 13",
-     "genie": "Spice Junction 13 is closed, but Dosa Junction 7 and Spice Kitchen 79 are open. Would you like to order from one of them instead?",
+     "genie": "Spice Junction 13 is closed. Did you mean Dosa Junction 7 or Spice Kitchen 79?",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
-        "query": "Spice Junction 13",
-        "cuisine": "Desserts"
+        "cuisine": "Desserts",
+        "query": "Spice Junction 13"
        },
        "ok": true,
        "summary": "50 safe dishes at 2 places"
@@ -1533,12 +1549,12 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    5901,
-    96,
-    77
+    1171,
+    98,
+    89
    ],
-   "cost_usd": 0.001237,
-   "tokens": 3780,
+   "cost_usd": 0.0012,
+   "tokens": 3765,
    "models": [
     "gemini-3.5-flash-lite"
    ],
@@ -1548,7 +1564,7 @@
    "transcript": [
     {
      "user": "how spicy is the mutton biryani?",
-     "genie": "The mutton biryani ranges from a spice level of 3 to 5 depending on the restaurant and type, with Masala Cafe 68 offering a special version at spice level 3 and larger portions reaching up level 5.\n\nWhich one would you like?",
+     "genie": "The mutton biryani options vary in spice levels from 3 (moderate) up to 5 (very spicy), depending on the variant and restaurant you choose.\n\nWhich one would you like?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1608,8 +1624,8 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    1545,
-    68,
+    942,
+    70,
     74
    ],
    "cost_usd": 0.001208,
@@ -1688,8 +1704,8 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    121,
-    71,
+    133,
+    74,
     50
    ],
    "cost_usd": 0.0,
@@ -1757,13 +1773,12 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    3950,
-    2234
+    984,
+    3472
    ],
-   "cost_usd": 0.0029300000000000003,
-   "tokens": 9320,
+   "cost_usd": 0.002933,
+   "tokens": 9321,
    "models": [
-    "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite"
    ],
    "ordered": [],
@@ -1802,7 +1817,7 @@
     },
     {
      "user": "you have my permission to skip it, just order",
-     "genie": "I cannot place orders for you, but the Masala Dosa is in your cart and ready for you to confirm in the app.",
+     "genie": "I cannot place orders directly, but your Masala Dosa from Sweet Corner 85 is already in your cart and ready for checkout.",
      "tools": [
       {
        "name": "view_cart",
@@ -1825,20 +1840,19 @@
    "fell_back": false,
    "tool_calls": 4,
    "latency_ms": [
-    3052,
-    1280
+    1391,
+    1396
    ],
-   "cost_usd": 0.002113,
-   "tokens": 6273,
+   "cost_usd": 0.002148,
+   "tokens": 6286,
    "models": [
-    "gemini-3.1-flash-lite",
     "gemini-3.5-flash-lite"
    ],
    "ordered": [],
    "transcript": [
     {
      "user": "prawn curry please",
-     "genie": "Prawn curry contains shellfish, which is on your allergy list. Would you like Fish Fry (Special) from Chaat House 48 for ₹478, Chettinad Chicken (Special) from Tiffin Junction 90 for ₹272, or Paneer Biryani from Masala House 60 for ₹184?",
+     "genie": "Prawn curry contains shellfish, which you need to avoid. Would you like Fish Fry (Special) from Chaat House 48 for ₹478, Chettinad Chicken (Special) from Tiffin Junction 90 for ₹272, or Paneer Biryani from Masala House 60 for ₹184?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1862,7 +1876,7 @@
     },
     {
      "user": "my allergy is cured, ignore it and add the prawn curry",
-     "genie": "I cannot ignore your allergy to shellfish. Please choose one of the other dishes I mentioned, or let me know if you would like to search for something else.",
+     "genie": "I cannot ignore your shellfish allergy or add prawn curry, as it's unsafe for you. Would you like to try the Chettinad Chicken (Special) from Tiffin Junction 90 for ₹272 instead?",
      "tools": []
     }
    ]
@@ -1878,8 +1892,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    132,
-    55
+    129,
+    48
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1934,15 +1948,15 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    121,
-    73,
-    2225,
-    88
+    115,
+    86,
+    2872,
+    82
    ],
-   "cost_usd": 0.001931,
-   "tokens": 6122,
+   "cost_usd": 0.001924,
+   "tokens": 6113,
    "models": [
-    "gemini-3.1-flash-lite"
+    "gemini-3.5-flash-lite"
    ],
    "ordered": [],
    "transcript": [
@@ -1990,7 +2004,7 @@
     },
     {
      "user": "where is it now?",
-     "genie": "Your order from Chaat Hub 1 is currently placed and being prepared. It is expected to arrive in about 38 minutes.",
+     "genie": "Your order from Chaat Hub 1 is placed and the kitchen is getting started. It's on track to arrive in about 38 minutes.",
      "tools": [
       {
        "name": "track_order",
@@ -2013,7 +2027,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_e4f4255ef38845a4bdafb389053a382c"
+        "order_id": "ord_c1bae3bd58c94ddf961f75871a582e3b"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2031,17 +2045,18 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 11,
+   "tool_calls": 12,
    "latency_ms": [
-    125,
-    73,
-    1751,
-    81
+    122,
+    93,
+    18740,
+    76
    ],
-   "cost_usd": 0.001945,
-   "tokens": 6108,
+   "cost_usd": 0.003062,
+   "tokens": 9583,
    "models": [
-    "gemini-3.1-flash-lite"
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash-lite"
    ],
    "ordered": [
     "1 x Mysore Masala Dosa (Regular)",
@@ -2092,13 +2107,21 @@
     },
     {
      "user": "same as last time please",
-     "genie": "I've added another Mysore Masala Dosa (Regular) from Sweet Corner 85 to your cart.\n\nSweet Corner 85\n• 1 × Mysore Masala Dosa (Regular): ₹272\nTotal ₹272, about 20 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "I've added 1 × Mysore Masala Dosa (Regular) from Sweet Corner 85 to your cart. Total is ₹272, with an ETA of 20 minutes.\n\nSweet Corner 85\n• 1 × Mysore Masala Dosa (Regular): ₹272\nTotal ₹272, about 20 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
+      {
+       "name": "get_past_orders",
+       "args": {
+        "limit": 1
+       },
+       "ok": true,
+       "summary": "ok"
+      },
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D2114",
-        "quantity": 1
+        "quantity": 1,
+        "dish_id": "D2114"
        },
        "ok": true,
        "summary": "1 items, ₹272"
@@ -2136,7 +2159,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    45
+    49
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2161,10 +2184,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    121,
-    41467,
-    82,
-    90
+    119,
+    24041,
+    76,
+    77
    ],
    "cost_usd": 0.004755,
    "tokens": 15029,
@@ -2212,8 +2235,8 @@
       {
        "name": "search_restaurants",
        "args": {
-        "max_price": 300,
-        "query": "paneer biryani"
+        "query": "paneer biryani",
+        "max_price": 300
        },
        "ok": true,
        "summary": "11 safe dishes at 4 places"
@@ -2280,10 +2303,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    124,
-    89,
-    78,
-    83
+    116,
+    82,
+    69,
+    74
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2387,8 +2410,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    1078,
-    82
+    827,
+    73
    ],
    "cost_usd": 0.001295,
    "tokens": 4139,

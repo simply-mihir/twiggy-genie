@@ -230,7 +230,8 @@ class Turn:
         r = await self.act("place_order", {"confirmation_id": self.state.pop("pending")})
         if r.ok:
             self.limits.max_total = self.limits.max_eta = None
-            self.state.pop("passed", None)
+            for done in ("passed", "wish"):
+                self.state.pop(done, None)
             self.state["last_order"] = r.data["order_id"]
             self.cart = {"items": [], "total": 0, "restaurant_id": None, "restaurant_name": None, "eta_minutes": None}
             self.emit({"type": "cart", "cart": self.cart})
@@ -338,7 +339,10 @@ async def route(_: State, runtime: Run) -> dict:
         return {"next": "preview"}  # "jaldi bhejo": keen, but not a yes
     if c.planner == "auto" and settings.llm_enabled and not settings.llm_always:
         n = understand.picked(text)
-        if n is not None and n < len(c.asked) or not c.had_cart and c.asked and yes and len(c.asked) == 1 or understand.certain(text, msg, empty):
+        sure = understand.certain(text, msg, empty)
+        if sure and not empty and not msg.words and understand.kind(text, msg) == "swap":
+            sure = state.get("wish", {}).get("plain", False)  # "something else" than what? If only the model understood that, it is for the model
+        if n is not None and n < len(c.asked) or not c.had_cart and c.asked and yes and len(c.asked) == 1 or sure:
             return {"next": "certain"}
     if c.planner == "auto" and settings.llm_enabled and planner_llm.all_resting():
         c.engine = "rules-fallback"
@@ -622,6 +626,23 @@ def _build():
 graph = _build()
 
 
+def _remember_wish(state: dict, text: str, msg: understand.Message, empty: bool) -> None:
+    """What this order should be like, so that "something else" stays mild if mild was asked for.
+    `plain` is False once anything was said that only a model understood; it holds until the order is placed."""
+    if understand.is_yes(text) or understand.is_no(text) or understand.picked(text) is not None:
+        return
+    what, before = understand.kind(text, msg), state.get("wish", {})
+    if what not in ("order", "swap", "usual"):
+        return
+    heat = msg.min_spice is not None or msg.max_spice is not None
+    keep = {} if heat or msg.words else before
+    state["wish"] = {
+        "plain": before.get("plain", True) and (understand.certain(text, msg, empty) or understand.no_preference(text, msg)),
+        "min_spice": keep.get("min_spice", msg.min_spice), "max_spice": keep.get("max_spice", msg.max_spice),
+        "veg": msg.dish_diet == "veg" or before.get("veg", False) and not msg.words,
+    }
+
+
 async def run_turn(user: User, conversation_id: str | None, text: str, planner: str = "auto") -> AsyncIterator[dict]:
     """Yields UI events. planner: auto | llm | rules (the evals pin one)."""
     t0 = time.perf_counter()
@@ -648,6 +669,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
         async with connect(token) as mcp:
             turn = Turn(user, mcp, state, limits, state["hinglish"], asked)
             turn.cart = (await mcp.call("view_cart", {})).data
+            _remember_wish(state, text, msg, not (turn.cart or {}).get("items"))
             ctx = Ctx(turn, msg, text, planner, [{"role": m["role"], "content": m["content"]} for m in history[-12:]], asked=asked, settled=settled)
             async for event in graph.astream({"messages": []}, context=ctx, stream_mode="custom",
                                              config={"recursion_limit": 3 * settings.max_tool_rounds + 10}):
