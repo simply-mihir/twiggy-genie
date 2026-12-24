@@ -686,3 +686,8 @@ def test_code_picks_for_a_guest_when_a_model_cannot(auto, text, off, answer):
     c.say(text)
     items = c.cart["items"]
     assert items[0]["dish_id"] == old["dish_id"] and len(items) == 2 and off not in items[1]["name"].lower() and len(auto["seen"]) == seen + 1
+
+
+@pytest.mark.parametrize("answer", ["PICK D0001 x1 | Comfort food for a rough night, under 12 words.", "PICK D0001 x1 | Comfort food for a rough night (under 12 words)."])
+def test_the_word_limit_is_not_said_back(answer):
+    assert decide.read(answer).why == "Comfort food for a rough night."

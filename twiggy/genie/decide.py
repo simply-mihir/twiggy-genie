@@ -62,6 +62,7 @@ def shorter(dishes: list[dict], keep: int, first: set[str] = frozenset()) -> lis
 def read(answer: str | None, asked: bool = False) -> Decision | None:
     """None: it needs a whole conversation, or did not keep to the form. `asked`: they asked a question, so plain words are an answer."""
     said = " ".join((answer or "").replace("**", "").split())
+    said = re.sub(r"[ ,;(–—-]*\b(?:in |under|within|max|fewer than|less than) ?\d+ words\b\)?", "", said, flags=re.I)  # our own instruction, said back
     word, _, rest = said.partition(" ")
     word = word.strip(":").upper()
     if asked and word not in ("PICK", "SAY", "MORE") and word:
