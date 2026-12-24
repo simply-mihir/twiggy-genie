@@ -917,7 +917,7 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
             or QUESTION.search(text.lower()) or WEATHER.search(text.lower())):
         return False
     t, known = normalize(text), _PLAIN if cart_empty else _PLAIN_EDIT
-    if not all(w in known or w in _NUM or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", re.sub(r"^(?:no )?not (?:that|this)\b", "", t))):
+    if not all(w in known or w in _NUM or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", re.sub(r"^(?:no )?not (?:that|this)\b|^and\b", "", t))):
         return False
     if cart_empty:
         return bool(msg.words) and len(split_dishes(msg)) >= 1 and not any(rx.search(t) for rx in (EDIT_QTY, SWAP, REMOVE, USUAL, TRACK))
@@ -929,6 +929,16 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
 def only_names_food(text: str, msg: Message) -> bool:
     """"I want pad thai": besides plain words there is only what must be a dish, even if no menu here has it."""
     return all(w in _PLAIN or w in _NUM or stem(w) in msg.words or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", normalize(text)))
+
+
+_MAIN = set("chicken mutton paneer egg fish prawn crab veg".split())
+
+
+def other_dish(text: str, msg: Message, name: str) -> bool:
+    """A plain "add a chicken biryani" and a dish named Mutton Biryani. Anything less plain ("bored of chicken") is not for code to judge."""
+    asked, got = _MAIN & set(msg.words), _MAIN & set(re.findall(r"[a-z]+", name.lower()))
+    plain = all(w in _PLAIN_EDIT or w in _NUM or w == "and" or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", normalize(text)))
+    return bool(plain and asked and not asked & got and got and kind(text, msg) == "order")
 
 
 def no_preference(text: str, msg: Message) -> bool:

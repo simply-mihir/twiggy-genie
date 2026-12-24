@@ -522,6 +522,10 @@ async def tools(state: State, runtime: Run) -> dict:
             args = None
         if call["function"]["name"] not in allowed or args is None:
             content = {"error": {"code": "INVALID_CALL", "message": "Unknown tool or malformed arguments."}}
+        elif (call["function"]["name"] == "add_to_cart" and (dish := c.turn.dishes.get(str(args.get("dish_id"))))
+              and understand.other_dish(c.text, c.msg, dish["name"])):
+            content = {"error": {"code": "NOT_WHAT_THEY_ASKED", "message": f"They asked for {' '.join(c.msg.words)}, and this is {dish['name']}. "
+                                 "Add what they named, or if there is none, say so and ask before adding something else."}}
         else:
             content = (await c.turn.act(call["function"]["name"], args)).data
         out.append({"role": "tool", "tool_call_id": call["id"],

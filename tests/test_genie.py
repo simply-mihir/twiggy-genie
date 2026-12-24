@@ -543,6 +543,33 @@ def test_a_swap_a_model_left_half_done_is_finished(fake_llm):
     assert len(c.cart["items"]) == 2
 
 
+@pytest.mark.parametrize(("text", "name", "clash"), [
+    ("and add a chicken biryani for me", "Mutton Biryani (Large)", True), ("and add a chicken biryani for me", "Hyderabadi Chicken Biryani", False),
+    ("paneer biryani", "Egg Biryani", True), ("add a biryani", "Mutton Biryani", False), ("chicken biryani", "Gulab Jamun", False),
+    ("I'm bored of chicken", "Mutton Biryani", False), ("swap the chicken for mutton", "Mutton Biryani", False),
+    ("anything but chicken biryani", "Mutton Biryani", False), ("no chicken biryani, something else", "Mutton Biryani", False)])
+def test_another_meat_than_the_one_named_is_noticed(text, name, clash):
+    from twiggy.genie import understand
+    assert understand.other_dish(text, understand.read(text), name) == clash
+
+
+def test_a_model_cannot_add_mutton_when_chicken_was_named(fake_llm):
+    """Regression from the evals on Groq (#12): the smallest model searched for any biryani and added the cheapest."""
+    c = Chat("llm", city="Mumbai")
+    found = c.mcp.call("search_restaurants", query="mutton biryani")["restaurants"][0]["dishes"][0]
+    fake_llm["script"] = [[("search_restaurants", {"query": "mutton biryani"})], [("add_to_cart", {"dish_id": found["id"]})],
+                          "Shall I add a mutton biryani instead?"]
+    c.say("chicken biryani")
+    assert not any("Mutton" in i["name"] for i in c.cart["items"])
+
+
+def test_and_in_front_of_a_plain_addition_needs_no_model():
+    from twiggy.genie import understand
+    sure = lambda t: understand.certain(t, understand.read(t), False)  # noqa: E731
+    assert sure("and add a chicken biryani for me") and sure("and a gulab jamun")
+    assert not sure("and a chicken biryani and a masala dosa")
+
+
 def test_a_dish_offered_without_its_size_can_be_picked():
     """Regression from the evals on Groq (#13): it offered 'Veg Hakka Noodles', which the menu calls 'Veg Hakka Noodles (Combo)'."""
     dish = lambda id, name, price, place: {"id": id, "name": name, "price": price, "restaurant": place, "restaurant_id": place}  # noqa: E731
