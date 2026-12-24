@@ -37,7 +37,7 @@ uv run python -m twiggy
 
 `npm --prefix web run dev` serves the web app with hot reload. REST docs are at `/docs`.
 
-To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. `LLM_MODEL` can list backups, separated by commas, which are tried when a model is busy. `LLM_BACKUP_BASE_URL`, `LLM_BACKUP_API_KEY` and `LLM_BACKUP_MODEL` add a second provider, such as Groq, for when the first is slow, down or out of quota. Groq's free plan is small (8,000 tokens a minute and 100 requests a day for each model, about two messages a minute), but every model has limits of its own, so the live app lists three: `openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b`. Without a key, or if every model fails mid-chat, a rule-based planner answers instead.
+To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. `LLM_MODEL` can list backups, separated by commas, which are tried when a model is busy. `LLM_BACKUP_BASE_URL`, `LLM_BACKUP_API_KEY` and `LLM_BACKUP_MODEL` add a second provider, such as Groq, for when the first is slow, down or out of quota. Groq's free plan is small (8,000 tokens a minute and 100 requests a day for each model, about two messages a minute), but every model has limits of its own, so the live app lists three: `openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b`. `NVIDIA_API_KEY` adds NVIDIA's free models, which count requests (about 40 a minute) and not tokens, so they are asked before Groq; its terms allow prototypes and tests, not real customers. `OLLAMA_BASE_URL` or `OLLAMA_API_KEY` adds Ollama last; since December 2026 its cloud has no free plan, but one on your own computer costs nothing. Without a key, or if every model fails mid-chat, a rule-based planner answers instead.
 
 ## Connect an MCP client
 
@@ -165,7 +165,7 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 600 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+About 630 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
 
 ```bash
 npm --prefix web test

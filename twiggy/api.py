@@ -475,7 +475,7 @@ async def order_events(order_id: str, user: Me, request: Request):
 class ChatIn(BaseModel):
     message: str = Field(min_length=1, max_length=1000)
     conversation_id: str | None = Field(None, max_length=60)
-    models: Literal["all", "backup"] = Field("all", description="backup: only the second provider's, to test how Genie does on those")
+    models: Literal["all", "backup", "nvidia", "ollama"] = Field("all", description="Only this provider's, to test how Genie does on those")
 
 
 @app.post("/api/chat")
@@ -484,7 +484,7 @@ async def chat(body: ChatIn, user: Me):
 
     async def stream():
         try:
-            async for event in host.run_turn(user, body.conversation_id, body.message, "backup" if body.models == "backup" else "auto"):
+            async for event in host.run_turn(user, body.conversation_id, body.message, "auto" if body.models == "all" else body.models):
                 yield _sse(event)
         except TwiggyError as e:
             yield _sse({"type": "error", **e.as_dict()["error"]})

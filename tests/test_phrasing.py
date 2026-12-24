@@ -205,7 +205,8 @@ def test_a_second_provider_takes_over(backup):
 
 def test_each_provider_gets_its_own_key_and_its_own_kind_of_history(backup, monkeypatch):
     settings = planner_llm.settings
-    assert settings.llm_provider("other") == ("https://other.example/v1", "k2") and settings.llm_provider("fake")[1] == "k"
+    assert (settings.llm_provider("other").base_url, settings.llm_provider("other").api_key) == ("https://other.example/v1", "k2")
+    assert settings.llm_provider("fake").api_key == "k"
     history = [{"role": "assistant", "content": None, "tool_calls": [{"id": "1", "type": "function", "function": {"name": "x", "arguments": "{}"}}]}]
     object.__setattr__(settings, "llm_backup_base_url", "https://generativelanguage.googleapis.com/v1beta/openai/")
     signed = planner_llm._for_provider("other", history)[0]["tool_calls"][0]

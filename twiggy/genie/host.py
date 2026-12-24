@@ -802,7 +802,7 @@ def _remember_wish(state: dict, text: str, msg: understand.Message, empty: bool)
 
 
 async def run_turn(user: User, conversation_id: str | None, text: str, planner: str = "auto") -> AsyncIterator[dict]:
-    """Yields UI events. planner: auto | llm | rules | backup, which is auto with the second provider's models only."""
+    """Yields UI events. planner: auto | llm | rules | the name of a provider, which is auto with only its models."""
     t0, place = time.perf_counter(), Place()
     await place.take()
     try:
@@ -814,8 +814,9 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
 
 
 async def _turn(user: User, conversation_id: str | None, text: str, planner: str, place: Place, t0: float) -> AsyncIterator[dict]:
-    planner_llm.backup_only.set(planner == "backup")
-    planner = "auto" if planner == "backup" else planner
+    alone = planner not in ("auto", "llm", "rules")
+    planner_llm.only.set(planner if alone else None)
+    planner = "auto" if alone else planner
     cid, history, state, token = await _wait_for_turn(user.id, conversation_id, place)
     auth.remember(token, user)
     limits = Limits(**state.get("limits", {}), budget=user.budget)
@@ -839,7 +840,8 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
             turn = Turn(user, mcp, state, limits, state["hinglish"], asked)
             turn.cart = (await mcp.call("view_cart", {})).data
             _remember_wish(state, text, msg, not (turn.cart or {}).get("items"))
-            ctx = Ctx(turn, msg, text, planner, [{"role": m["role"], "content": m["content"]} for m in history[-12:]],
+            heard = [{"role": m["role"], "content": m["content"].replace(user.address, "their address")} for m in history[-12:]]  # no model needs it
+            ctx = Ctx(turn, msg, text, planner, heard,
                       asked=asked, place=place, settled=settled)
             async for event in graph.astream({"messages": []}, context=ctx, stream_mode="custom",
                                              config={"recursion_limit": 3 * settings.max_tool_rounds + 10}):

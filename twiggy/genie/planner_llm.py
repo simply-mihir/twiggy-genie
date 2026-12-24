@@ -5,21 +5,23 @@ import json
 import logging
 import re
 import time
-from collections import OrderedDict
+from collections import OrderedDict, defaultdict, deque
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
 
+from httpx2 import HTTPError, Limits
 from openai import (
     APIError,
     AsyncOpenAI,
     AuthenticationError,
+    DefaultAsyncHttpxClient,
     NotFoundError,
     OpenAIError,
     PermissionDeniedError,
     RateLimitError,
 )
 
-from ..config import settings
+from ..config import Provider, settings
 from ..db import User
 
 log = logging.getLogger("twiggy.genie")
@@ -134,14 +136,23 @@ _says_when_done: set[str] = set()  # models seen sending a finish_reason, so a m
 # A model that is out of quota says when to come back. Until then nobody asks it again: with the daily quota gone,
 # asking cost every message about three seconds. Not longer than this, though, in case someone tops it up.
 _LONGEST_REST_S = 600
+_REFUSED_REST_S = 20
 _SHORT_REST_S = 60  # for one that failed twice running: overloaded models take ten seconds to say so
 _resting: dict[str, tuple[float, OpenAIError]] = {}  # model -> (until when, what it said)
 _refused: dict[str, float] = {}  # model -> when it last named a limit
 _failures: dict[str, int] = {}  # in a row
+_stalls: dict[str, int] = {}  # times in a row it had to be given company
+_slow: dict[str, float] = {}  # model -> until when it is asked last, for stalling twice running
+_sent: defaultdict[str, deque[float]] = defaultdict(deque)  # provider -> when we asked it, this last minute
 
 
 def _rest(model: str, e: OpenAIError) -> None:
-    if isinstance(e, AuthenticationError | PermissionDeniedError | NotFoundError):  # a wrong key or name will not mend itself
+    whole = settings.llm_provider(model)
+    if isinstance(e, AuthenticationError) or getattr(e, "status_code", None) == 402:  # a wrong key, or no credit left: the same for all its models
+        for m in whole.models:
+            _resting[m] = (time.monotonic() + _LONGEST_REST_S, e)
+        return
+    if isinstance(e, PermissionDeniedError | NotFoundError):  # a wrong name will not mend itself
         _resting[model] = (time.monotonic() + _LONGEST_REST_S, e)
         return
     if not isinstance(e, RateLimitError):
@@ -156,6 +167,9 @@ def _rest(model: str, e: OpenAIError) -> None:
         int(said[1] or 0) * 3600 + int(said[2] or 0) * 60 + float(said[3] or 0)) if said else 0
     if seconds > 1:
         _resting[model] = (time.monotonic() + min(seconds, _LONGEST_REST_S), e)
+    elif whole.per_minute:  # it does not say when, and its limit is for the account: asking a sibling would be refused too
+        for m in whole.models:
+            _resting[m] = (time.monotonic() + _REFUSED_REST_S, e)
 
 
 def _reason(e: OpenAIError) -> str:
@@ -166,17 +180,30 @@ def _reason(e: OpenAIError) -> str:
 
 
 def _rests_for(model: str) -> float:
+    """Seconds until it may be asked again. Counts what we sent, so that a limit per minute costs nobody a refusal."""
     left = _resting[model][0] - time.monotonic() if model in _resting else 0
     if left <= 0:
         _resting.pop(model, None)
-    return max(left, 0)
+    return max(left, _paced(settings.llm_provider(model)), 0)
 
 
-backup_only: ContextVar[bool] = ContextVar("backup_only", default=False)  # for the evals: how good is Genie on the second provider alone?
+def _paced(provider: Provider) -> float:
+    sent, now = _sent[provider.name], time.monotonic()
+    while sent and now - sent[0] >= 60:
+        sent.popleft()
+    return 60 - (now - sent[0]) if provider.per_minute and len(sent) >= provider.per_minute else 0
+
+
+def _excuse() -> OpenAIError:
+    """Why nobody can answer."""
+    return next((said for m in _models() if m in _resting and (said := _resting[m][1])), OpenAIError("every model is at its limit"))
+
+
+only: ContextVar[str | None] = ContextVar("only", default=None)  # for the evals: how good is Genie on this provider alone?
 
 
 def _models() -> list[str]:
-    return backup_only.get() and settings.llm_backups or settings.llm_models
+    return [m for m in settings.llm_models if only.get() in (None, settings.llm_provider(m).name)]
 
 
 def all_resting() -> bool:
@@ -185,19 +212,73 @@ def all_resting() -> bool:
     return bool(models) and min(map(_rests_for, models)) > 2 ** settings.llm_max_retries
 
 
+# A new connection takes 0.15 to 0.4 s, and the library closes idle ones after five, so nearly every message paid for one.
+_KEEP_OPEN_S = 300
+_WARM_FOR_S = 55  # all four providers were seen to keep one open this long
+_http: DefaultAsyncHttpxClient | None = None
+_touched: dict[str, float] = {}  # address -> when we last spoke to it
+_warming: set[asyncio.Task] = set()
+
+
+def _connections() -> DefaultAsyncHttpxClient:
+    global _http
+    _http = _http or DefaultAsyncHttpxClient(limits=Limits(max_connections=200, max_keepalive_connections=20, keepalive_expiry=_KEEP_OPEN_S))
+    return _http
+
+
 def client(model: str) -> AsyncOpenAI:
-    url, key = settings.llm_provider(model)
-    if (url, key) not in _clients:
-        _clients[url, key] = AsyncOpenAI(api_key=key, base_url=url or None, timeout=settings.llm_timeout_s, max_retries=0)
-    return _clients[url, key]
+    p = settings.llm_provider(model)
+    if (p.base_url, p.api_key) not in _clients:
+        _clients[p.base_url, p.api_key] = AsyncOpenAI(
+            api_key=p.api_key, base_url=p.base_url or None, timeout=settings.llm_timeout_s, max_retries=0, http_client=_connections())
+    return _clients[p.base_url, p.api_key]
+
+
+def _asking(model: str) -> AsyncOpenAI:
+    """The client, and a note that we used it."""
+    p, now = settings.llm_provider(model), time.monotonic()
+    _sent[p.name].append(now)
+    _touched[p.base_url] = now
+    return client(model)
+
+
+def warm_up() -> None:
+    """Open a line to whoever might have to take over, while the first model is thinking. Without a key: it costs no quota."""
+    awake = [settings.llm_provider(m).base_url for m in _models() if not _rests_for(m)]
+    for url in set(awake) - set(awake[:1]):
+        if url and time.monotonic() - _touched.get(url, -_WARM_FOR_S) >= _WARM_FOR_S:
+            _touched[url] = time.monotonic()
+            _warming.add(task := asyncio.ensure_future(_knock(url)))
+            task.add_done_callback(_warming.discard)
+
+
+async def _knock(url: str) -> None:
+    try:
+        await _connections().get(url.rstrip("/") + "/models", timeout=5)
+    except HTTPError as e:
+        log.info("no line to %s: %s", url, type(e).__name__)
+
+
+# What no model needs to know. A backup's free tier may keep what it is sent, and people do type such things.
+_PRIVATE = [(re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*"), "[address]"), (re.compile(r"(?<![\w-])\d(?:[ -]?\d){12,18}(?![\w-])"), "[number]"),
+            (re.compile(r"(?<![\w-])(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}(?![\w-])"), "[number]")]
+
+
+def without_contacts(text: str) -> str:
+    """Email and UPI addresses, card and phone numbers."""
+    for rx, instead in _PRIVATE:
+        text = rx.sub(instead, text)
+    return text
 
 
 def _for_provider(model: str, messages: list[dict]) -> list[dict]:
     """The conversation so far may come from another provider. Gemini wants its signature on every tool call, and
     documents this stand-in for calls it did not make itself; others refuse a request with fields they do not know."""
-    google = "googleapis.com" in settings.llm_provider(model)[0]
+    google = "googleapis.com" in settings.llm_provider(model).base_url
     out = []
     for m in messages:
+        if m["role"] == "user" and not m["content"].startswith("[app]"):
+            m = m | {"content": without_contacts(m["content"])}
         if calls := m.get("tool_calls"):
             calls = [c if google and "extra_content" in c else {k: c[k] for k in ("id", "type", "function")} for c in calls]
             if google and "extra_content" not in calls[0]:
@@ -210,7 +291,12 @@ def _for_provider(model: str, messages: list[dict]) -> list[dict]:
 def _short(model: str) -> dict:
     """Groq sets aside 1,024 output tokens per request unless told otherwise, and its free tier allows Qwen 1,000 a minute,
     so it could refuse a request as too large. Our answers are a tool call or three sentences."""
-    if "groq.com" not in settings.llm_provider(model)[0]:
+    p = settings.llm_provider(model)
+    if p.name == "nvidia":  # thinking first would take longer than anyone waits
+        return {"max_tokens": 800, "extra_body": {"chat_template_kwargs": {"enable_thinking": False}}}
+    if p.name == "ollama":
+        return {"max_tokens": 800, "reasoning_effort": "low" if "gpt-oss" in model else "none"}
+    if "groq.com" not in p.base_url:
         return {}
     return {"max_completion_tokens": 800, "reasoning_effort": "low"} if "gpt-oss" in model else {"max_completion_tokens": 450}
 
@@ -237,7 +323,7 @@ _RESTATE_TOKENS = 750
 def _fits_a_little(model: str) -> bool:
     """Refused for its size, or used up? Groq says "tokens per day (TPD): Limit 200000, Used 198388", and what is used comes back steadily."""
     rest = _rests_for(model)
-    if not rest or not isinstance(_resting[model][1], RateLimitError):
+    if not rest or settings.llm_provider(model).per_minute or not isinstance(_resting[model][1], RateLimitError):
         return False
     said = re.search(r"tokens per (minute|hour|day)\b.{0,20}?Limit (\d+), Used (\d+)", str(_resting[model][1]), re.S)
     if not said:
@@ -248,10 +334,10 @@ def _fits_a_little(model: str) -> bool:
 
 
 def short_of_tokens() -> bool:
-    """Only the second provider's models are left, or none. Its free tier counts tokens, and a whole conversation takes ten
-    times as many as one plain line does."""
-    first = [m for m in _models() if m not in settings.llm_backups]
-    return all(map(_rests_for, first)) and bool(settings.llm_backups) or all_resting()
+    """Only models whose free tier counts tokens are left, or none. A whole conversation takes ten times as many as one
+    plain line does."""
+    few = {m: settings.llm_provider(m).few_tokens for m in _models()}
+    return any(few.values()) and all(few[m] or _rests_for(m) for m in few) or all_resting()
 
 
 _lines: OrderedDict[str, str] = OrderedDict()  # what was typed -> the same in plain words. Nothing about who typed it
@@ -277,10 +363,10 @@ async def _ask_for_a_line(text: str, usage: Usage) -> str | None:
     try:
         async with asyncio.timeout(_RESTATE_S):
             for model in [m for m in models if _fits_a_little(m)] + awake:
-                size = {k: 300 if k == "max_completion_tokens" else v for k, v in _short(model).items()}
+                size = {k: 300 if k in ("max_completion_tokens", "max_tokens") else v for k, v in _short(model).items()}
                 try:
-                    r = await client(model).chat.completions.create(model=model, temperature=0, **size, messages=[
-                        {"role": "system", "content": RESTATE + "\nAnswer with that one line and nothing else."}, {"role": "user", "content": text}])
+                    r = await _asking(model).chat.completions.create(model=model, temperature=0, **size, messages=[
+                        {"role": "system", "content": RESTATE + "\nAnswer with that one line and nothing else."}, {"role": "user", "content": without_contacts(text)}])
                 except APIError as e:
                     log.info("%s could not restate: %s", model, _reason(e))
                     if not _rests_for(model):
@@ -292,7 +378,7 @@ async def _ask_for_a_line(text: str, usage: Usage) -> str | None:
                     usage.input += r.usage.prompt_tokens or 0
                     usage.output += r.usage.completion_tokens or 0
                 line = (r.choices[0].message.content or "").strip() if r.choices else ""
-                if line and "\n" not in line and len(line) <= 200:
+                if line and "\n" not in line and len(line) <= 200 and not _LEAK.search(line):
                     usage.models.add(model)
                     return line
     except TimeoutError:
@@ -304,33 +390,41 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
     """One planning step. Tries each configured model, then the list again after a pause.
 
     A model that has not started answering after llm_hedge_s gets company: the next one starts too, and
-    whichever speaks first is used. Most calls take about a second, but a few stall for ten or more.
+    whichever speaks first is used. Most calls take about a second, but a few stall for ten or more. One that
+    stalls twice running is asked last for a minute, so that not every message has to find out again.
 
     Yields text pieces, then the finished assistant message as a dict. If a model breaks off after it has
     started answering, yields None first: forget what you heard, the next one starts over.
     """
     failure: OpenAIError | None = None
     running: dict[asyncio.Task, tuple[str, AsyncIterator[str | dict]]] = {}
+    asked: dict[str, float] = {}
+    warm_up()
     try:
         for round_ in range(settings.llm_max_retries + 1):
             if round_:
                 await asyncio.sleep(min(2 ** (round_ - 1), 20))
             if all_resting():
-                raise failure or _resting[_models()[0]][1]
+                raise failure or _excuse()
             if naps := [s for m in _models() if (s := _rests_for(m))]:
                 if len(naps) == len(_models()):
                     await asyncio.sleep(min(naps))  # a limit per minute: worth waiting out
-            waiting = [m for m in _models() if not _rests_for(m)]
+            waiting = sorted((m for m in _models() if not _rests_for(m)), key=_is_slow)
             while waiting or running:
                 if waiting:
                     model = waiting.pop(0)
+                    if _rests_for(model):  # since the list was made, others used up its minute, or a sibling was refused
+                        continue
                     answer = _ask(model, messages, tools, usage)
+                    asked[model] = time.monotonic()
                     running[asyncio.ensure_future(anext(answer))] = (model, answer)
                 done, _ = await asyncio.wait(running, timeout=settings.llm_hedge_s if waiting else None,
                                              return_when=asyncio.FIRST_COMPLETED)
                 if not done:
                     # When one model stalls, the others at that provider often do too, so the next to ask is someone else's.
-                    waiting.sort(key=lambda m: settings.llm_provider(m)[0] in {settings.llm_provider(r)[0] for r, _ in running.values()})
+                    _stalled(model)
+                    busy = {settings.llm_provider(r).name for r, _ in running.values()}
+                    waiting.sort(key=lambda m: (_is_slow(m), settings.llm_provider(m).name in busy))
                     log.info("%s is slow, also asking %s", model, waiting[0])
                     continue
                 first = done.pop()
@@ -340,6 +434,8 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                     piece = first.result()
                     waiting += await _stop(running)  # they get another chance if this one breaks off
                     started = True
+                    if time.monotonic() - asked[model] < settings.llm_hedge_s:
+                        _stalls.pop(model, None)
                     yield piece
                     while (piece := await _next(model, answer, hurry=bool(waiting))) is not None:
                         yield piece
@@ -352,9 +448,19 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                     failure = e
                     _rest(model, e)
                     log.warning("%s failed: %s; resting %.0f s", model, _reason(e), _rests_for(model))
-        raise failure or _resting[_models()[0]][1]
+        raise failure or _excuse()
     finally:
         await _stop(running)
+
+
+def _stalled(model: str) -> None:
+    _stalls[model] = _stalls.get(model, 0) + 1
+    if _stalls[model] >= 2:
+        _slow[model] = time.monotonic() + _SHORT_REST_S
+
+
+def _is_slow(model: str) -> bool:
+    return _slow.get(model, 0) > time.monotonic()
 
 
 async def _next(model: str, answer: AsyncIterator[str | dict], hurry: bool) -> str | dict | None:
@@ -377,9 +483,24 @@ async def _stop(running: dict) -> list[str]:
     return models
 
 
+# Some open models think aloud, or write a tool call as text when whoever runs them cannot read it. Nobody should see that.
+_LEAK = re.compile(r"</?think(?:ing)?>|</?tool_call>|<\|\w+\|?>|<function=", re.I)
+_THOUGHT = re.compile(r"\s*<think(?:ing)?>.*?</think(?:ing)?>\s*", re.S | re.I)
+_OPENING = "<thinking>"
+
+
+def _spoken(text: str) -> str | None:
+    """What of this may be shown. None: wait, it may still be thinking."""
+    said = _THOUGHT.sub("", text, count=1) if _THOUGHT.match(text) else text
+    start = said.lstrip().lower()
+    if start and (_OPENING.startswith(start) or start.startswith(("<think>", _OPENING))):
+        return None
+    return said
+
+
 async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage) -> AsyncIterator[str | dict]:
-    text, calls, finish, used = "", {}, None, None
-    stream = await client(model).chat.completions.create(
+    text, shown, calls, finish, used = "", 0, {}, None, None
+    stream = await _asking(model).chat.completions.create(
         model=model, messages=_for_provider(model, messages), tools=tools, temperature=0.2, stream=True,
         stream_options={"include_usage": True}, **_short(model),
     )
@@ -391,7 +512,12 @@ async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage
         delta = chunk.choices[0].delta
         if delta.content:
             text += delta.content
-            yield delta.content
+            if said := _spoken(text):
+                if _LEAK.search(said):
+                    raise CutOff(f"{model} wrote something not meant for people")
+                if len(said) > shown:
+                    yield said[shown:]
+                    shown = len(said)
         for part in delta.tool_calls or []:
             # Some providers omit the index; a new id then means a new call.
             key = part.index if part.index is not None else (part.id or max(calls, default=0))
@@ -408,6 +534,7 @@ async def _ask(model: str, messages: list[dict], tools: list[dict], usage: Usage
         usage.output += used.completion_tokens or 0
     if finish:
         _says_when_done.add(model)
+    text = _spoken(text) or ""
     cut = finish == "length" or finish is None and model in _says_when_done
     if not calls and (cut or not text.strip()):
         raise CutOff(f"{model} stopped early ({finish})")

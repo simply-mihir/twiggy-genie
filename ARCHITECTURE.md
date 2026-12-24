@@ -111,6 +111,20 @@ Limits per minute are different: they pass, and they count tokens. A limit of up
 
 A second provider can stand by (`LLM_BACKUP_*`): free tiers do not share their limits. It joins the same race, after the models of the first. A conversation may then move between providers in the middle of a turn, so the history is fitted to each: Gemini needs a signature on every tool call, others refuse fields they do not know. The live app has three Groq models behind the two Gemini ones, because Groq counts its small free limits per model. With eight chats at once on the live app, 4 and then 6 of 24 messages were finished by the rules when there was one Groq model, and none with three. Since code answers plain messages itself, the same test asks a model for 11 of the 24 messages instead of 18, and the median wait went from 19 to 3 seconds. The log says which model failed and why.
 
+NVIDIA and Ollama can join too, each with only a key (`Settings.llm_providers`). The order is Gemini, NVIDIA, Groq, Ollama. Groq comes after NVIDIA because Groq counts tokens and NVIDIA counts requests, and while NVIDIA is there the one-line question above is not needed.
+
+Moving on should cost the user nothing:
+
+- **Nobody asks a model that will refuse.** One that is out of quota rests until it said it would be back. For a limit per minute that a provider does not announce (NVIDIA), we count our own requests and stop at 36. A wrong key, an empty account (402) or an unexplained 429 rests all of that provider's models, since the limit is the account's.
+- **A stall is remembered.** A model that has not started after two seconds gets company, and the first to speak wins. One that stalls twice running is asked last for a minute; before, every step waited two seconds to find out again.
+- **Connections stay open.** A new one took 0.2 to 0.6 s to answer against 0.03 to 0.4 s for an open one, and the client library closed idle ones after five seconds, so most messages paid for it. They are now kept for five minutes, and while the first model is being asked, a line to the others is opened, without a key and so without using quota.
+
+More providers must not mean less care:
+
+- **Every model is held to the same rules.** They get the same tools, without preview, place or cancel, and limits are enforced beneath MCP.
+- **Email and UPI addresses, card and phone numbers are taken out** of what people type before any model sees it, and the delivery address out of Genie's own earlier previews. Free tiers may keep what they are sent. The user's name and account id are never sent. Diet, allergies and city are, because the model needs them, and so are the first names friends gave in a group order.
+- **Thinking aloud is not shown.** A `<think>` block at the start is held back. If tool-call markup or half a thought turns up in the text, the reply is withdrawn and the next model answers.
+
 ## Group orders
 
 The owner shares a link to their cart. Friends join with a name, diet and allergies, without an account, and add dishes from that restaurant.

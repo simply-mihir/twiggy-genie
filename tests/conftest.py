@@ -22,6 +22,7 @@ os.environ["DATABASE_URL"] = _SERVER.rsplit("/", 1)[0] + "/" + _NAME
 os.environ |= {
     "PORT": str(PORT), "PUBLIC_URL": f"http://127.0.0.1:{PORT}", "MCP_URL": f"http://127.0.0.1:{PORT}/mcp",
     "RATE_LIMITS": "off", "WEATHER": "off", "LLM_API_KEY": "", "LLM_MODEL": "", "LLM_BASE_URL": "",
+    "LLM_BACKUP_API_KEY": "", "NVIDIA_API_KEY": "", "OLLAMA_API_KEY": "", "OLLAMA_BASE_URL": "",
 }
 
 import httpx  # noqa: E402

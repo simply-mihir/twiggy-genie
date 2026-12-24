@@ -30,6 +30,22 @@ def _price() -> tuple[float, float]:
     return _PRICES.get(_env("LLM_MODEL").split(",")[0].strip(), (0, 0))
 
 
+def _names(models: str) -> tuple[str, ...]:
+    return tuple(m.strip() for m in models.split(",") if m.strip())
+
+
+@dataclass(frozen=True)
+class Provider:
+    """Someone who runs language models for us, with limits of its own."""
+
+    name: str
+    base_url: str
+    api_key: str
+    models: tuple[str, ...]
+    few_tokens: bool = False  # its free tier counts tokens, so ask it for little
+    per_minute: int = 0  # requests, for the whole account; 0: it tells us itself
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = field(default_factory=_db_url)
@@ -89,6 +105,14 @@ class Settings:
     llm_backup_base_url: str = field(default_factory=lambda: _env("LLM_BACKUP_BASE_URL"))
     llm_backup_api_key: str = field(default_factory=lambda: _env("LLM_BACKUP_API_KEY"))
     llm_backup_model: str = field(default_factory=lambda: _env("LLM_BACKUP_MODEL"))
+    # These two need only a key. NVIDIA's is free, and it counts requests rather than tokens.
+    nvidia_api_key: str = field(default_factory=lambda: _env("NVIDIA_API_KEY"))
+    nvidia_model: str = field(default_factory=lambda: _env("NVIDIA_MODEL", "qwen/qwen4-35b-a3b,nvidia/nemotron-3.5-lightning-30b-a3b"))
+    nvidia_per_minute: int = field(default_factory=lambda: int(_env("NVIDIA_PER_MINUTE", "36")))  # it allows about 40
+    # Ollama's cloud bills every token since December 2026. An Ollama of your own is free: OLLAMA_BASE_URL=http://localhost:11434/v1
+    ollama_base_url: str = field(default_factory=lambda: _env("OLLAMA_BASE_URL"))
+    ollama_api_key: str = field(default_factory=lambda: _env("OLLAMA_API_KEY"))
+    ollama_model: str = field(default_factory=lambda: _env("OLLAMA_MODEL", "gpt-oss:20b"))
     llm_always: bool = field(default_factory=lambda: _env("LLM_ALWAYS", "off") != "off")  # even when the code is certain
     llm_price_in: float = field(default_factory=lambda: float(_env("LLM_PRICE_IN_PER_M", str(_price()[0]))))
     llm_price_out: float = field(default_factory=lambda: float(_env("LLM_PRICE_OUT_PER_M", str(_price()[1]))))
@@ -100,20 +124,32 @@ class Settings:
     threads: int = field(default_factory=lambda: int(_env("THREADS", "4")))
 
     @property
+    def llm_providers(self) -> list[Provider]:
+        """In the order they are asked. The one that counts tokens comes after the one that does not, so that it lasts."""
+        found = [Provider("first", self.llm_base_url, self.llm_api_key, _names(self.llm_model))]
+        if self.nvidia_api_key:
+            found.append(Provider("nvidia", "https://integrate.api.nvidia.com/v1", self.nvidia_api_key, _names(self.nvidia_model),
+                                  per_minute=self.nvidia_per_minute))
+        if self.llm_backup_api_key:
+            found.append(Provider("backup", self.llm_backup_base_url, self.llm_backup_api_key, _names(self.llm_backup_model), few_tokens=True))
+        if self.ollama_api_key or self.ollama_base_url:
+            found.append(Provider("ollama", self.ollama_base_url or "https://ollama.com/v1", self.ollama_api_key or "ollama", _names(self.ollama_model),
+                                  few_tokens=not self.ollama_base_url))
+        return found
+
+    @property
     def llm_models(self) -> list[str]:
-        """LLM_MODEL may list backups: "first-choice,backup"."""
-        return list(dict.fromkeys([*(m.strip() for m in self.llm_model.split(",") if m.strip()), *self.llm_backups]))
+        """Every model, best first. LLM_MODEL and the others may list several: "first-choice,backup"."""
+        return list(dict.fromkeys(m for p in self.llm_providers for m in p.models))
 
     @property
     def llm_backups(self) -> list[str]:
-        """The second provider's models."""
-        return [m.strip() for m in self.llm_backup_model.split(",") if m.strip()] if self.llm_backup_api_key else []
+        """The models of every provider but the first."""
+        return [m for m in self.llm_models if self.llm_provider(m).name != "first"]
 
-    def llm_provider(self, model: str) -> tuple[str, str]:
-        """The address and key to ask this model with."""
-        if model in [m.strip() for m in self.llm_model.split(",")]:
-            return self.llm_base_url, self.llm_api_key
-        return self.llm_backup_base_url, self.llm_backup_api_key
+    def llm_provider(self, model: str) -> Provider:
+        """Who to ask for this model. If two offer it under one name, the first of them."""
+        return next(p for p in self.llm_providers if model in p.models)
 
     @property
     def llm_enabled(self) -> bool:

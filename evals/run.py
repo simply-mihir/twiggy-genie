@@ -279,7 +279,7 @@ def main() -> int:
     p.add_argument("--ids", help="comma-separated ids; default is all")
     p.add_argument("--set", choices=list(SETS), default="intents")
     p.add_argument("--workers", type=int, default=4, help="use 1 on a rate-limited LLM tier")
-    p.add_argument("--models", choices=["all", "backup"], default="all", help="backup: only the second provider's")
+    p.add_argument("--models", choices=["all", "backup", "nvidia", "ollama"], default="all", help="only this provider's")
     p.add_argument("--pause", type=float, default=0, help="seconds to wait after each message a model answered")
     a = p.parse_args()
     User.models, User.pause = a.models, a.pause
@@ -320,7 +320,7 @@ def main() -> int:
     if summary["fell_back_to_rules"]:
         print(f"\nWARNING: the LLM failed in {summary['fell_back_to_rules']} conversations and rules answered. "
               "These are not clean LLM numbers: check the key, the model name and your rate limit.")
-    out = ROOT / "evals/results" / f"{'backup' if a.models == 'backup' else summary['engine']}{'' if a.set == 'intents' else '-' + a.set}.json"
+    out = ROOT / "evals/results" / f"{summary['engine'] if a.models == 'all' else a.models}{'' if a.set == 'intents' else '-' + a.set}.json"
     out.parent.mkdir(exist_ok=True)
     if summary["engine"] == "llm" and summary["fell_back_to_rules"] > n / 10:
         print("\nNot saved: rules answered in more than a tenth of the chats, so this says little about the model.")
