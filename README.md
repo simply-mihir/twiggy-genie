@@ -105,10 +105,10 @@ The grader shares no code with the agent. `--url` points it at a deployment, `--
 | Set and planner | Chats | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
 |---|---|---|---|---|---|---|
 | Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 6.0 | 0.1 s / 25.7 s | $0.0011 |
-| Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.2 s / 0.3 s | $0 |
+| Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.1 s / 0.1 s | $0 |
 | Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 29 (97%) | 0 | 7.7 | 0.1 s / 46.6 s | $0.0020 |
 | Conversations, Groq alone (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`), on the live site | 30 | 26 (87%) | 0 | 7.6 | 0.6 s / 2.4 s | $0.0017 |
-| Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.3 s / 0.4 s | $0 |
+| Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.1 s / 0.1 s | $0 |
 
 Read these with care:
 
@@ -126,7 +126,7 @@ Read these with care:
 uv run python -m evals.phrases
 ```
 
-1,250 single messages in English, Hinglish and Hindi, scored slot by slot without a model: allergies, diet, price, time, quantity, spice, edits, yes and no. We wrote 280 of them; Gemini and Gemma models wrote the other 970, so that they are not all in our own style. 100 of them were asked for as hints, jokes and stories ("moo juice and me are sworn enemies"). A hash of the text puts each in one of two halves. The code was improved on the "seen" half; misses in the "unseen" half are never printed. All 279 "practice" phrases were read, so they count as seen.
+1,380 single messages in English, Hinglish and Hindi, scored slot by slot without a model: allergies, diet, price, time, quantity, spice, edits, yes and no. We wrote 280 of them; Gemini and Gemma models wrote the other 1,100, so that they are not all in our own style. 100 of them were asked for as hints, jokes and stories ("moo juice and me are sworn enemies"). A hash of the text puts each in one of two halves. The code was improved on the "seen" half; misses in the "unseen" half are never printed. All 279 "practice" phrases were read, so they count as seen.
 
 | Phrases | Half | All read right | Limits read right (allergy, diet, price, time) |
 |---|---|---|---|
@@ -134,13 +134,22 @@ uv run python -m evals.phrases
 | Gemini's (300) | unseen | 128 of 150 (85%) | 138 of 150 (92%) |
 | Gemini's, indirect (100) | unseen | 33 of 51 (65%) | 34 of 51 (67%) |
 | Newest, from three models (294) | unseen | 118 of 152 (78%) | 135 of 152 (89%) |
-| All, with practice (279) | seen | 742 of 767 (97%) | 757 of 767 (99%) |
+| Everyday hints, from Gemma (128) | unseen | 47 of 67 (70%) | the same: each hint is one limit |
+| All but the last, with practice (279) | seen | 742 of 767 (97%) | 757 of 767 (99%) |
 
 - The fairest comparison is the newest batch, scored before anyone read it: with the rules from before and after the last round, first messages read right went from 100 to 123 of 160, and edits from 89 to 100 of 134.
 - We also tried classifiers on sentence embeddings (multilingual MiniLM, potion) and on character n-grams. On 60 unseen edits they got 38 to 45 right alone and at best 55 together with the rules, which get 53 without them; the embedding models needed 809 MB and 1.9 GB of memory. Gemini 3.5 Flash got all 60 and Gemma 4 31B 59. So the effort went into better rules and into always having a language model: see `LLM_BACKUP_MODEL`.
 - Hints are hard for rules, so they do not have to guess: when an allergen comes up in a story they cannot place, Genie asks "should I keep dairy out of your food?" On first contact, 23 of the 36 indirect allergies were read and 8 more led to the question; before, 12 were read and the rest ignored. The price was 11 questions nobody needed among the other 64.
 - A last check on 69 hints written for it, before the rules were changed to fit them: 35 read right, up from 27. All 10 about allergies were among them; the misses were about money, hurry, heat and, in five cases, eating vegetarian.
 - When no model is left and a message holds more than a dish name, Genie says what it understood and how to name anything it missed, before it shows the order.
+- Rules stop helping with hints at some point. Twenty new ideas took Gemma's hints from 32 to 54 of 61 in the half we read, and from 47 to 48 of 67 in the other half, so we threw them out. What did carry over is a small question to a model, for when the free tier has no room for a whole conversation: "say this in plain words". Code then reads that line, which may add limits but never lift one, and a number nobody typed is ignored:
+
+  | Hints, unseen half | Code alone | With the plain line |
+  |---|---|---|
+  | Gemma's | 47 of 67 (70%) | 59 of 67 (88%) |
+  | Gemini's, indirect | 33 of 51 (65%) | 42 of 51 (82%) |
+
+  The lines came from `gemini-3.6-flash`, sixty messages at a time, which is a larger model than the live ones, so expect somewhat less there. They are in [restated.json](evals/results/restated.json), so the score can be repeated without a key.
 - Some labels in Gemini's unseen half are wrong, and were left that way.
 - None of the phrases that are not a yes is read as one.
 - This is the reading done by code. When a model is available, it reads the message too, and a limit that only it understood is enforced as well.
@@ -155,7 +164,7 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 520 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+About 540 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
 
 ```bash
 npm --prefix web test

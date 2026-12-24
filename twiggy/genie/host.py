@@ -638,8 +638,19 @@ def _own_up(c: Ctx) -> str:
     return turn.phrase("heard", what=", ".join(heard)) if heard else turn.phrase("heard_nothing")
 
 
+async def _restated(c: Ctx) -> None:
+    """The models have no room for a whole conversation this minute. One may still have room to say in plain words what was meant."""
+    if c.engine != "rules-fallback" or c.asked or c.turn.changed or c.settled or not planner_llm.puzzled.get():
+        return
+    if (line := await planner_llm.restate(c.text, c.usage)) and (msg := understand.with_hints(c.msg, line, not c.had_cart)):
+        c.msg = msg
+        c.turn.limits.tighten(msg)
+        _remember_wish(c.turn.state, c.text, msg, not c.had_cart)
+
+
 async def rules(_: State, runtime: Run) -> None:
     c, turn = runtime.context, runtime.context.turn
+    await _restated(c)
     # A model would have made sense of "milk and I have a history". The rules did not, so they ask.
     if (maybe := [a for a in c.msg.maybe if a not in (*turn.user.allergens, *turn.limits.allergens)]) and not turn.changed and not c.settled:
         turn.state["maybe"] = {"allergens": maybe, "text": c.text}

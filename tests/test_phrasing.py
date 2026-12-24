@@ -276,3 +276,49 @@ def test_a_short_limit_is_waited_out_only_for_a_puzzling_message(fake_llm, monke
     c = Chat("auto")
     c.say(text)
     assert c.events[-1]["engine"].startswith(engine)
+
+
+def test_with_no_room_for_a_conversation_a_model_still_says_what_was_meant(fake_llm):
+    fake_llm["says"] = "Rate limit reached. Please retry in 40s."
+    fake_llm["script"] = [429, "anything, vegetarian, mild"]
+    c = Chat("auto")
+    c.say("something for the monks next door")
+    small = fake_llm["seen"][1]
+    assert c.events[-1]["engine"] == "rules-fallback" and "tools" not in small and len(str(small)) < 3500
+    assert c.cart["items"] and "I understood: veg, mild" in "".join(e.get("text", "") for e in c.events)
+    c.say("chicken pizza")  # nothing puzzling here, so nobody is asked
+    assert len(fake_llm["seen"]) == 2
+
+
+@pytest.mark.parametrize("answer", [429, 500, "", "First,\nlet me think", "x" * 300])
+def test_no_use_from_the_small_question_leaves_the_rules_as_they_were(fake_llm, answer):
+    fake_llm["says"] = "Rate limit reached. Please retry in 40s."
+    fake_llm["script"] = [429, answer]
+    c = Chat("auto")
+    c.say("masala dosa for the monks")
+    assert c.events[-1]["engine"] == "rules-fallback" and c.cart["items"]
+
+
+def _hinted(text, line, new_order=True):
+    return understand.with_hints(understand.read(text), line, new_order)
+
+
+def test_a_restatement_adds_limits_and_lifts_none():
+    msg = _hinted("no peanuts, under 300, two dosas for the poor old gut", "dosa, mild, under 900 rupees, no dairy")
+    assert (msg.allergens, msg.max_total, msg.quantity, msg.max_spice is not None) == (["dairy", "peanut"], 300, 2, True)
+    assert _hinted("no peanuts, a dosa", "dosa").allergens == ["peanut"]
+
+
+def test_a_number_nobody_typed_is_not_believed():
+    msg = _hinted("broke till payday, dosa before my show", "dosa, under 200 rupees, in 15 minutes")
+    assert (msg.max_total, msg.max_eta) == (None, None)
+    assert understand.CHEAPEST.search(normalize(msg.text)) and understand.FASTEST.search(normalize(msg.text))
+
+
+def test_a_restatement_cannot_lose_a_dish_order_or_change_a_cart():
+    assert "dosa" in _hinted("dosa for the monks", "anything, vegetarian").words
+    assert _hinted("dosa for the monks", "anything, vegetarian").diet is None  # this order, not the person for good
+    assert _hinted("dosa", "yes") is None and _hinted("dosa", "clear the cart") is None and _hinted("dosa", "cancel my order") is None
+    text = "milk and my tummy fight all night"
+    late = _hinted(text, "2 pizza, no dairy, cheap", new_order=False)
+    assert (late.allergens, late.text, late.quantity) == (["dairy"], text, None)

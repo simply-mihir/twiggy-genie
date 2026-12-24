@@ -277,6 +277,9 @@ def fake_llm(monkeypatch):
         if isinstance(step, int):
             message = state.get("says", "down")
             return JSONResponse({"error": {"message": message}}, status_code=step)
+        if not asked.get("stream"):
+            return {"id": "x", "object": "chat.completion", "created": 0, "model": "fake", "usage": {"prompt_tokens": 9, "completion_tokens": 3, "total_tokens": 12},
+                    "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": step}}]}
         finish = None if isinstance(step, str) and step.endswith("~") else "stop"  # "~" marks a reply that breaks off
         aloud = step["content"] if isinstance(step, dict) else None
         step = step["calls"] if isinstance(step, dict) else step

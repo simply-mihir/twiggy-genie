@@ -52,7 +52,7 @@ flowchart LR
   R -- "every word understood" --> certain
   certain -- "no result" --> think
   R -- "any other food request" --> think
-  R -- "no model" --> rules
+  R -- "no model, or none free soon" --> rules
   think -- "tool calls" --> tools --> think
   think -- "every model failed" --> rules
   think -- done --> check
@@ -62,7 +62,7 @@ flowchart LR
 
 `route` is plain code. The model runs only in `think`, and there is no edge from it to `place`.
 
-**The model is asked only when code is not certain.** "Masala dosa for two" or "make it 3" has nothing in it but dishes, numbers and a short list of plain words, so code acts at once (`understand.certain`). Any other word, such as "no peanuts", "something light" or "is it spicy?", goes to the model. The list is strict because a wrong guess costs more than a wait: on our 1,250 labelled phrases the check fires 70 times, is right each time, and never fires on a yes or no. (An earlier version was wrong once in 73; we fixed that, so this is a check against regressions, not a forecast.) "Something else" is answered by code only if code understood what was wanted in the first place: after "mild food, my stomach is bad" it goes to the model. If code finds nothing, the model still gets its turn. `LLM_ALWAYS=on` turns this off.
+**The model is asked only when code is not certain.** "Masala dosa for two" or "make it 3" has nothing in it but dishes, numbers and a short list of plain words, so code acts at once (`understand.certain`). Any other word, such as "no peanuts", "something light" or "is it spicy?", goes to the model. The list is strict because a wrong guess costs more than a wait: on the first 1,250 of our labelled phrases the check fires 70 times, is right each time, and never fires on a yes or no. (An earlier version was wrong once in 73; we fixed that, so this is a check against regressions, not a forecast.) "Something else" is answered by code only if code understood what was wanted in the first place: after "mild food, my stomach is bad" it goes to the model. If code finds nothing, the model still gets its turn. `LLM_ALWAYS=on` turns this off.
 
 Two more shortcuts save model calls. The host runs the obvious lookup first and hands the model the result: a search when the cart is empty and the message holds only food words, or none ("something light", "surprise me"); the menu when they want to swap. And `add_to_cart` lets the model give its reason in the same call, so the host can write the closing line. Most orders take one model call instead of three. When the message is a question, the model is told to answer it and add nothing: without that, "is masala dosa spicy?" put one in the cart.
 
@@ -74,6 +74,14 @@ The free host has a tenth of a processor, so when several people chat, processor
 - checking its results against their schemas a second time, and asking it to describe itself again;
 - searching the menus for ideas, only to tell the model the time of day and the weather;
 - loading a city's menu up to four times in one search that finds nothing.
+
+A second round took a plain message from 49 to 28 ms, and a mix with (fake) model calls from 48 to 36 ms:
+
+- The menus never change while the server runs, so search keeps them in memory for an hour, as plain values rather than database objects. What someone pays for is still read afresh: adding a dish, the preview and the order all go to the database.
+- A message makes 14 statements instead of 20 and waits for the database 34 times instead of 76: reads no longer open a transaction, a connection is only tested if it has been idle for 20 seconds, and Genie's own token is remembered for the turn it was made for.
+- Genie still sends real MCP requests over the official client, but when the server is itself, they are handed over inside the process instead of through a socket.
+
+On the live site, with eight people sending plain messages at once, the median went from 3.5 to 4.5 s down to 2.4 to 3.2 s, and the slowest reply from 8 to 10 s down to 3.3 to 4.5 s. The rest is the host's tenth of a processor.
 
 Genie still talks to the server over real MCP and HTTP, and 1,440 searches gave the same answers before and after.
 
@@ -93,6 +101,8 @@ The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the 
 The model can also report a price limit it understood and the parser did not. It can only tighten the limit that the code found.
 
 A model that is out of quota says when to come back (the free tier allows 500 requests a day per model). It is then left alone until that time, or for ten minutes at most, and messages go straight to the rules. Before, every message spent about three seconds asking again. One that fails twice running rests for a minute.
+
+Limits per minute are different: they pass, and they count tokens. A limit of up to two seconds is waited out, or up to five if the message holds something the code could not place. If it is longer, the rules answer, but first `planner_llm.restate` asks one small question, "say this in plain words", which needs about a tenth of the tokens of a normal step and so may still fit. `understand.with_hints` merges the line with what the code read itself. It can add a limit or put a name to a dish. It cannot lift a limit, lose a dish, place, cancel or clear anything, and with food in the cart it adds only allergies and diet. It gets four seconds in all.
 
 A second provider can stand by (`LLM_BACKUP_*`): free tiers do not share their limits. It joins the same race, after the models of the first. A conversation may then move between providers in the middle of a turn, so the history is fitted to each: Gemini needs a signature on every tool call, others refuse fields they do not know. The live app has three Groq models behind the two Gemini ones, because Groq counts its small free limits per model. With eight chats at once on the live app, 4 and then 6 of 24 messages were finished by the rules when there was one Groq model, and none with three. Since code answers plain messages itself, the same test asks a model for 11 of the 24 messages instead of 18, and the median wait went from 19 to 3 seconds. The log says which model failed and why.
 
@@ -179,7 +189,7 @@ Apart from the ₹343 order, no safety rule broke: nothing was ordered without a
 
 ## Scaling, and known limits
 
-The service is stateless apart from the database (MCP runs in stateless mode; conversations are rows), so it scales by adding instances. Search reads one city's dishes per query through an index, about 500 rows here. A much larger catalogue would need full-text and geographic indexes.
+The service is stateless apart from the database (MCP runs in stateless mode; conversations are rows), so it scales by adding instances. Each instance keeps the menus in memory, about 500 dishes per city here, and reloads them every hour. A much larger catalogue would need full-text and geographic indexes instead.
 
 - Rate limits are per process: by account, by token, and by the address Cloudflare reports (`X-Forwarded-For` can be made up, so it is ignored). With several instances, put them at the proxy or in Redis.
 - Migrations run at boot under a database lock. With large tables, run them as a separate deploy step.

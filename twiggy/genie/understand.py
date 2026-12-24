@@ -5,7 +5,7 @@ model's mood. Free-form food wishes are left to the planner.
 """
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from difflib import get_close_matches
 
@@ -162,8 +162,10 @@ _DIET = [
 _NOT_DIET = re.compile(r"\bnot (a )?(vegetarian|vegan|jain|veg)\b|(?<!eat )(?<!have )(?<!take )\bnon[ -]?veg\w*")
 # "veg biryani" and "no meat today" describe this dish. "I am vegetarian" describes the person, and lasts.
 _VEG_HINT = re.compile(r"\b(?:navratri|navratra|sawan|shravan|plants? (?:items?|food|only|stuff)|(?:only|just) plants?|(?:meat|non[ -]?veg|maans?|gosht) (?:ka|ke) (?:naam|touch|tukda|piece)\b.{0,20}\b(?:nahi|mat|na)|(?:meat|non[ -]?veg|maans?|gosht) (?:\w+ ){0,5}(?:mat|na (?:ho|daal\w*|rakh\w*))\b|no-(?:meat|non[ -]?veg)|"
-                       r"(?:keep|leave) (?:the |any )?(?:chicken|mutton|meat|beef|fish) (?:and|or|aur|ya) (?:the |any )?(?:chicken|mutton|meat|beef|fish)s? (?:away|out|off)|(?:meat|non[ -]?veg|maans?|gosht) (?:bilkul|ekdum) nahi|green dot|ghaas[ -]?phoos|herbivore|rabbit food|animals? are (?:my |our )?friends|(?:had|has|with) (?:a |an )?(?:face|mother|pulse|heartbeat|legs|parents|eyes|bones|wings)|"
-                       r"(?:walked|breathed|swam|clucked|bleated)|jeev hatya|ahimsa)\b")
+                       r"(?:keep|leave) (?:the |any )?(?:chicken|mutton|meat|beef|fish) (?:and|or|aur|ya) (?:the |any )?(?:chicken|mutton|meat|beef|fish)s? (?:away|out|off)|(?:meat|non[ -]?veg|maans?|gosht) (?:bilkul|ekdum) nahi|green dot|ghaas[ -]?phoos|herbivore|rabbit food|animals? are (?:my |our )?friends|(?:had|has) (?:a |an )?(?:face|mother|pulse|heartbeat|legs|parents|eyes|wings)|"
+                       # "nothing that ever walked", but not "the guests walked in" or "mutton with bones"
+                       r"(?:no|not|nothing|none|never|without|avoid|anything|if it|things?)\b[^,.;]{0,25}\b(?:with (?:a |an )?(?:face|mother|pulse|heartbeat|legs|parents|eyes|bones|wings)|walked|breathed|swam|clucked|bleated)|"
+                       r"jeev hatya|ahimsa)\b")
 _VEG_DISH = re.compile(r"(?<!non )(?<!non-)\bveg(?:gie|ges)?\b(?! or non)|\bmeat[ -]?(?:less|free)\b|"
                        r"\b(?:no|without|bina) \w+ (?:and|aur|or|ya|ke) (?:meat|maans?|gosht)\b|"
                        r"\b(?:no|not|without|avoid|skip|bina|don'?t want)\s+(?:any\s+)?(?:meat|non[ -]?veg\w*)\b")
@@ -964,6 +966,34 @@ def other_dish(text: str, msg: Message, name: str) -> bool:
     asked, got = _MAIN & set(msg.words), _MAIN & set(re.findall(r"[a-z]+", name.lower()))
     plain = all(w in _PLAIN_EDIT or w in _NUM or w == "and" or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", normalize(text)))
     return bool(plain and asked and not asked & got and got and kind(text, msg) == "order")
+
+
+def with_hints(msg: Message, line: str, new_order: bool) -> Message | None:
+    """What was typed, plus what a model's plain restatement of it adds. It can add limits and never lift one.
+    With food in the cart it adds only what keeps someone safe: whether to change the cart is not read from a paraphrase."""
+    t, got = normalize(msg.text), read(line)
+    # With nothing in the cart, "something milder" and "skip the dairy" are not about changing it.
+    orders = {"order", "swap", "remove"} if new_order else {"order"}
+    if kind(msg.text, msg) not in orders or kind(line, got) != "order" or GREETING.match(t) or QUESTION.search(t) or SECOND_PERSON_QUESTION.search(t):
+        return None
+    allergens = sorted({*msg.allergens, *got.allergens})
+    safe = replace(msg, allergens=allergens, maybe=[a for a in msg.maybe if a not in allergens],
+                   dish_diet=msg.dish_diet or ("veg" if got.diet or got.dish_diet else None),  # for this order: only the person can say what they are
+                   uncheckable=list(dict.fromkeys([*msg.uncheckable, *got.uncheckable, *got.unlabelled])))
+    if not new_order:
+        return safe
+    typed = set(re.findall(r"\d+", t))  # a number they never typed is a guess
+    total, eta, count = (n if str(n) in typed else None for n in (got.max_total, got.max_eta, got.quantity))
+    foods = [w for w in msg.words if is_food_word(w)]
+    kept = set(foods) <= set(got.words)  # it may put a name to a dish they described, not lose one they named
+    text = line if kept else msg.text
+    text += " , cheap" if CHEAPEST.search(normalize(line)) or got.max_total and not total else ""
+    text += " , quick" if FASTEST.search(normalize(line)) or got.max_eta and not eta else ""
+    return replace(safe, text=text, words=got.words if kept else foods, odd=[], unknown=got.unknown if kept else msg.unknown,
+                   without=list(dict.fromkeys([*msg.without, *got.without])), restaurant=msg.restaurant or got.restaurant,
+                   max_total=msg.max_total or total, max_eta=msg.max_eta or eta, quantity=msg.quantity or count,
+                   min_spice=msg.min_spice if msg.max_spice or msg.min_spice else got.min_spice,
+                   max_spice=msg.max_spice if msg.max_spice or msg.min_spice else got.max_spice)
 
 
 def no_preference(text: str, msg: Message) -> bool:
