@@ -24,6 +24,7 @@ export type ChatEvent =
   | { type: "order"; order: Order }
   | { type: "group"; group: Group }
   | { type: "error"; message: string }
+  | { type: "fixes"; replies: string[] }
   | { type: "ask" | "preview" | "done" };
 
 export class ApiError extends Error {

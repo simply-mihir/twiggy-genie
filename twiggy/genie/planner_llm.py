@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import time
+from collections import OrderedDict
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
 
@@ -246,19 +247,45 @@ def _fits_a_little(model: str) -> bool:
     return limit - used + limit / _PERIODS[said[1]] * since >= _RESTATE_TOKENS
 
 
+def short_of_tokens() -> bool:
+    """Only the second provider's models are left, or none. Its free tier counts tokens, and a whole conversation takes ten
+    times as many as one plain line does."""
+    first = [m for m in _models() if m not in settings.llm_backups]
+    return all(map(_rests_for, first)) and bool(settings.llm_backups) or all_resting()
+
+
+_lines: OrderedDict[str, str] = OrderedDict()  # what was typed -> the same in plain words. Nothing about who typed it
+_LINES_KEPT = 500
+
+
 async def restate(text: str, usage: Usage) -> str | None:
-    """The message in plain words, from a model with too little quota left for anything longer."""
-    short_of_tokens = [m for m in _models() if _fits_a_little(m)]
+    """The message in plain words. First from a model with too little quota left for anything longer."""
+    key = " ".join(text.lower().split())
+    if key in _lines:
+        _lines.move_to_end(key)
+        return _lines[key]
+    if line := await _ask_for_a_line(text, usage):
+        _lines[key] = line
+        if len(_lines) > _LINES_KEPT:
+            _lines.popitem(last=False)
+    return line
+
+
+async def _ask_for_a_line(text: str, usage: Usage) -> str | None:
+    models = _models()
+    awake = [m for m in models if not _rests_for(m) and (m in settings.llm_backups or not settings.llm_backups)]
     try:
         async with asyncio.timeout(_RESTATE_S):
-            for model in short_of_tokens:
+            for model in [m for m in models if _fits_a_little(m)] + awake:
                 size = {k: 300 if k == "max_completion_tokens" else v for k, v in _short(model).items()}
                 try:
                     r = await client(model).chat.completions.create(model=model, temperature=0, **size, messages=[
                         {"role": "system", "content": RESTATE + "\nAnswer with that one line and nothing else."}, {"role": "user", "content": text}])
                 except APIError as e:
                     log.info("%s could not restate: %s", model, _reason(e))
-                    if isinstance(e, RateLimitError):  # keeps the end of its rest, but now we know what is left
+                    if not _rests_for(model):
+                        _rest(model, e)
+                    elif isinstance(e, RateLimitError):  # keeps the end of its rest, but now we know what is left
                         _resting[model], _refused[model] = (_resting[model][0], e), time.monotonic()
                     continue
                 if r.usage:

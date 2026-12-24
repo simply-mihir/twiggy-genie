@@ -48,6 +48,20 @@ it("offers yes and no only while an order waits for an answer", async () => {
   expect(screen.queryByRole("button", { name: "Yes, place it" })).toBeNull();
 });
 
+it("offers one-tap corrections under a guess, and only under the latest one", async () => {
+  const { calls } = open({
+    "POST /chat": (b: { message: string }) => (b.message === "veg"
+      ? reply({ type: "delta", text: "Swapped." })
+      : reply({ type: "delta", text: "I picked Rogan Josh." }, { type: "ask" }, { type: "fixes", replies: ["veg", "cheap"] }))(),
+  });
+  await type("something for the monks");
+  expect(await screen.findByRole("button", { name: "cheap" })).toBeTruthy();
+  await userEvent.click(screen.getByRole("button", { name: "veg" }));
+  await screen.findByText("Swapped.");
+  expect(calls.at(-1)!.body).toEqual({ message: "veg", conversation_id: "c1" });
+  expect(screen.queryByRole("button", { name: "cheap" })).toBeNull();
+});
+
 it("shows the corrected text when the server withdraws a claim", async () => {
   open({ "POST /chat": reply({ type: "delta", text: "I've added it." }, { type: "replace", text: "" }, { type: "delta", text: "Which dish?" }) });
   await type("dosa");

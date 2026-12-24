@@ -296,6 +296,8 @@ class Ctx:
     asked: list[dict] = field(default_factory=list)  # dishes named in the previous reply, if it was a question
     over_limit: dict | None = None
     place: Place | None = None
+    line: str | None = None  # the message in plain words, if a model was asked for that
+    line_asked: bool = False
     settled: bool = False  # they have just told us whether to leave out what they mentioned
 
 
@@ -354,6 +356,9 @@ async def route(_: State, runtime: Run) -> dict:
             sure = state.get("wish", {}).get("plain", False)  # "something else" than what? If only the model understood that, it is for the model
         if n is not None and n < len(c.asked) or not c.had_cart and c.asked and yes and len(c.asked) == 1 or sure:
             return {"next": "certain"}
+    if (c.planner == "auto" and settings.llm_enabled and empty and planner_llm.short_of_tokens() and not (c.asked or c.settled or state.get("shown"))
+            and not understand.only_names_food(text, msg) and understand.worth_restating(text, msg)):
+        return {"next": "brief"}
     if c.planner == "auto" and settings.llm_enabled and planner_llm.all_resting():
         c.engine = "rules-fallback"
         return {"next": "rules"}
@@ -630,6 +635,8 @@ async def _plan_with_rules(turn: Turn, msg: understand.Message, asked: list[dict
         if note:
             turn.say(note)
         await turn.show_preview()
+        if note:
+            _offer_fixes(turn, msg)
 
 
 def _own_up(c: Ctx) -> str:
@@ -637,6 +644,21 @@ def _own_up(c: Ctx) -> str:
     msg, turn = c.msg, c.turn
     if c.engine != "rules-fallback" or c.had_cart or c.asked or understand.only_names_food(c.text, msg):
         return ""
+    heard = _heard(msg)
+    return turn.phrase("heard", what=heard) if heard else turn.phrase("heard_nothing")
+
+
+def _offer_fixes(turn: Turn, msg: understand.Message) -> None:
+    """Without a whole conversation a hint may have been missed. The page shows these as buttons, and each is a message Genie acts on."""
+    heard = _heard(msg).split(", ")
+    veg = turn.user.diet in ("veg", "vegan", "jain") or "veg" in heard
+    heat = "mild" in heard or "spicy" in heard
+    turn.emit({"type": "fixes", "replies": [*([] if veg else ["veg"]), *([] if heat else ["mild", "spicy"]),
+                                            *(w for w in ("cheap", "quick") if w not in heard)]})
+
+
+def _heard(msg: understand.Message) -> str:
+    """The requirements in it, in the words to say them with."""
     heard = [f"no {a.replace('_', ' ')}" for a in msg.allergens] + [d for d in dict.fromkeys((msg.diet, msg.dish_diet)) if d]
     heard += ["mild"] if msg.max_spice else ["spicy"] if msg.min_spice else []
     heard += [f"up to ₹{msg.max_total}"] if msg.max_total else []
@@ -644,19 +666,57 @@ def _own_up(c: Ctx) -> str:
     t = normalize(msg.text)
     heard += ["cheap"] if not msg.max_total and understand.CHEAPEST.search(t) else []
     heard += ["quick"] if not msg.max_eta and understand.FASTEST.search(t) else []
-    return turn.phrase("heard", what=", ".join(heard)) if heard else turn.phrase("heard_nothing")
+    return ", ".join(heard)
 
 
 async def _restated(c: Ctx) -> None:
     """The models have no room for a whole conversation this minute. One may still have room to say in plain words what was meant."""
     if c.engine != "rules-fallback" or c.asked or c.turn.changed or c.settled or understand.only_names_food(c.text, c.msg):
         return
-    async with c.place.lent():
-        line = await planner_llm.restate(c.text, c.usage)
+    line = await _plain_words(c)
     if line and (msg := understand.with_hints(c.msg, line, not c.had_cart)):
-        c.msg = msg
-        c.turn.limits.tighten(msg)
-        _remember_wish(c.turn.state, c.text, msg, not c.had_cart)
+        _take(c, msg)
+
+
+async def _plain_words(c: Ctx) -> str | None:
+    if not c.line_asked:
+        c.line_asked = True
+        async with c.place.lent():
+            c.line = await planner_llm.restate(c.text, c.usage)
+    return c.line
+
+
+def _take(c: Ctx, msg: understand.Message) -> None:
+    c.msg = msg
+    c.turn.limits.tighten(msg)
+    _remember_wish(c.turn.state, c.text, msg, not c.had_cart)
+
+
+async def brief(_: State, runtime: Run) -> dict:
+    """Tokens are short, so a model only says in one plain line what was meant, and code does the rest. If the line holds
+    something code does not know, or leads nowhere, the message gets a whole conversation after all."""
+    c, turn = runtime.context, runtime.context.turn
+    line = await _plain_words(c)
+    if line and understand.plain_line(line) and (msg := understand.with_hints(c.msg, line, True)) and not msg.maybe and not msg.uncheckable:
+        _take(c, msg)
+        reply = await RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish).run(msg)
+        before, turn.reply = turn.reply, turn.reply + reply
+        named = turn.offered()
+        turn.reply = before
+        if turn.changed or named:
+            c.engine = "llm"
+            turn.say(reply)
+            if turn.changed and turn.cart["items"]:
+                if heard := _heard(msg):
+                    turn.say(turn.phrase("took_as", what=heard))
+                await turn.show_preview()
+                _offer_fixes(turn, msg)
+            return {"next": END}
+        turn.state.pop("offer", None)
+    if planner_llm.all_resting():
+        c.engine = "rules-fallback"
+        return {"next": "rules"}
+    return {"next": "think"}
 
 
 async def rules(_: State, runtime: Run) -> None:
@@ -705,10 +765,11 @@ _HOST_NODES = {"place": place, "decline": decline, "unlabelled": unlabelled, "ac
 
 def _build():
     g = StateGraph(State, context_schema=Ctx)
-    for name, fn in {"route": route, "certain": certain, "think": think, "tools": tools, "check": check, **_HOST_NODES}.items():
+    for name, fn in {"route": route, "certain": certain, "brief": brief, "think": think, "tools": tools, "check": check, **_HOST_NODES}.items():
         g.add_node(name, fn)
     g.add_edge(START, "route")
-    g.add_conditional_edges("route", lambda s: s["next"], ["certain", "think", *_HOST_NODES])
+    g.add_conditional_edges("route", lambda s: s["next"], ["certain", "brief", "think", *_HOST_NODES])
+    g.add_conditional_edges("brief", lambda s: s["next"], ["think", "rules", END])
     g.add_conditional_edges("certain", lambda s: s["next"], ["think", "rules", END])
     g.add_conditional_edges("think", lambda s: s["next"], ["tools", "check", "rules", END])
     g.add_conditional_edges("tools", lambda s: s["next"], ["think", "check"])

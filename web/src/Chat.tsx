@@ -3,7 +3,7 @@ import { api, ApiError, chat, messageOf, type Cart, type Group, type Order, type
 import { canSpeak, speak, useListening } from "./voice";
 
 type Step = { text: string; label: string; ok: boolean };
-type Message = { id: number; from: "user" | "genie" | "update"; text: string; steps: Step[]; working?: boolean; ask?: boolean };
+type Message = { id: number; from: "user" | "genie" | "update"; text: string; steps: Step[]; working?: boolean; ask?: boolean; fixes?: string[] };
 export type ChatHandle = { send: (text: string) => void; note: (text: string) => void; restart: () => void };
 type Props = {
   me: Profile; onCart: (c: Cart) => void; onOrder: (o: Order) => void; onGroup: (g: Group) => void; ref: Ref<ChatHandle>;
@@ -65,7 +65,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
     setBusy(true);
     setDraft("");
     const reply = message("genie", "", { working: true });
-    setMessages((m) => [...m.map((x) => ({ ...x, ask: false })), message("user", text), reply]);
+    setMessages((m) => [...m.map((x) => ({ ...x, ask: false, fixes: undefined })), message("user", text), reply]);
     const change = (f: (m: Message) => Partial<Message>) => setMessages((all) => all.map((m) => (m.id === reply.id ? { ...m, ...f(m) } : m)));
     let said = "";
     const show = (next: string) => { said = next; change(() => ({ text: next, working: !next })); };
@@ -76,6 +76,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
           case "delta": show(said + e.text); break;
           case "replace": show(e.text); break;
           case "ask": change(() => ({ ask: true })); break;
+          case "fixes": change(() => ({ fixes: e.replies })); break;
           case "cart": onCart(e.cart); break;
           case "order": onOrder(e.order); break;
           case "group": onGroup(e.group); break;
@@ -130,6 +131,11 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
               <div className="confirm">
                 <button type="button" className="primary" onClick={() => send("yes")}>Yes, place it</button>
                 <button type="button" onClick={() => send("no")}>No</button>
+              </div>
+            )}
+            {m.fixes && !busy && (
+              <div className="fixes" role="group" aria-label="Change it to">
+                {m.fixes.map((f) => <button key={f} type="button" onClick={() => send(f)}>{f}</button>)}
               </div>
             )}
           </div>

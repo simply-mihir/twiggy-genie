@@ -328,9 +328,11 @@ def fake_llm(monkeypatch):
     object.__setattr__(settings, "llm_max_retries", 0)
     planner_llm._resting.clear()
     planner_llm._failures.clear()
+    planner_llm._lines.clear()
     yield state
     planner_llm._resting.clear()
     planner_llm._failures.clear()
+    planner_llm._lines.clear()
     object.__setattr__(settings, "llm_api_key", "")
     object.__setattr__(settings, "llm_base_url", "")
     object.__setattr__(settings, "llm_model", "")

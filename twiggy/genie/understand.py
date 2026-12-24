@@ -1011,6 +1011,38 @@ def with_hints(msg: Message, line: str, new_order: bool) -> Message | None:
                    max_spice=msg.max_spice if msg.max_spice or msg.min_spice else got.max_spice)
 
 
+_REQUIREMENT = re.compile(r"^(?:vegetarian|veg|mild|spicy|cheap|quick|(?:in|within|under) (?:₹ ?)?\d+(?: (?:minutes?|mins?|rupees|rs))?)$")
+
+
+_MEAL_NAMES = set("snack snacks meal meals food dinner lunch breakfast".split())
+
+
+def plain_line(line: str) -> bool:
+    """Whether a restatement says something, all of which code can act on: known dishes, and requirements in the agreed words."""
+    says = False
+    for part in (p.strip(" .") for p in normalize(line).split(",")):
+        if not part or part == "anything":
+            continue
+        if part.startswith("no "):
+            if not read(part).allergens or read(part).uncheckable:
+                return False
+        elif not _REQUIREMENT.match(part):
+            words = re.findall(r"[^\W\d_][\w'-]*", part)
+            if all(w in _MEAL_NAMES or w in _NUM for w in words):  # "snacks, mild": the wish is in the rest
+                continue
+            if not all(w in _PLAIN | _AND | _MEAL_NAMES or w in _NUM or is_food_word(stem(w)) for w in words) or not read(part).words:
+                return False
+        says = True
+    return says
+
+
+def worth_restating(text: str, msg: Message) -> bool:
+    """A wish that a plain line can hold. Questions, named restaurants and orders already placed need a conversation."""
+    t = normalize(text)
+    return not (msg.restaurant or msg.min_rating or msg.unlabelled or msg.uncheckable or kind(text, msg) not in {"order", "swap", "remove"}
+                or any(rx.search(t) for rx in (QUESTION, GREETING, SECOND_PERSON_QUESTION, WEATHER, USUAL, TRACK)))
+
+
 def no_preference(text: str, msg: Message) -> bool:
     """"Surprise me, 400 at most": anything will do, so nothing about the food needs remembering."""
     return bool(DELEGATES.search(normalize(text))) and not (msg.words or msg.odd or msg.maybe or msg.min_spice or msg.max_spice or msg.without)
@@ -1024,7 +1056,7 @@ _BARE_WISH = re.compile(r"^(?:(?:please|pls|no|nah|ok|hey|but|make (?:it|that)|s
 def bare_wish(text: str) -> str | None:
     """"Cheap", "something quick", "veg please": said about an order on the table, it is a correction, not another dish."""
     m = _BARE_WISH.match(t := normalize(text))
-    if m and m["faster"] and not re.search(r"\b(?:something|anything|kuch|make|one|food|dish|option|wal[aei])\b", t):
+    if m and m["faster"] and t != "quick" and not re.search(r"\b(?:something|anything|kuch|make|one|food|dish|option|wal[aei])\b", t):
         return None  # "quick please" may only mean: send it soon
     return m.lastgroup if m else None
 
