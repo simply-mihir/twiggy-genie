@@ -6,6 +6,7 @@ import logging
 import re
 import time
 from collections.abc import AsyncIterator
+from contextvars import ContextVar
 
 from openai import (
     APIConnectionError,
@@ -137,9 +138,16 @@ def _rests_for(model: str) -> float:
     return max(left, 0)
 
 
+backup_only: ContextVar[bool] = ContextVar("backup_only", default=False)  # for the evals: how good is Genie on the second provider alone?
+
+
+def _models() -> list[str]:
+    return backup_only.get() and settings.llm_backups or settings.llm_models
+
+
 def all_resting() -> bool:
     """No configured model will answer now, and waiting for one would try the user's patience."""
-    models = settings.llm_models
+    models = _models()
     return bool(models) and min(map(_rests_for, models)) > 2 ** settings.llm_max_retries
 
 
@@ -196,11 +204,11 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
             if round_:
                 await asyncio.sleep(min(2 ** (round_ - 1), 20))
             if all_resting():
-                raise failure or _resting[settings.llm_models[0]][1]
-            if naps := [s for m in settings.llm_models if (s := _rests_for(m))]:
-                if len(naps) == len(settings.llm_models):
+                raise failure or _resting[_models()[0]][1]
+            if naps := [s for m in _models() if (s := _rests_for(m))]:
+                if len(naps) == len(_models()):
                     await asyncio.sleep(min(naps))  # a limit per minute: worth waiting out
-            waiting = [m for m in settings.llm_models if not _rests_for(m)]
+            waiting = [m for m in _models() if not _rests_for(m)]
             while waiting or running:
                 if waiting:
                     model = waiting.pop(0)
@@ -209,6 +217,8 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                 done, _ = await asyncio.wait(running, timeout=settings.llm_hedge_s if waiting else None,
                                              return_when=asyncio.FIRST_COMPLETED)
                 if not done:
+                    # When one model stalls, the others at that provider often do too, so the next to ask is someone else's.
+                    waiting.sort(key=lambda m: settings.llm_provider(m)[0] in {settings.llm_provider(r)[0] for r, _ in running.values()})
                     log.info("%s is slow, also asking %s", model, waiting[0])
                     continue
                 first = done.pop()
@@ -219,7 +229,7 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                     waiting += await _stop(running)  # they get another chance if this one breaks off
                     started = True
                     yield piece
-                    async for piece in answer:
+                    while (piece := await _next(model, answer, hurry=bool(waiting))) is not None:
                         yield piece
                     usage.models.add(model)
                     _failures.pop(model, None)
@@ -230,9 +240,17 @@ async def stream_reply(messages: list[dict], tools: list[dict], usage: Usage) ->
                     failure = e
                     _rest(model, e)
                     log.warning("%s failed: %s; resting %.0f s", model, _reason(e), _rests_for(model))
-        raise failure or _resting[settings.llm_models[0]][1]
+        raise failure or _resting[_models()[0]][1]
     finally:
         await _stop(running)
+
+
+async def _next(model: str, answer: AsyncIterator[str | dict], hurry: bool) -> str | dict | None:
+    """The next piece, or None at the end. A model that falls silent mid-sentence is given up if another can take over."""
+    try:
+        return await asyncio.wait_for(anext(answer, None), settings.llm_hedge_s if hurry else None)
+    except TimeoutError:
+        raise CutOff(f"{model} fell silent") from None
 
 
 async def _stop(running: dict) -> list[str]:

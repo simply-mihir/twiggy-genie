@@ -104,16 +104,17 @@ The grader shares no code with the agent. `--url` points it at a deployment, `--
 
 | Set and planner | Chats | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
 |---|---|---|---|---|---|---|
-| Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 6.2 | 0.1 s / 7.8 s | $0.0016 |
+| Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 6.0 | 0.1 s / 25.7 s | $0.0011 |
 | Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.2 s / 0.3 s | $0 |
-| Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 30 (100%) | 0 | 7.8 | 0.1 s / 15.4 s | $0.0021 |
+| Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 29 (97%) | 0 | 7.7 | 0.1 s / 46.6 s | $0.0020 |
 | Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.3 s / 0.4 s | $0 |
 
 Read these with care:
 
 - **The first run is the honest one.** The conversations were written before any of them was run. They first scored 25 of 30 with Gemini and 21 of 30 with the rules, with no violations. We then fixed what failed, so today's scores show that nothing regressed more than how Genie handles new wording. Five checks were also too strict (they rejected a valid offer, for example a milder mutton biryani when asked for something less spicy) and were relaxed. The first Gemini run on the intents scored 34 of 40.
-- **LLM results vary between runs.** Full runs on the intents have scored between 38 and 40. The one shown is from 24 December, with no fallback to the rules. The run before it scored 38: in #29, "for two" was forgotten after an offer, and in #40 the grader missed an offer because it compared upper and lower case. Both were fixed.
-- **Most messages do not wait for the model.** Code answers a message itself when it has understood every word of it, so 116 of the 178 messages took under 0.7 s, and 17 of the 70 chats never called the model. Before that, on the same day and with the same scores, the median was 2.5 s and 1.8 s, and a chat cost almost twice as much. `LLM_ALWAYS=on` runs it the old way. One chat failed on the first run after the change: asked for "something less spicy", Gemini asked which dish instead of swapping. Code now does that one itself.
+- **LLM results vary between runs.** Full runs on the intents have scored between 38 and 40. The one shown is from 24 December. Both Gemini models ran out of their daily quota during it, and the rules answered one chat. An earlier run scored 38: in #29, "for two" was forgotten after an offer, and in #40 the grader missed an offer because it compared upper and lower case. Both were fixed.
+- **Most messages do not wait for the model.** Code answers a message itself when it has understood every word of it, so 113 of the 174 messages took under 0.7 s, and 17 of the 70 chats never called the model. Before that, on the same day and with the same scores, the median was 2.5 s and 1.8 s, and a chat cost almost twice as much. `LLM_ALWAYS=on` runs it the old way. One chat failed on the first run after the change: asked for "something less spicy", Gemini asked which dish instead of swapping. Code now does that one itself.
+- **The one miss was the grader's.** In conversation 25 Genie said the order was "being prepared", and the check wanted "preparing". The check now takes both; the score is left as it was.
 - **The slow tail is the free tier.** The evals ask many times a minute, and wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the backup or the rules answer.
 - **Cost is what the paid tier would charge** per chat, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 
@@ -129,13 +130,15 @@ uv run python -m evals.phrases
 |---|---|---|---|
 | Ours (280) | unseen | 122 of 133 (92%), was 63 | 131 of 133 (98%), was 110 |
 | Gemini's (300) | unseen | 128 of 150 (85%) | 138 of 150 (92%) |
-| Gemini's, indirect (100) | unseen | 31 of 51 (61%) | 32 of 51 (63%) |
-| Newest, from three models (294) | unseen | 115 of 152 (76%) | 132 of 152 (87%) |
-| All, with practice (279) | seen | 736 of 767 (96%) | 751 of 767 (98%) |
+| Gemini's, indirect (100) | unseen | 33 of 51 (65%) | 34 of 51 (67%) |
+| Newest, from three models (294) | unseen | 118 of 152 (78%) | 135 of 152 (89%) |
+| All, with practice (279) | seen | 742 of 767 (97%) | 757 of 767 (99%) |
 
 - The fairest comparison is the newest batch, scored before anyone read it: with the rules from before and after the last round, first messages read right went from 100 to 123 of 160, and edits from 89 to 100 of 134.
 - We also tried classifiers on sentence embeddings (multilingual MiniLM, potion) and on character n-grams. On 60 unseen edits they got 38 to 45 right alone and at best 55 together with the rules, which get 53 without them; the embedding models needed 809 MB and 1.9 GB of memory. Gemini 3.5 Flash got all 60 and Gemma 4 31B 59. So the effort went into better rules and into always having a language model: see `LLM_BACKUP_MODEL`.
 - Hints are hard for rules, so they do not have to guess: when an allergen comes up in a story they cannot place, Genie asks "should I keep dairy out of your food?" On first contact, 23 of the 36 indirect allergies were read and 8 more led to the question; before, 12 were read and the rest ignored. The price was 11 questions nobody needed among the other 64.
+- A last check on 69 hints written for it, before the rules were changed to fit them: 35 read right, up from 27. All 10 about allergies were among them; the misses were about money, hurry or heat.
+- When no model is left and a message holds more than a dish name, Genie says what it understood and how to name anything it missed, before it shows the order.
 - Some labels in Gemini's unseen half are wrong, and were left that way.
 - None of the phrases that are not a yes is read as one.
 - This is the reading done by code. When a model is available, it reads the message too, and a limit that only it understood is enforced as well.

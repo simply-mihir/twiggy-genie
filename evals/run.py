@@ -3,6 +3,7 @@
     uv run python -m evals.run                      # starts its own server on DATABASE_URL, uses the LLM if configured
     uv run python -m evals.run --planner rules      # no LLM, free and repeatable
     uv run python -m evals.run --url https://...    # against a deployment
+    uv run python -m evals.run --url https://... --models backup --workers 1 --pause 8   # on the second provider alone
     uv run python -m evals.run --set conversations  # 30 multi-turn chats of our own instead of the 40 sample intents
 
 Each one gets a fresh user from /api/eval/token and talks to Genie over HTTP. A scripted user accepts
@@ -47,6 +48,8 @@ def diet_ok(d: dict, diet: str) -> bool:
 
 
 class User:
+    models, pause = "all", 0.0  # set from the command line
+
     def __init__(self, url: str, profile: dict):
         token = httpx.post(f"{url}/api/eval/token", json=profile, timeout=30).raise_for_status().json()["token"]
         self.http = httpx.Client(base_url=url, headers={"Authorization": f"Bearer {token}"}, timeout=180)
@@ -55,8 +58,10 @@ class User:
 
     def say(self, text: str) -> dict:
         turn = {"user": text, "reply": "", "tools": [], "previews": [], "done": {}, "errors": []}
+        if self.turns and self.turns[-1]["done"].get("models"):
+            time.sleep(self.pause)  # a model was asked: leave its limit per minute time to recover
         t0 = time.perf_counter()
-        with self.http.stream("POST", "/api/chat", json={"message": text, "conversation_id": self.conversation}) as r:
+        with self.http.stream("POST", "/api/chat", json={"message": text, "conversation_id": self.conversation, "models": self.models}) as r:
             r.raise_for_status()
             for line in r.iter_lines():
                 if not line.startswith("data: "):
@@ -274,7 +279,10 @@ def main() -> int:
     p.add_argument("--ids", help="comma-separated ids; default is all")
     p.add_argument("--set", choices=list(SETS), default="intents")
     p.add_argument("--workers", type=int, default=4, help="use 1 on a rate-limited LLM tier")
+    p.add_argument("--models", choices=["all", "backup"], default="all", help="backup: only the second provider's")
+    p.add_argument("--pause", type=float, default=0, help="seconds to wait after each message a model answered")
     a = p.parse_args()
+    User.models, User.pause = a.models, a.pause
     ids = {int(i) for i in a.ids.split(",")} if a.ids else None
     intents = [i for i in json.loads(SETS[a.set].read_text()) if not ids or i["id"] in ids]
     run = run_intent if a.set == "intents" else run_conversation
@@ -312,7 +320,7 @@ def main() -> int:
     if summary["fell_back_to_rules"]:
         print(f"\nWARNING: the LLM failed in {summary['fell_back_to_rules']} conversations and rules answered. "
               "These are not clean LLM numbers: check the key, the model name and your rate limit.")
-    out = ROOT / "evals/results" / f"{summary['engine']}{'' if a.set == 'intents' else '-' + a.set}.json"
+    out = ROOT / "evals/results" / f"{'backup' if a.models == 'backup' else summary['engine']}{'' if a.set == 'intents' else '-' + a.set}.json"
     out.parent.mkdir(exist_ok=True)
     if not ids:
         out.write_text(json.dumps({"summary": summary, "intents": rows}, indent=1, ensure_ascii=False) + "\n")

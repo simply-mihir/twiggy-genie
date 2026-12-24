@@ -280,6 +280,9 @@ def fake_llm(monkeypatch):
         finish = None if isinstance(step, str) and step.endswith("~") else "stop"  # "~" marks a reply that breaks off
         aloud = step["content"] if isinstance(step, dict) else None
         step = step["calls"] if isinstance(step, dict) else step
+        silence = 0
+        if isinstance(step, str) and "…" in step:  # "Let me…3": says that much, then nothing for three seconds
+            step, silence = step.split("…")[0], float(step.split("…")[1])
         delta = {"content": step} if isinstance(step, str) else {"tool_calls": [
             {"index": i, "id": f"c{i}", "type": "function", "extra_content": {"google": {"thought_signature": "sig"}},
              "function": {"name": n, "arguments": a if isinstance(a, str) else json.dumps(a)}} for i, (n, a) in enumerate(step)]}
@@ -291,6 +294,7 @@ def fake_llm(monkeypatch):
             base = {"id": "x", "object": "chat.completion.chunk", "created": 0, "model": "fake"}
             running_total = {'prompt_tokens': 10, 'completion_tokens': 1, 'total_tokens': 11}  # Gemini sends it every time
             yield f"data: {json.dumps(base | {'choices': [{'index': 0, 'delta': delta, 'finish_reason': finish}], 'usage': running_total})}\n\n"
+            await asyncio.sleep(silence)
             yield f"data: {json.dumps(base | {'choices': [], 'usage': {'prompt_tokens': 10, 'completion_tokens': 5, 'total_tokens': 15}})}\n\n"
             yield "data: [DONE]\n\n"
 
@@ -427,7 +431,62 @@ def test_a_stalled_model_does_not_hold_up_the_reply(fake_llm):
         fake_llm["script"], fake_llm["seen"] = [(1, "Here I am, which dish?"), 503], []
         assert Chat("llm").say("hmm, surprise me with something nice") == "Here I am, which dish?"
     finally:
-        object.__setattr__(settings, "llm_hedge_s", 2.5)
+        object.__setattr__(settings, "llm_hedge_s", 2)
+
+
+def test_a_model_that_falls_silent_mid_sentence_is_replaced(fake_llm, monkeypatch):
+    """Regression: Gemini said half a sentence, then nothing for six seconds."""
+    monkeypatch.setitem(vars(settings), "llm_model", "mute, backup")
+    monkeypatch.setitem(vars(settings), "llm_hedge_s", 0.3)
+    fake_llm["script"] = ["Let me think…4", "What are you in the mood for?"]
+    c, t0 = Chat("llm"), time.monotonic()
+    assert c.say("hmm, surprise me with something nice") == "What are you in the mood for?"
+    assert time.monotonic() - t0 < 3 and c.events[-1]["models"] == ["backup"]
+
+
+def test_when_one_provider_is_slow_the_other_is_asked_next(fake_llm, monkeypatch):
+    for k, v in {"llm_model": "slow, sibling", "llm_backup_model": "other", "llm_backup_api_key": "k", "llm_backup_base_url": "http://other", "llm_hedge_s": 0.2}.items():
+        monkeypatch.setitem(vars(settings), k, v)
+    fake_llm["script"] = [(3, "Too late."), "Which dish?"]
+    assert Chat("llm").say("hmm, surprise me with something nice") == "Which dish?"
+    assert [r["model"] for r in fake_llm["seen"]] == ["slow", "other"]
+    # The evals can ask for the second provider alone.
+    fake_llm["script"], fake_llm["seen"] = [], []
+    Chat("backup").say("hmm, surprise me with something nice")
+    assert {r["model"] for r in fake_llm["seen"]} == {"other"}
+
+
+def test_the_reason_comes_with_the_choice(fake_llm):
+    """One question to the model instead of three: the search is done before, and nothing is left to say after."""
+    c = Chat("llm")
+    dish = next(d for d in c.mcp.call("search_restaurants", max_spice=2)["restaurants"][0]["dishes"])
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": dish["id"], "why": "Light and easy after a long day."})]]
+    reply = c.say("something light, I had a long day")
+    assert len(fake_llm["seen"]) == 1 and dish["name"] in reply and "Light and easy after a long day." in reply
+    assert "Shall I place this order?" in reply and not any("why" in e.get("args", {}) for e in c.events)
+
+
+@pytest.mark.parametrize("why", ["Only ₹10 today!", "Shall I add ten more?", "x" * 300, 7])
+def test_a_reason_that_is_not_one_is_left_out(fake_llm, why):
+    c = Chat("llm")
+    dish = next(d for d in c.mcp.call("search_restaurants", max_spice=2)["restaurants"][0]["dishes"])
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": dish["id"], "why": why})]]
+    assert str(why) not in c.say("something light, I had a long day")
+
+
+def test_a_question_about_a_dish_is_not_an_order(fake_llm):
+    """Regression: 'is masala dosa spicy?' put one in the cart, because the search we ran first said to act on it."""
+    fake_llm["script"] = ["Yes, 3 out of 5."]
+    c = Chat("llm")
+    c.say("is masala dosa spicy?")
+    assert "answer it from this" in fake_llm["seen"][0]["messages"][-1]["content"] and c.cart["items"] == []
+
+
+def test_rules_standing_in_for_a_model_say_what_they_understood(fake_llm):
+    fake_llm["no_quota"] = settings.llm_models
+    reply = Chat("auto").say("broke till payday and my tummy is upset, feed me something")
+    assert "My language model is busy" in reply and "mild" in reply and reply.index("busy") < reply.index("Shall I place")
+    assert "busy" not in Chat("auto").say("masala dosa please")  # nothing in this to miss
 
 
 def test_a_claim_to_have_added_a_dish_is_checked_against_the_cart(fake_llm):

@@ -16,6 +16,7 @@ from ..guardrails import DIETS, normalize_allergens, stricter_diet
 HOST_ONLY = {"preview_order", "place_order"}
 STATED_TIME = "user_said_max_minutes"
 STATED_LIMIT = "user_said_max_total"  # both added to the schemas the model sees, and removed before the call
+WHY = "why"  # likewise, on add_to_cart: the model's reason comes with the choice, not in a round of its own
 _LIMITED = {"search_restaurants", "get_menu", "add_to_cart", "preview_order"}
 
 
@@ -51,7 +52,7 @@ class Limits:
 
     def apply(self, tool: str, args: dict) -> dict:
         """Merge limits into a tool call. A planner can narrow them but not drop them."""
-        args = {k: v for k, v in args.items() if v is not None}
+        args = {k: v for k, v in args.items() if v is not None and k != WHY}
         # A price limit only the model understood ("not a rupee over...") must hold at checkout too.
         said = args.pop(STATED_LIMIT, None)
         if isinstance(said, int) and said > 0 and not self.max_total and said != self.budget:
@@ -114,6 +115,9 @@ def _with_limit(tool) -> dict:
     extra = {STATED_LIMIT: {"type": "integer", "description": "The most the user said, in this chat, that the whole order may cost. "
                                                              "Leave out if they did not say. Never the profile's usual budget"},
              STATED_TIME: {"type": "integer", "description": "The most minutes the user said, in this chat, that they can wait. Leave out if they did not say"}}
+    if tool.name == "add_to_cart":
+        extra[WHY] = {"type": "string", "description": "One short, warm sentence to the user, in the language you reply in: why this suits what they said, such as "
+                                                       "\"Light and easy after a long day.\" Do not name the dish or the restaurant, and leave out prices and questions"}
     return tool.input_schema | {"properties": tool.input_schema["properties"] | extra}
 
 

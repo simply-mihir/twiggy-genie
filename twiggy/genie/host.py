@@ -33,7 +33,7 @@ from . import planner_llm, understand
 from .normalize import normalize
 from .phrases import say
 from .planner_rules import NO_DISH, RulePlanner, wanted
-from .tools import Limits, Tools, connect
+from .tools import WHY, Limits, Tools, connect
 
 log = logging.getLogger("twiggy.genie")
 _CLAIMS_PLACED = re.compile(r"\border (?:has been |is |was )?(?:now )?(?:placed|confirmed)\b|\bplaced (?:your|the) order\b"
@@ -443,16 +443,28 @@ async def suggest_now(_: State, runtime: Run) -> None:
 
 
 async def _look_ahead(c: Ctx) -> list[dict]:
-    """Run the obvious search before asking the model, which saves it a round. Only when every word is a food word:
-    anything else is for the model to interpret."""
+    """Run the obvious lookup before asking the model, which saves it a round. Only when the words that are left are
+    food, or there are none: anything else is for the model to interpret."""
     turn, msg, text = c.turn, c.msg, normalize(c.text)
-    plain = (all(map(understand.is_food_word, msg.words)) and (msg.words or msg.max_spice or msg.min_spice or msg.max_total)
-             and not msg.restaurant and not turn.cart["items"] and len(understand.split_dishes(msg)) <= 1)
-    if not plain or c.asked or any(rx.search(text) for rx in (understand.USUAL, understand.TRACK, understand.SWAP, understand.DELEGATES)):
+    if msg.restaurant or msg.maybe or msg.odd or c.asked or any(rx.search(text) for rx in (understand.USUAL, understand.TRACK)):
         return []
-    r = await RulePlanner(turn.act, {}, turn.limits, turn.cart, turn.user).search(msg, msg.quantity or 1)
-    return [{"role": "user", "content": "[app] search_restaurants has already been run for this message. If the result fits, act on it "
-             f"now instead of searching again. Result: {json.dumps(planner_llm.compact(r), ensure_ascii=False)[:12000]}"}]
+    if turn.cart["items"]:
+        if understand.kind(c.text, msg) != "swap" or any(map(understand.is_food_word, msg.words)):
+            return []
+        name = "get_menu"
+        found = (await turn.act(name, {"restaurant_id": turn.cart["restaurant_id"], "only_safe": True})).data
+    else:
+        said = (msg.has_limits or msg.min_spice or msg.max_spice or msg.allergens or msg.diet or msg.dish_diet
+                or any(rx.search(text) for rx in (understand.DELEGATES, understand.CHEAPEST, understand.FASTEST)))
+        food = understand.only_names_food(c.text, msg) or all(map(understand.is_food_word, msg.words)) if msg.words else said
+        if not food or len(understand.split_dishes(msg)) > 1 or understand.SWAP.search(text):
+            return []
+        name = "search_restaurants"
+        found = await RulePlanner(turn.act, {}, turn.limits, turn.cart, turn.user).search(msg, msg.quantity or 1)
+    then = ("They asked a question: answer it from this, and add something only if they asked to have it."
+            if "?" in c.text else "If the result fits, act on it now instead of looking again.")
+    return [{"role": "user", "content": f"[app] {name} has already been run for this message. {then} "
+             f"Result: {json.dumps(planner_llm.compact(found), ensure_ascii=False)[:12000]}"}]
 
 
 async def think(state: State, runtime: Run) -> dict:
@@ -518,7 +530,7 @@ def _said_it_all(c: Ctx, calls: list[dict]) -> bool:
     """Everything asked for was found and added: the host can say so itself. That saves a wait for the model's last
     word, and leaves it no chance to undo what it just got right."""
     turn, items, asked = c.turn, c.turn.cart["items"], understand.split_dishes(c.msg)
-    if any(call["function"]["name"] != "add_to_cart" for call in calls) or not turn.changed or c.had_cart or len(items) != len(asked):
+    if any(call["function"]["name"] != "add_to_cart" for call in calls) or not turn.changed or c.had_cart or len(items) != max(len(asked), 1):
         return False
     if len(asked) > 1:
         left = list(items)
@@ -534,8 +546,16 @@ def _said_it_all(c: Ctx, calls: list[dict]) -> bool:
         return False
     d, place = turn.exact[line["dish_id"]]
     turn.say(turn.phrase("picked", what=f"{line['quantity']} × {d['name']}", restaurant=place, rating=d["rating"], spice=d["spice_level"],
-                         eta=d["eta_minutes"]))
+                         eta=d["eta_minutes"]) + _reason(c, calls[0]))
     return True
+
+
+def _reason(c: Ctx, call: dict) -> str:
+    """The model's own words on why, when there was more to the message than the name of a dish."""
+    why = json.loads(call["function"]["arguments"] or "{}").get(WHY)
+    if not isinstance(why, str) or understand.only_names_food(c.text, c.msg) or len(why) > 200 or re.search(r"[?₹\n]", why):
+        return ""
+    return " " + why.strip()
 
 
 async def check(state: State, runtime: Run) -> dict:
@@ -566,10 +586,24 @@ async def check(state: State, runtime: Run) -> dict:
     return {"next": END}
 
 
-async def _plan_with_rules(turn: Turn, msg: understand.Message, asked: list[dict] | None = None) -> None:
+async def _plan_with_rules(turn: Turn, msg: understand.Message, asked: list[dict] | None = None, note: str = "") -> None:
     turn.say(await RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish, asked).run(msg))
     if turn.changed and turn.cart["items"]:
+        if note:
+            turn.say(note)
         await turn.show_preview()
+
+
+def _own_up(c: Ctx) -> str:
+    """Rules standing in for a model miss hints. Said before the order is shown, so that a missed allergy can still be named."""
+    msg, turn = c.msg, c.turn
+    if c.engine != "rules-fallback" or c.had_cart or c.asked or understand.only_names_food(c.text, msg):
+        return ""
+    heard = [f"no {a.replace('_', ' ')}" for a in msg.allergens] + [d for d in dict.fromkeys((msg.diet, msg.dish_diet)) if d]
+    heard += ["mild"] if msg.max_spice else ["spicy"] if msg.min_spice else []
+    heard += [f"up to ₹{msg.max_total}"] if msg.max_total else []
+    heard += [f"within {msg.max_eta} min"] if msg.max_eta else []
+    return turn.phrase("heard", what=", ".join(heard)) if heard else turn.phrase("heard_nothing")
 
 
 async def rules(_: State, runtime: Run) -> None:
@@ -586,7 +620,7 @@ async def rules(_: State, runtime: Run) -> None:
             await turn.show_preview()
         return
     c.engine = "rules" if c.engine == "host" else c.engine
-    await _plan_with_rules(turn, c.msg, c.asked)
+    await _plan_with_rules(turn, c.msg, c.asked, _own_up(c))
 
 
 async def certain(_: State, runtime: Run) -> dict:
@@ -644,7 +678,9 @@ def _remember_wish(state: dict, text: str, msg: understand.Message, empty: bool)
 
 
 async def run_turn(user: User, conversation_id: str | None, text: str, planner: str = "auto") -> AsyncIterator[dict]:
-    """Yields UI events. planner: auto | llm | rules (the evals pin one)."""
+    """Yields UI events. planner: auto | llm | rules | backup, which is auto with the second provider's models only."""
+    planner_llm.backup_only.set(planner == "backup")
+    planner = "auto" if planner == "backup" else planner
     t0 = time.perf_counter()
     text = text.strip()
     cid, history, state = await _wait_for_turn(user.id, conversation_id)

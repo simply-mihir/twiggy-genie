@@ -78,6 +78,10 @@ _PHRASES = {
     "so_far": ("Here is what I have so far. Tell me what to change.", "Abhi tak itna hua hai. Kya badalna hai, batayein."),
     "simpler": ("That took more steps than it should. Could you say it a bit more simply?",
                 "Yeh thoda lamba ho gaya. Zara aasaan shabdon mein batayenge?"),
+    "heard": ("My language model is busy, so I read that by simple rules. I understood: {what}. If I missed something, say it plainly, like \"no peanuts\" or \"veg only\".",
+              "Mera language model abhi busy hai, isliye maine simple rules se padha. Main samjha: {what}. Kuch chhoot gaya ho to seedha likh dein, jaise \"no peanuts\" ya \"veg only\"."),
+    "heard_nothing": ("My language model is busy, so I may have missed a hint in that. If there is something to avoid, say it plainly, like \"no peanuts\" or \"veg only\".",
+                      "Mera language model abhi busy hai, to shayad koi ishaara chhoot gaya ho. Kuch avoid karna ho to seedha likh dein, jaise \"no peanuts\" ya \"veg only\"."),
     "dropped_out": ("My language model dropped out, so here is where your cart stands.",
                     "Mera language model ruk gaya, to abhi aapka cart aisa hai."),
 

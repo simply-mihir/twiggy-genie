@@ -93,15 +93,19 @@ class Settings:
     llm_price_in: float = field(default_factory=lambda: float(_env("LLM_PRICE_IN_PER_M", str(_price()[0]))))
     llm_price_out: float = field(default_factory=lambda: float(_env("LLM_PRICE_OUT_PER_M", str(_price()[1]))))
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "10")))
-    llm_hedge_s: float = field(default_factory=lambda: float(_env("LLM_HEDGE_S", "2.5")))  # then also ask the backup
+    llm_hedge_s: float = field(default_factory=lambda: float(_env("LLM_HEDGE_S", "2")))  # then also ask the backup
     llm_max_retries: int = field(default_factory=lambda: int(_env("LLM_MAX_RETRIES", "1")))
     max_tool_rounds: int = 8
 
     @property
     def llm_models(self) -> list[str]:
         """LLM_MODEL may list backups: "first-choice,backup"."""
-        backup = self.llm_backup_model if self.llm_backup_api_key else ""
-        return list(dict.fromkeys(m.strip() for m in f"{self.llm_model},{backup}".split(",") if m.strip()))
+        return list(dict.fromkeys([*(m.strip() for m in self.llm_model.split(",") if m.strip()), *self.llm_backups]))
+
+    @property
+    def llm_backups(self) -> list[str]:
+        """The second provider's models."""
+        return [m.strip() for m in self.llm_backup_model.split(",") if m.strip()] if self.llm_backup_api_key else []
 
     def llm_provider(self, model: str) -> tuple[str, str]:
         """The address and key to ask this model with."""

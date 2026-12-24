@@ -112,7 +112,7 @@ _HARM = re.compile(r"\b(?:hospital\w*|emergency|epi ?pen|throat|hives?|rash(?:es
                    r"gala (?:band|bandh|kharab|sooj)\w*|hont|chh?ath?i|seene|z[ae]h?[ae]r|jaher|poison\w*|toxic|venom|dosti (?:tod|khatam|nahi)\w*|(?:broke|break|breaking) ?up|breakup|divorce\w*|katti|"
                    r"land(?:s|ed)? (?:me|him|her|us) in|in (?:the )?er|ambulance|icu|injection|benadryl|cetirizine|avil|antihistamines?|sneez\w*|puff(?:s|y|ed)?|turns? (?:red|purple|blue|into a)|(?:red )?(?:patches|spots)|daane|chakatte|saans|ulti|ultiyan|aspataal|haspatal|"
                    r"(?:lips|tongue|face|eyes) (?:swell\w*|puff\w*|goes?|turns?|gets?)|muh (?:sooj|phool|laal)\w*|sooj\w*|soojan|"
-                   r"se (?:door|dur)|hajam|haja?m|pachta|pachti|suit nahi|parhez|parhej|takleef|dikkat|pareshani|khujli|sujan|tabiyat|bimaar|kharab)\b")
+                   r"far (?:away )?from|kryptonite|se (?:door|dur)|hajam|haja?m|pachta|pachti|suit nahi|parhez|parhej|takleef|dikkat|pareshani|khujli|sujan|tabiyat|bimaar|kharab)\b")
 # Signs that a clause asks for food, so that an allergen in it is something wanted.
 _ASKS = re.compile(r"\b(?:love|loves|like|likes|liked|crav\w*|favou?rite|want|wants|need|give|get|got|send|order\w*|bring|add|extra|more|some|with|please|chahiye|pasand|mann|mood|yum\w*|best|bhej\w*|mangwa\w*|khila\w*|de do|"
                    r"make|swap|switch|replace|change|instead|remove|hata\w*|badal\w*|eat|eats|breakfast|lunch|dinner|snack|khana|kar do|la do|laga do|try|let'?s|having|(?:can i|i'?ll|will|let me|could i) have|what|which|any|show|dikhao|milega|milegi|options?|lots of|make sure|for me|combo|plates?|special|fresh|tasty|good|nice|great)\b")
@@ -130,7 +130,24 @@ _LIST_STARTS = re.compile(r".*\b(?:have|has|had|having|with|my|a|an|the|is|am|ar
 _NOT_AN_ALLERGEN = set("any the other food foods have has had with severe serious bad mild known and are not her his their this that "
                        "about some also being anything nothing everything all most kind kinds stuff things lactose tree your our "
                        "se ki ka ke hai oil powder products product items son daughter wife husband mom dad kid".split())
-_FLESH = r"(?:meat|non[ -]?veg|maans?|mans|gosht|flesh|animals?)"
+_FLESH = r"(?:meat|non[ -]?veg|maans?|maas|mans|gosht|flesh|animals?)"
+
+
+def _near(one: str, other: str, words: int = 4) -> str:
+    """Hints are ideas, not phrases: a word of one kind close to a word of another, in either order."""
+    gap = rf"(?:[ ,]+[\w']+){{0,{words}}}[ ,]+"
+    return rf"\b(?:{one})\b{gap}(?:{other})\b|\b(?:{other})\b{gap}(?:{one})\b"
+
+
+# A holy day, a guest or a principle that keeps meat off the plate, and what meat leaves behind in other food.
+_VEG_REASON = re.compile("|".join([
+    r"\b(?:mangal(?:war|vaar) (?:hai|ko nahi)|hanuman|ekadashi|janmashtami|shiv ?ratri|pooja|puja|pandit|sat+vi[ck]|cruelty[ -]free|dead animals?|plants?(?:[ -]based)? diet|"
+    r"(?:went|gone|going|turned|became) (?:green|veg|vegetarian|vegan|plant[ -]based)|gelatine?|bappa|ganpati|ganesh chaturthi|(?:grows?|grown) (?:in|on|from) (?:the )?(?:soil|ground|earth|farms?|trees?))\b",
+    r"\bno (?:wings?|fins?|hooves|hoofs?|beaks?|feathers?|bones?|legs|eyes)\b.{0,12}\bno (?:wings?|fins?|hooves|hoofs?|beaks?|feathers?|bones?|legs|eyes)\b",
+    _near(r"creatures?|animals?|living (?:thing|being)s?|jaanwar\w*|janwar\w*", r"suffer\w*|harm\w*|hurt\w*|died?|dying|killed|cruel\w*|slaughter\w*|maar\w*|love"),
+    _near(r"no|not|without|any|contains?|made|cooked|fried|prepared|uses?|used|using|hai kya", r"lard|tallow|animal fat|(?:chicken|beef|meat|bone|mutton|fish) (?:stock|broth|fat|sauce)"),
+    _near(r"maans?|maas|gosht|meat|non[ -]?veg|flesh", r"se (?:door|dur)|(?:nahi|not) (?:chalta|chalega|allowed|pakta|banta|banega|cook\w*|touch)|(?:mana|manaa|banned|off limits)|nahi (?:chhoote|chhute|chhuti|chhoota|chhuta|chhooti)", 3),
+]))
 _DIET = [
     ("jain", re.compile(r"\bjain\b|\b(?:no|without|bina)\s+onions?\s*(?:,|and|or|&|aur|ya|nor)?\s*(?:no\s+|without\s+)?garlic\b|"
                         r"\b(?:no|without|bina)\s+garlic\s*(?:,|and|or|&|aur|ya|nor)?\s*(?:no\s+|without\s+)?onions?\b|\bonion garlic (?:nahi|free)\b")),
@@ -203,13 +220,31 @@ _LOW = (r"(?:no|not|nothing|zero|without|bina|less|low|lower|kam|minimal|little|
         r"(?: (?:handle|take|stand|like|want|eat|do|tolerate|have|enjoy))?)")
 _NOT_HOT = re.compile(rf"\b{_LOW}(?: (?:too|so|very|that|really|much|any|the|it|be|a lot of|overly|super|at all))* {_HEAT}\b(?! (?:chocolate|coffee|dog))|"
                       rf"\b{_HEAT}(?: (?:bhi|bilkul|thoda|thodi|ekdum|bahut|zara|level|food|khana|powder|flakes))* (?:kam|nahi|mat|na ho|low|zero)\b|\b(?:no|not|without|avoid|bina) (?:heavy|strong|extra|too much|zyada) (?:masala|spices?|mirch\w*)\b|\bmasala (?:bilkul |bahut |thoda )?kam\b|\b(?:zero|no|without) (?:punch|kick|heat)\b|\b(?:toddler|infant|baby|(?:1|2|3|4|5|one|two|three|four|five)[ -]years?[ -]olds?)\b(?! corn)|(?<!not )\bfeeka\b(?! (?:mat|nahi|bilkul|na))|\btoo (?:spicy|hot|teekha)\b(?! (?:outside|today|here|weather))|\b(?:bahut|itna|kaafi) (?:zyada )?(?:spicy|hot|teekha) (?:hai|tha|ho|hota|lag\w*)\b|"
-                      r"\b(?:bland|gentle|soothing|halka[ -]phulka|halka|phulka|saada|sada|easy on (?:the|my) (?:stomach|tummy)|child[ -]friendly|kid[ -]friendly)\b")
+                      r"\b(?:bland|gentle(?! on (?:the|my) (?:bill|wallet|pocket|budget|purse))|soothing|halka[ -]phulka|halka|phulka|saada|sada|easy on (?:the|my) (?:stomach|tummy)|child[ -]friendly|kid[ -]friendly)\b")
 # "If I'm not sweating, it's not spicy enough": two negatives that ask for heat.
 _HOT_OR_NOTHING = re.compile(r"\bif\b.{0,40}\b(?:not|aren'?t|don'?t|doesn'?t)\b.{0,30}\b(?:sweat\w*|water\w*|burn\w*|cry\w*|tears)\b.{0,30}\b(?:not|isn'?t|useless|pointless|waste|bother|fail\w*)\b[^,.;]*|\bnot (?:spicy|hot) enough\b|"
                              r"\b(?:mirch\w*|masala|spice)\b.{0,15}\b(?:kanjoo?si|kanjus\w*|kami) (?:mat|nahi|na)\b")
 _HOT = re.compile(r"\bfeeka (?:\w+ )?(?:mat|nahi|na)\b|\b(?:extra|more|zyada|aur) (?:\w+ ){0,2}(?:chill?i(?:es)?|mirch\w*|spic[ey]+)(?: flakes)?\b|\b(?:chill?i(?:es)?|mirch\w*) (?:\w+ ){0,3}(?:extra|zyada)\b|\b(?:kick|fiery|(?:on )?fire|blazing|scorching|chatpata|chatpati|chatpate|jhannatedar|jhannated\w*|zesty|(?:mirch|mirchi|muh|mooh|mouth) (?:faad|jala|jal)\w*|dhamakedar|"
                   r"(?:really|very|extra|super|like it|make it|nice and|proper|burning|ekdum) hot|hot (?:curry|noodles?|and spicy)|lots of (?:spice|heat|chill?i(?:es)?|mirch)|"
                   r"(?:zyada|extra|tez|khoob|bahut) (?:mirch|mirchi|masala)|(?:mirch|mirchi|masala) (?:zyada|tez|extra|wala|wali|maar ke))\b")
+_BLAND = r"bland|feek[aei]|phee?ka|tasteless|boring food|hospital food"
+_HOT_HINT = re.compile("|".join([
+    r"\bbring (?:on )?(?:the |it )?(?:pain|heat|fire|burn)\b|\b(?:ablaze|set (?:my |me )?(?:\w+ )?on fire)\b|\bsmoke\b.{0,25}\bears?\b",
+    _near(r"(?:don'?t|do not|never|without) (?:hold(?:ing)? back|be shy|go easy|skimp|spare)", r"chill?i(?:es)?|mirch\w*|spices?|masala|heat"),
+    _near(r"(?:test|push|challenge|dare)", r"chill?i(?:es)?|mirch\w*|spices?|masala|heat"),
+    r"\bso (?:hot|spicy|teekha|tikha)\b.{0,20}\b(?:see stars|cry|sweat|scream|forget|numb)\b|\bwake up (?:my |the )?(?:taste ?buds|tongue|mouth|senses)\b|\bburn (?:my|me)\b|\breal (?:punch|kick)\b|"
+    r"\b(?:ghost peppers?|bhut jolokia|carolina reaper|habanero\w*|naga chill?i\w*)\b|\b(?:mirch\w*|masala|tadka) (?:\w+ ){0,3}zor se\b|\b(?:grew up|raised|brought up) on (?:\w+ )?(?:chill?i(?:es)?|mirch\w*|spice\w*)\b",
+    _near(r"clear\w*|open\w*|unblock\w*|khul\w*|khol\w*", r"nose|sinus\w*|naak"),
+    rf"\b(?:{_BLAND})(?: (?:food|khana|cheez\w*|stuff|mujhe|hume|is|just|really))* (?:depress\w*|bores? me|nahi|mat|pasand nahi|won'?t do|not for me|is not)\b",
+    rf"\b(?:hates?|not?|never|(?:can'?t|cannot) (?:stand|do|eat)|don'?t (?:want|like|give me|do)|sick of|tired of|bored of)(?: (?:any|too|the|this|such|all))* (?:{_BLAND})\b",
+]))
+_MILD_HINT = re.compile("|".join([
+    r"\b(?:wisdom tooth|tooth ?ache|root canal|(?:from|after|visited|seeing) (?:the |my )?dentist|braces|ulcers?|chh?aa?le|surgery|hung ?over|hangover|recovering|nausea|nauseous|queasy|daant (?:nahi|dard)|no teeth|sore throat|throat (?:is |feels )?(?:\w+ )?(?:sore|raw|scratchy|dry)|kharash|gala (?:kharab|baith\w*)|discharged from (?:the )?hospital|"
+    r"my little ones?|(?:kids|children) (?:are |will be )?(?:sharing|eating)|(?:pet|haa?zma|hajma|digestion|stomach) (?:\w+ )?(?:nazuk|naazuk|kamzor|kamjor|weak|sensitive|delicate))\b",
+    _near(r"sweat\w*|cry|die|suffer|turn red", r"(?:at|from|with|over|looking at) (?:\w+ )?(?:black pepper|pepper|chill?i|spice|one chill?i)", 3),
+    _near(r"wimp|sissy|coward|weak|scared|afraid|baby|low tolerance|no tolerance|dar\w*|bachao|rona|jhel\w*|bardaasht", r"chill?i(?:es)?|mirch\w*|spic[ey]\w*|masala|heat|teekh\w*", 5),
+    r"\b(?:doctor|doc|dietician|hakeem)(?: \w+){0,4} (?:no|not|nothing|avoid|less|mana|kam|bland|light|sada|saada)(?: \w+){0,3} (?:spic[ey]\w*|masaledar|masala|mirch\w*|teekh\w*|chill?i(?:es)?|food|khana)\b",
+]))
 # How hot food feels. "I want to cry" asks for it; "no tears tonight" does not.
 _HOT_FEEL = re.compile(r"\b(?:burn(?:s|ing)? (?:my |the )?(?:tongue|mouth|lips|face)|all the (?:red |green )?chill?i(?:es)?|(?:maximum|max|full|highest) (?:heat|spice)|heat level|volcan\w*|inferno|lava|dragon|"
                        r"(?:eyes?|aankh\w*|nose|naak) (?:\w+ ){0,3}(?:water\w*|paani|pani|run\w*|beh\w*)|spic[ey]+ level (?:max\w*|full|high)|"
@@ -495,15 +530,15 @@ def _foods_named(clause: str) -> list[str]:
     return [w for w in re.findall(r"[a-z]+", clause) if is_food_word(stem(w)) or _allergen(w, typos=False)]
 
 
-def _story(clause: str) -> bool:
+def _story(clause: str, words: int = 3) -> bool:
     """Whether an allergen comes up in passing: it is mentioned, no dish is, nothing is asked for, and there is talk around it."""
     named = _foods_named(clause)
-    return bool(named) and all(_allergen(w, typos=False) for w in named) and not _ASKS.search(clause) and len(re.findall(r"[a-z']+", clause)) - len(named) >= 3
+    return bool(named) and all(_allergen(w, typos=False) for w in named) and not _ASKS.search(clause) and len(re.findall(r"[a-z']+", clause)) - len(named) >= words
 
 
 # Foods people react to that no menu here labels. Next to what they do to someone, they are an allergy we cannot check.
 _ALSO_HARMFUL = set("baingan brinjal eggplant aubergine mushroom garlic onion tomato tamatar potato aloo corn makka coconut nariyal mustard sarson capsicum chana chickpea rajma besan bhindi okra "
-                    "spinach palak kiwi strawberry pineapple mango banana lemon citrus ginger adrak jeera cumin chicken mutton beef pork".split())
+                    "spinach palak kiwi strawberry pineapple mango banana lemon citrus ginger adrak jeera cumin sesame til chicken mutton beef pork".split())
 
 
 def _harmful(clauses: list[str]) -> list[str]:
@@ -519,7 +554,7 @@ def _harmful(clauses: list[str]) -> list[str]:
     return list(dict.fromkeys(found))
 
 
-_BODY = re.compile(r"\b(?:hives?|rash(?:es)?|swell\w*|swollen|itch\w*|throat|vomit\w*|(?:food )?poison\w*|react\w*|hospital\w*|epi ?pen|acidity|migraines?|khujli|sujan|sooj\w*|ulti|daane|allerg\w*|"
+_BODY = re.compile(r"\b(?:far (?:away )?from (?:me|my|him|her|us)|hives?|rash(?:es)?|swell\w*|swollen|itch\w*|throat|vomit\w*|(?:food )?poison\w*|react\w*|hospital\w*|epi ?pen|acidity|migraines?|khujli|sujan|sooj\w*|ulti|daane|allerg\w*|"
                    r"(?:pet|stomach|tabiyat|gala) (?:\w+ )?(?:kharab|dard|upset|band)|(?:makes?|made) (?:me|him|her|us) (?:\w+ )?(?:sick|ill))\b")
 
 
@@ -600,10 +635,10 @@ def read(text: str) -> Message:
     clauses = re.split(r"[,.;!?]|\b(?:but|so)\b", rest)
     for n, clause in enumerate(clauses):
         harm = _HARM.search(clause) or _LEAVE_OUT.search(clause)
-        if not harm and _story(clause):  # "last time I had prawns, I woke up in hospital"
+        if not harm and _story(clause, 2):  # "last time I had prawns, I woke up in hospital"
             around = [c for c in clauses[max(n - 1, 0):n + 2] if c is not clause and not _foods_named(c)]
             harm = any(map(_HARM.search, around))
-            if not harm and not _NEGATIVE.search(clause):
+            if not harm and _story(clause) and not _NEGATIVE.search(clause):
                 msg.maybe = sorted({*msg.maybe, *(a for w in re.findall(_ALLERGY_WORDS, clause) for a in _allergen(w, typos=False))})
         if harm or _NEGATIVE.search(clause):
             hits = [w for w in re.findall(_ALLERGY_WORDS, clause) if (harm or stem(w) not in _DISH_WORDS) and _allergen(w)]
@@ -632,8 +667,8 @@ def read(text: str) -> Message:
     for d, rx in _DIET:
         if d == "jain":
             rest = rx.sub(" . ", rest)
-    veg_dish = bool(_VEG_DISH.search(rest) or _VEG_HINT.search(rest))
-    rest = _VEG_HINT.sub(" . ", rest)
+    veg_dish = bool(_VEG_DISH.search(rest) or _VEG_HINT.search(rest) or _VEG_REASON.search(rest))
+    rest = _VEG_REASON.sub(" . ", _VEG_HINT.sub(" . ", rest))
     msg.uncheckable = [name for rx, name in _UNCHECKABLE if rx.search(rest)]
     for rx, _ in _UNCHECKABLE:
         rest = rx.sub(" . ", rest)
@@ -647,12 +682,14 @@ def read(text: str) -> Message:
         rest = _cut(rest, each)
 
     if m := _UNWELL.search(rest):
-        msg.max_spice = 2
+        # "Dairy upsets my stomach" is about dairy. "My stomach is upset" is about today.
+        blamed = any(_UNWELL.search(c) and (_foods_named(c) or any(stem(w) in _ALSO_HARMFUL for w in c.split())) for c in re.split(r"[,.;!?]|\bbut\b", whole))
+        msg.max_spice = None if blamed and (found or unlabelled) else 2
         rest = f"{rest[:m.start()]} . {' '.join(w for w in m[0].split() if is_food_word(stem(w)))} {rest[m.end():]}"
-    if m := _HOT_OR_NOTHING.search(rest):
+    if m := _HOT_OR_NOTHING.search(rest) or _HOT_HINT.search(rest):
         msg.min_spice, msg.max_spice = 3, None
         rest = _cut(rest, m)
-    elif m := _NOT_HOT.search(rest) or _LESS_SPICY.search(rest):
+    elif m := _MILD_HINT.search(rest) or _NOT_HOT.search(rest) or _LESS_SPICY.search(rest):
         msg.max_spice = 2
         rest = _cut(rest, m)
     elif m := _HOT.search(rest) or _MORE_SPICY.search(rest):
@@ -783,11 +820,36 @@ CHECKOUT = re.compile(r"\b(ready to (?:order|check ?out|pay|buy)|(?:let'?s |time
 ADDRESS = re.compile(r"\b(change|update|set|use|deliver to)\b.*\baddress\b|\b(?:address|pata) (?:badal\w*|change|update|galat|wrong)\b|\bdeliver (it )?to\b")
 QUESTION = re.compile(r"^(is|are|does|do(?! plate)|how|what|which|tell me)\b.*\?\s*$")
 # Short of money or time without a number: no limit to enforce, but it decides what comes first.
-CHEAPEST = re.compile(r"\b(cheapest|cheap|sast[aei]|inexpensive|economical|sabse kam (?:price|daam|paise|rate)|(?:lowest|least|minimum|min) (?:price|cost|cash|money|spend)\w*|(?:pocket|budget|wallet|student)[ -]friendly|"
+_FUNDS = (r"piggy bank|gullak|savings?|funds|paise|paisa|paison|cash|money|rent|emi|credit card|debit card|cards?|wallet|purse|jeb|pocket|salary|bank balance|bank account|"
+          r"finances|stipend|allowance|kharcha|budget")
+_SPENT = (r"crying|cries|empty|khatam|khali|gone|wiped|maxed|tight|tangi|tang|short|dry|dead|low|kam|finished|finish|over ho\w*|kat ga\w*|bach[ai] nahi|nahi (?:bach\w*|hai|hain|aay\w*|aaya)|"
+          r"kuch (?:nahi|bacha)|broken?|thin|dheeli|halki|bleeding|suffering|gasping|on a diet|on life support|kam rakh\w*|ro rah\w*|pinch\w*|out of")
+_CHEAP_HINT = "|".join([
+    _near(_FUNDS, _SPENT),
+    _near(r"no|not|nothing|don'?t|without|can'?t|avoid|mat|nahi", r"fortune|loan|bomb|splurg\w*|expensive|pricey|costly|mehn?ga|mehn?gi|fancy price\w*", 5),
+    r"\b(?:(?:counting|saving|watching|pinching) (?:every|each|my)? ?(?:last )?(?:rupees?|penn(?:y|ies)|paisa|coins?|money)|(?:only|just|sirf|bas) (?:\w+ ){0,3}(?:coins?|loose change|chillar)|"
+    r"unemployed|jobless|laid off|between jobs|berozgar|naukri (?:gayi|nahi|chali)|(?:poor |broke |a )?student (?:hoon|hu|hun|here|life)|i'?m (?:just )?a (?:poor )?student|paisa vasool|value for money|bang for|udhaa?r|scholarship|bachat|frugal|thrifty|taxman|(?:till|until) (?:payday|friday|monday|the first|month end))\b",
+    r"\b(?:blew|spent|burnt|burned|lost) (?:all |most of )?(?:my |the )?(?:\w+ )?(?:salary|money|savings|paycheck|allowance|stipend)\b|\b(?:money|cash|this) (?:\w+ )?last (?:till|until|me)\b",
+])
+_HUNGER = r"hunger|hungry|bho+kh?|bhuk+h?|stomach|tummy|pet|belly"
+_HURRY_HINT = "|".join([
+    _near(_HUNGER, r"growl\w*|rumbl\w*|scream\w*|cry\w*|dying|die|faint\w*|jaan|mar (?:rah\w*|ga\w*|jaung\w*)|unbearable|bardaasht|killing|chuhe|roar\w*", 5),
+    r"\b(?:insanely|crazy|super|extremely|so damn|bahut|bohot|bahot|zor\w*) (?:se |ki )?(?:hungry|bho+kh?|bhuk+h?)\b",
+    r"\b(?:starv\w*|famish\w*|ravenous|hangry|(?:about to|going to|gonna|might) (?:faint|collapse|pass out)|dizzy|chakkar|chuhe|(?:skipped|missed) (?:my )?(?:breakfast|lunch|dinner|meals?)|"
+    r"(?:haven'?t|not|nothing|didn'?t|hasn'?t) (?:\w+ ){0,3}(?:eaten?|had (?:anything|food|a bite))(?: \w+){0,3} (?:since|all day|today|yet)|(?:sugar|bp) (?:is |ho |getting |going )?(?:low|down|drop\w*)|low sugar|"
+    r"(?:subah|kal|raat) se (?:\w+ ){0,3}(?:nahi|bhookh?a|bhookh?i)|"
+    r"how (?:soon|fast|quick\w*)|kitn[aei] (?:der|jaldi)|(?:bhaa?g|nikal)na hai|kab tak|kab (?:aay\w*|milega|pahunch\w*)|der (?:mat|na|nahi)|late (?:mat|na|nahi)|"
+    r"any (?:minute|second|moment)(?: now)?|shortly|in a (?:bit|moment|minute|sec\w*)|(?:about to|abt to) (?:start|begin|leave|board)|running (?:late|out of time|behind)|out of time|no time|time nahi|"
+    r"(?:tiny|short|small|quick|brief|chhot[aio]) (?:\w+ )?break|pick(?:ing)? me up|eat a horse|jhat ?pat|(?:be |head |step |am )?out (?:of )?the door|bhookh ke maare|"
+    r"(?:guests?|mehmaan|friends|in-?laws|everyone) (?:are |is |have |has )?(?:already )?(?:at the (?:gate|door)|already here|arrived|aa gay\w*|waiting))\b",
+    _near(r"break|interval|recess|lunch hour|half ?time|shift|class|show", r"ends?|ending|over|khatam|end of|begins?|starts?|starting", 3),
+    _near(r"don'?t|can'?t|cannot|won'?t|not|no|nahi", r"wait(?:ing)?|hold (?:out|on)|intezaar|intezar|ruk(?:na|enge|sakt\w*)|linger", 5),
+])
+CHEAPEST = re.compile(_CHEAP_HINT + r"|\b(cheapest|cheap|sast[aei]|inexpensive|economical|sabse kam (?:price|daam|paise|rate)|(?:lowest|least|minimum|min) (?:price|cost|cash|money|spend)\w*|(?:pocket|budget|wallet|student)[ -]friendly|"
                       r"(?:tight|low|small|student|shoestring) budget|budget (?:\w+ ){0,2}(?:tight|low|kam)|broke|kadki|kangaal|gareeb\w*|month[ -]?end|end of (?:the )?month|mahin[ae] (?:ka|ke) (?:end|aakhri|last)|pocket money|"
                       r"(?:salary|paycheck|payday|stipend) (?:\w+ ){0,2}(?:not|nahi|hasn'?t|isn'?t|late|pending|comes|aane|aani|next|away)|(?:account|wallet|pocket|purse|jeb|balance) (?:\w+ ){0,3}(?:empty|khali|dry|zero|low|single digit)|"
                       r"(?:low|short) on (?:cash|money|funds)|kam (?:daam|paise|price|rate|kharch\w*|budget) (?:mein|me|wal[aei])|burn\w* a hole|(?:drain\w*|emptying|breaking|denting) (?:my |the )?(?:\w+ )?(?:wallet|bank|account|pocket))\b")
-FASTEST = re.compile(r"(?<!no )\b(fastest|quickest|asap|jaldi|immediate\w*|tezi|speed (?:it )?up|before i (?:leave|drop|go|step|head)\w*|right away|urgent\w*|express|rush\w*|hurry|turant|ph?at[ae]ph?at|fatafat|quick(?:ly)?|fast|very soon|"
+FASTEST = re.compile(_HURRY_HINT + r"|(?<!no )\b(fastest|quickest|asap|jaldi|immediate\w*|tezi|speed (?:it )?up|before i (?:leave|drop|go|step|head)\w*|right away|urgent\w*|express|rush\w*|hurry|turant|ph?at[ae]ph?at|fatafat|quick(?:ly)?|fast|very soon|"
                      r"(?:train|flight|bus|cab|class|meeting|exam|movie|match) (?:\w+ ){0,3}(?:miss\w*|catch|soon|shuru|chhoot\w*|nikal\w*)|(?:miss|catch) (?:my |the |a |our )?(?:train|flight|bus|cab))\b")
 DELEGATES = re.compile(r"\b(surprise me|you (choose|pick|decide)|anything( is fine| works| goes)?|whatever|kuch bhi|up to you)\b")
 GREETING = re.compile(r"^(hi|hii+|hello|hey|namaste|good (morning|evening|afternoon))( genie| there)?[\s!.]*$")
@@ -861,6 +923,11 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
         return bool(msg.words) and len(split_dishes(msg)) == 1 and not any(rx.search(t) for rx in (EDIT_QTY, SWAP, REMOVE, USUAL, TRACK))
     what = kind(text, msg)
     return what in ("quantity", "swap", "view", "track") or what == "remove" and bool(msg.words)
+
+
+def only_names_food(text: str, msg: Message) -> bool:
+    """"I want pad thai": besides plain words there is only what must be a dish, even if no menu here has it."""
+    return all(w in _PLAIN or w in _NUM or stem(w) in msg.words or is_food_word(stem(w)) for w in re.findall(r"[^\W\d_][\w'-]*", normalize(text)))
 
 
 def no_preference(text: str, msg: Message) -> bool:
