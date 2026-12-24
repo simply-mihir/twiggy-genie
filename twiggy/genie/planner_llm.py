@@ -95,6 +95,19 @@ def slim_schema(node):
     return [slim_schema(v) for v in node] if isinstance(node, list) else node
 
 
+def optional_fields(parameters: dict) -> dict:
+    """Models write null for what they leave out. Groq refuses the whole answer if the schema does not allow it; we drop nulls anyway."""
+    needed = parameters.get("required", [])
+
+    def loose(name: str, p: dict) -> dict:
+        if name in needed or "type" not in p:
+            return p
+        about = {k: v for k, v in p.items() if k in ("description", "default")}
+        return {"anyOf": [{k: v for k, v in p.items() if k not in about}, {"type": "null"}]} | about
+
+    return parameters | {"properties": {n: loose(n, p) for n, p in parameters.get("properties", {}).items()}}
+
+
 class CutOff(OpenAIError):
     """The stream closed politely, but in the middle of the answer."""
 

@@ -94,3 +94,16 @@ def test_a_refusal_says_whether_something_small_still_fits(fake_llm, said, fits)
     fake_llm["says"], fake_llm["script"] = said, [429, "anything, vegetarian"]
     Chat("auto").say("something for the monks next door")
     assert len(fake_llm["seen"]) == 1 + fits
+
+
+def test_a_model_may_write_null_for_what_it_leaves_out(fake_llm):
+    """Groq checks a tool call against the schema we sent, and throws the whole answer away if null is not in it."""
+    nothing = dict.fromkeys(("cuisine", "diet", "max_price", "min_spice", "user_said_max_minutes", "user_said_max_total", "veg_only", "limit"))
+    fake_llm["script"] = [[("search_restaurants", {"query": "dosa"} | nothing)], [("add_to_cart", {"dish_id": "D0001", "quantity": None, "why": None})], "Done."]
+    c = Chat("llm")
+    c.say("something for the monks next door")
+    assert c.events[-1]["engine"] == "llm" and [i["quantity"] for i in c.cart["items"]] == [1]
+    for tool in fake_llm["seen"][0]["tools"]:
+        spec = tool["function"]["parameters"]
+        for name, field in spec["properties"].items():
+            assert name in spec.get("required", []) or {"type": "null"} in field["anyOf"], (tool["function"]["name"], name)

@@ -483,7 +483,8 @@ async def think(state: State, runtime: Run) -> dict:
     c.engine, new = "llm", []
     if not state.get("messages"):
         tools = [t for t in await turn.tools.schemas() if t["function"]["name"] != "cancel_order"]
-        c.tools = [planner_llm.slim_schema(t) for t in tools]
+        c.tools = [{"type": "function", "function": planner_llm.slim_schema(
+            t["function"] | {"parameters": planner_llm.optional_fields(t["function"]["parameters"])})} for t in tools]
         new = [{"role": "system", "content": planner_llm.PROMPT}, *c.history, {"role": "user", "content": planner_llm.situation(
             turn.user, turn.limits, turn.cart, turn.state.get("shown", []), turn.hinglish, c.msg.quantity,
             suggest.moment(turn.user))}, {"role": "user", "content": c.text}, *await _look_ahead(c)]
