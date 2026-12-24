@@ -37,7 +37,7 @@ uv run python -m twiggy
 
 `npm --prefix web run dev` serves the web app with hot reload. REST docs are at `/docs`.
 
-To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. `LLM_MODEL` can list backups, separated by commas, which are tried when a model is busy. `LLM_BACKUP_BASE_URL`, `LLM_BACKUP_API_KEY` and `LLM_BACKUP_MODEL` add a second provider, such as Groq, for when the first is slow, down or out of quota. Groq's free plan is small (its docs say 8,000 tokens a minute and 100 requests a day for each model, about two messages a minute), so list more than one model there too. Without a key, or if every model fails mid-chat, a rule-based planner answers instead.
+To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`. `LLM_MODEL` can list backups, separated by commas, which are tried when a model is busy. `LLM_BACKUP_BASE_URL`, `LLM_BACKUP_API_KEY` and `LLM_BACKUP_MODEL` add a second provider, such as Groq, for when the first is slow, down or out of quota. Groq's free plan is small (8,000 tokens a minute and 100 requests a day for each model, about two messages a minute), but every model has limits of its own, so the live app lists three: `openai/gpt-oss-120b,qwen/qwen3.8-27b,openai/gpt-oss-20b`. Without a key, or if every model fails mid-chat, a rule-based planner answers instead.
 
 ## Connect an MCP client
 

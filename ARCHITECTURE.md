@@ -79,7 +79,7 @@ The model can also report a price limit it understood and the parser did not. It
 
 A model that is out of quota says when to come back (the free tier allows 500 requests a day per model). It is then left alone until that time, or for ten minutes at most, and messages go straight to the rules. Before, every message spent about three seconds asking again. One that fails twice running rests for a minute.
 
-A second provider can stand by (`LLM_BACKUP_*`): free tiers do not share their limits. It joins the same race, after the models of the first. A conversation may then move between providers in the middle of a turn, so the history is fitted to each: Gemini needs a signature on every tool call, others refuse fields they do not know.
+A second provider can stand by (`LLM_BACKUP_*`): free tiers do not share their limits. It joins the same race, after the models of the first. A conversation may then move between providers in the middle of a turn, so the history is fitted to each: Gemini needs a signature on every tool call, others refuse fields they do not know. The live app has three Groq models behind the two Gemini ones, because Groq counts its small free limits per model. With eight chats at once on the live app, 4 and then 6 of 24 messages were finished by the rules when there was one Groq model, and none with three. The log says which model failed and why.
 
 ## Group orders
 
