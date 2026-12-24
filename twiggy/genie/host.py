@@ -24,6 +24,7 @@ from anyio import CancelScope, to_thread
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import OpenAIError
+from sqlalchemy import update
 
 from ..config import settings
 from ..db import Conversation, User, new_id, write
@@ -46,8 +47,8 @@ _CLAIMS_ADDED = re.compile(r"(?:^|[.!\n]\s*)(?:done[,!.]? )?added\b|\bi(?:['’]
 _LEASE_S = 180  # longer than any turn; it only matters if a process dies in the middle of one
 
 
-def _claim(user_id: str, conversation_id: str | None) -> tuple[str, list, dict] | None:
-    """Take this conversation for one turn. None while another turn has it, which would overwrite what this one saves."""
+def _claim(user_id: str, conversation_id: str | None) -> tuple[str, list, dict, str] | None:
+    """Take this conversation for one turn, with a token for it. None while another turn has it, which would overwrite what this one saves."""
     now = time.time()
     with write() as s:
         c = s.get(Conversation, conversation_id, with_for_update=True) if conversation_id else None
@@ -55,13 +56,13 @@ def _claim(user_id: str, conversation_id: str | None) -> tuple[str, list, dict] 
             if c.busy_until > now:
                 return None
             c.busy_until = now + _LEASE_S
-            return c.id, list(c.messages), dict(c.state)
+            return c.id, list(c.messages), dict(c.state), auth.issue(s, user_id, "genie", 600)
         c = Conversation(id=new_id("cnv"), user_id=user_id, messages=[], state={}, busy_until=now + _LEASE_S)
         s.add(c)
-        return c.id, [], {}
+        return c.id, [], {}, auth.issue(s, user_id, "genie", 600)
 
 
-async def _wait_for_turn(user_id: str, conversation_id: str | None) -> tuple[str, list, dict]:
+async def _wait_for_turn(user_id: str, conversation_id: str | None) -> tuple[str, list, dict, str]:
     deadline = time.monotonic() + 60
     while not (mine := await to_thread.run_sync(_claim, user_id, conversation_id)):
         if time.monotonic() > deadline:
@@ -70,9 +71,11 @@ async def _wait_for_turn(user_id: str, conversation_id: str | None) -> tuple[str
     return mine
 
 
-def _save(cid: str, user_id: str, messages: list, state: dict) -> None:
+def _save(cid: str, user_id: str, messages: list, state: dict, token: str) -> None:
     with write() as s:
-        s.merge(Conversation(id=cid, user_id=user_id, messages=messages[-40:], state=state, updated_at=time.time(), busy_until=0))
+        s.execute(update(Conversation).where(Conversation.id == cid, Conversation.user_id == user_id)
+                  .values(messages=messages[-40:], state=state, updated_at=time.time(), busy_until=0))
+        auth.revoke(token, s)
 
 
 def _summary(name: str, r) -> str:
@@ -718,9 +721,10 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
     planner = "auto" if planner == "backup" else planner
     t0 = time.perf_counter()
     text = text.strip()
-    cid, history, state = await _wait_for_turn(user.id, conversation_id)
+    cid, history, state, token = await _wait_for_turn(user.id, conversation_id)
+    auth.remember(token, user)
     limits = Limits(**state.get("limits", {}), budget=user.budget)
-    turn = token = None
+    turn = None
     try:
         said, settled = text, False
         if maybe := state.pop("maybe", None):  # we asked whether to keep something out; only a no means no
@@ -736,7 +740,6 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
             msg.quantity = how_many  # "biryani for two", an offer, "the first one": still two
         yield {"type": "meta", "conversation_id": cid}
 
-        token = await to_thread.run_sync(auth.issue_token, user.id, "genie", 600)
         async with connect(token) as mcp:
             turn = Turn(user, mcp, state, limits, state["hinglish"], asked)
             turn.cart = (await mcp.call("view_cart", {})).data
@@ -755,9 +758,7 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
         state["limits"] = limits.saved()
         history += [{"role": "user", "content": said}, {"role": "assistant", "content": turn and turn.reply or "(no reply)"}]
         with CancelScope(shield=True):  # the user closing the page must not lose what was said, or keep the chat locked
-            await to_thread.run_sync(_save, cid, user.id, history, state)
-            if token:
-                await to_thread.run_sync(auth.revoke, token)
+            await to_thread.run_sync(_save, cid, user.id, history, state, token)
 
     u = ctx.usage
     yield {"type": "done", "engine": ctx.engine, "tool_calls": turn.tools.calls, "ms": round((time.perf_counter() - t0) * 1000),

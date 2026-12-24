@@ -4,6 +4,7 @@
 in understand.py is written once and holds for all of them.
 """
 
+import functools
 import re
 import unicodedata
 
@@ -154,6 +155,7 @@ def _one_spelling(text: str) -> str:
 _THUMBS = {"👍": " yes ", "👌": " yes ", "✅": " yes ", "🆗": " ok ", "💯": " yes ", "👎": " no ", "❌": " no ", "🚫": " no "}
 
 
+@functools.lru_cache(2048)  # one turn asks for the same few texts some thirty times
 def normalize(text: str) -> str:
     t = unicodedata.normalize("NFKC", text).lower().replace("’", "'").replace("‘", "'")
     t = re.sub("[\u200b-\u200f\u2060\ufe0f\U0001f3fb-\U0001f3ff]", "", t)  # invisible marks and skin tones

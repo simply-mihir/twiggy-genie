@@ -23,17 +23,17 @@ def _lock_cart(s, user_id: str) -> Cart:
     return s.scalar(select(Cart).where(Cart.user_id == user_id).with_for_update())
 
 
-def _cart_out(cart: Cart, user: User) -> CartOut:
-    if not cart.items:
+def _cart_out(items: list[CartItem], user: User) -> CartOut:
+    if not items:
         return CartOut(restaurant_id=None, restaurant_name=None, items=[], total=0, eta_minutes=None)
-    r = cart.items[0].dish.restaurant
+    r = items[0].dish.restaurant
     lines = [
         CartLine(dish_id=i.dish_id, name=i.dish.name, unit_price=i.dish.price, quantity=i.quantity,
                  line_total=i.dish.price * i.quantity, spice_level=i.dish.spice_level,
                  added_by=i.member.name if i.member else None)
-        for i in cart.items
+        for i in items
     ]
-    eta = max(i.dish.prep_minutes for i in cart.items) + travel_minutes((r.lat, r.lng), (user.lat, user.lng))
+    eta = max(i.dish.prep_minutes for i in items) + travel_minutes((r.lat, r.lng), (user.lat, user.lng))
     return CartOut(restaurant_id=r.id, restaurant_name=r.name, items=lines, total=sum(x.line_total for x in lines),
                    eta_minutes=eta)
 
@@ -59,7 +59,7 @@ def end_group(s, user_id: str, order_id: str | None = None, keep_restaurant: str
 
 def view_cart(user: User) -> CartOut:
     with read() as s:
-        return _cart_out(s.get(Cart, user.id), user)
+        return _cart_out(list(s.scalars(select(CartItem).where(CartItem.user_id == user.id).order_by(CartItem.added_at))), user)
 
 
 def add_to_cart(user: User, dish_id: str, quantity: int = 1, *, replace_cart: bool = False,
@@ -90,7 +90,7 @@ def add_to_cart(user: User, dish_id: str, quantity: int = 1, *, replace_cart: bo
         else:
             cart.items.append(CartItem(dish_id=dish.id, dish=dish, quantity=quantity))
         s.flush()
-        return _cart_out(cart, user)
+        return _cart_out(cart.items, user)
 
 
 def set_quantity(user: User, dish_id: str, quantity: int, added_by: str | None = None) -> CartOut:
@@ -110,7 +110,7 @@ def set_quantity(user: User, dish_id: str, quantity: int, added_by: str | None =
         else:
             cart.items.remove(line)
         s.flush()
-        return _cart_out(cart, user)
+        return _cart_out(cart.items, user)
 
 
 def clear_cart(user: User) -> CartOut:
@@ -118,7 +118,7 @@ def clear_cart(user: User) -> CartOut:
         cart = _lock_cart(s, user.id)
         cart.items.clear()
         s.flush()
-        return _cart_out(cart, user)
+        return _cart_out(cart.items, user)
 
 
 def _fingerprint(cart: CartOut, address: str) -> str:
@@ -153,7 +153,7 @@ def _validated_cart(cart: Cart, user: User, constraints: dict) -> CartOut:
         _assert_orderable(i.dish, user, diet, allergens)
         if i.member and check_dish(i.dish, i.member.diet, i.member.allergens):
             raise TwiggyError("ALLERGEN_BLOCKED", f"{i.dish.name} is not safe for {i.member.name}.", 422, dish_id=i.dish_id)
-    out = _cart_out(cart, user)
+    out = _cart_out(cart.items, user)
     cap, eta = constraints.get("max_total"), constraints.get("max_eta_minutes")
     if cap is not None and out.total > cap:
         raise TwiggyError("OVER_MAX_TOTAL", f"The cart is ₹{out.total}, over the ₹{cap} limit for this order.", 409,

@@ -1,5 +1,6 @@
 """Genie's connection to Twiggy's MCP server, plus the code that keeps the planner inside the user's limits."""
 
+import asyncio
 import json
 import time
 from contextlib import asynccontextmanager
@@ -155,12 +156,29 @@ class Tools:
 _ssl = httpx2.create_ssl_context()  # loading the certificates costs more than the rest of a turn, so once is enough
 
 
+_local: dict = {}  # the app this process serves, if it serves the MCP server that Genie is told to use
+
+
+def serve_locally(app) -> None:
+    """Genie stays an MCP client with a token of its own. When the server is this very process, the same requests are handed
+    over in memory: opening a socket to oneself, and writing and reading HTTP at both ends, was a good part of a message's cost."""
+    url = httpx2.URL(settings.mcp_url)
+    if url.host in ("127.0.0.1", "localhost") and url.port == settings.port:
+        _local.update(app=app, loop=asyncio.get_running_loop())
+
+
+def _http(token: str) -> httpx2.AsyncClient:
+    here = _local.get("loop") is asyncio.get_running_loop()
+    how = {"transport": httpx2.ASGITransport(_local["app"], raise_app_exceptions=False)} if here else {"verify": _ssl}
+    return httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30, **how)
+
+
 _server: dict = {}  # what the server said about itself the first time: it cannot change while this process runs
 
 
 @asynccontextmanager
 async def connect(token: str):
-    http = httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30, verify=_ssl)
+    http = _http(token)
     # The server checks its own results against the same schemas; checking them again doubled the work of a turn.
     async with http, Client(streamable_http_client(settings.mcp_url, http_client=http), validate_tool_results=False, **_server) as client:
         if not _server and client.session.discover_result:

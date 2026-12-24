@@ -19,7 +19,9 @@ from sqlalchemy import (
     String,
     UniqueConstraint,
     create_engine,
+    event,
 )
+from sqlalchemy.exc import DisconnectionError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 from .config import settings
@@ -191,13 +193,32 @@ class Conversation(Base):
     busy_until: Mapped[float] = mapped_column(Float, default=0, server_default="0")  # a turn is running: the next one waits
 
 
-engine = create_engine(settings.database_url, pool_pre_ping=True, pool_size=10, max_overflow=10)
+engine = create_engine(settings.database_url, pool_size=10, max_overflow=10)
 _Session = sessionmaker(engine, expire_on_commit=False)
+# One statement needs no transaction around it: BEGIN and ROLLBACK are two more trips to the database for every read.
+_Reader = sessionmaker(engine.execution_options(isolation_level="AUTOCOMMIT"), expire_on_commit=False)
+_FRESH_S = 20
+
+
+@event.listens_for(engine, "checkin")
+def _put_back(_, record) -> None:
+    record.info["used"] = time.monotonic()
+
+
+@event.listens_for(engine, "checkout")
+def _still_there(dbapi_connection, record, _) -> None:
+    """A serverless database hangs up when idle, so a connection that has rested is tried first. One just used is not."""
+    if time.monotonic() - record.info.get("used", time.monotonic()) < _FRESH_S:
+        return
+    try:
+        engine.dialect.do_ping(dbapi_connection)
+    except engine.dialect.loaded_dbapi.Error as e:
+        raise DisconnectionError from e  # the pool then opens another
 
 
 @contextmanager
 def read() -> Iterator[Session]:
-    with _Session() as s:
+    with _Reader() as s:
         yield s
 
 

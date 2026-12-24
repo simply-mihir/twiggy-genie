@@ -2,6 +2,7 @@
 
 import functools
 import re
+import time
 from collections import defaultdict
 from difflib import get_close_matches
 
@@ -55,11 +56,37 @@ def query_tokens(query: str) -> list[str]:
     return list(dict.fromkeys(t for t in tokens(query) if t not in noise))
 
 
+_MENUS_KEPT_S = 3600
+
+
+@functools.lru_cache(1)
+def _load(_hour: int) -> tuple[dict[str, Restaurant], dict[str, list[Dish]]]:
+    with read() as s:
+        places = {r.id: r for r in s.scalars(select(Restaurant))}
+        menus: dict[str, list[Dish]] = {i: [] for i in places}
+        for d in s.scalars(select(Dish).order_by(Dish.id)):
+            menus[d.restaurant_id].append(d)
+    return places, menus
+
+
+def _catalogue() -> tuple[dict[str, Restaurant], dict[str, list[Dish]]]:
+    """Every restaurant and its menu, for looking around. Menus only change with a deploy, and reading a city's worth for
+    each search was most of its cost. Nothing is ordered on the strength of this: cart, preview and order read the dish afresh."""
+    return _load(int(time.monotonic() // _MENUS_KEPT_S))
+
+
 @functools.cache
 def _food_words() -> frozenset[str]:
     with read() as s:
         names = [*s.scalars(select(Dish.name).distinct()), *s.scalars(select(Restaurant.cuisine).distinct())]
     return frozenset(t for n in names for t in tokens(n))
+
+
+def warm_up() -> None:
+    """Read once at the start, so that the first visitor does not wait for it."""
+    _catalogue()
+    _known_words()
+    restaurant_names()
 
 
 @functools.cache
@@ -102,11 +129,10 @@ def sounds_like_food(word: str) -> bool:
     return is_food_word(word) or word in _KIND or bool(fix_typos([word])[1])
 
 
-@functools.cache
+@functools.lru_cache(2048)
 def _profile(words: frozenset[str]) -> tuple[frozenset[str], frozenset[str], float | None]:
     """What a wish is like: its kinds of food, the cuisines that serve it anywhere, and its usual spice."""
-    with read() as s:
-        same = [d for d in s.scalars(select(Dish)) if words <= set(tokens(f"{d.name} {d.restaurant.cuisine}"))]
+    same = [d for menu in _catalogue()[1].values() for d in menu if words <= set(tokens(f"{d.name} {d.restaurant.cuisine}"))]
     kinds = {_KIND[w] for w in words if w in _KIND}
     spice = sum(d.spice_level for d in same) / len(same) if same else None
     return frozenset(kinds), frozenset(d.restaurant.cuisine for d in same), spice
@@ -168,12 +194,11 @@ def search(
     ] if value is not None and value != ""]
     wanted, fixed = fix_typos(query_tokens(query))
     unwanted = [t for e in exclude_words or [] if (t := set(tokens(e)))]
-    with read() as s:
-        if menus is None:
-            menus = list(s.scalars(select(Dish).join(Dish.restaurant).where(Restaurant.city == user.city, Restaurant.is_open.is_(True))))
-        shut = [] if not wanted else [
-            r.name for r in s.scalars(select(Restaurant).where(Restaurant.city == user.city, Restaurant.is_open.is_(False)))
-            if set(wanted) <= set(tokens(r.name)) and _names_restaurant(set(wanted))]
+    places, served = _catalogue()
+    here = [r for r in places.values() if r.city == user.city]
+    if menus is None:
+        menus = [d for r in here if r.is_open for d in served[r.id]]
+    shut = [] if not wanted else [r.name for r in here if not r.is_open and set(wanted) <= set(tokens(r.name)) and _names_restaurant(set(wanted))]
 
     dishes = [d for d in menus if all(test(d) for test in tests) and not any(t <= set(tokens(d.name)) for t in unwanted)]
 
@@ -292,11 +317,11 @@ def get_menu(user: User, restaurant_id: str, *, only_safe: bool = False, diet: s
              exclude_allergens: list[str] | None = None) -> MenuOut:
     diet = stricter_diet(user.diet, diet)
     allergens = {*user.allergens, *(exclude_allergens or [])}
-    with read() as s:
-        r = s.get(Restaurant, restaurant_id.strip().upper())
-        if not r:
-            raise TwiggyError("RESTAURANT_NOT_FOUND", f"No restaurant with id {restaurant_id[:20]}.", 404)
-        dishes = list(s.scalars(select(Dish).where(Dish.restaurant_id == r.id).order_by(Dish.id)))
+    places, menus = _catalogue()
+    r = places.get(restaurant_id.strip().upper())
+    if not r:
+        raise TwiggyError("RESTAURANT_NOT_FOUND", f"No restaurant with id {restaurant_id[:20]}.", 404)
+    dishes = menus[r.id]
     out = RestaurantOut(**restaurant_out(r, user))
     items = [dish_out(d, out.travel_minutes, check_dish(d, diet, allergens)) for d in dishes]
     text, redacted = sanitize(r.description)

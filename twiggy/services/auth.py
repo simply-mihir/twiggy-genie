@@ -72,7 +72,7 @@ def clean_profile(*, diet: str, allergens: list[str], city: str, budget: int | N
     }
 
 
-def _issue(s, user_id: str, kind: str, ttl_s: float, label: str = "") -> str:
+def issue(s, user_id: str, kind: str, ttl_s: float, label: str = "") -> str:
     raw = f"twg_{kind}_{secrets.token_urlsafe(32)}"
     s.add(Token(hash=_digest(raw), user_id=user_id, kind=kind, label=label, expires_at=time.time() + ttl_s))
     return raw
@@ -80,7 +80,7 @@ def _issue(s, user_id: str, kind: str, ttl_s: float, label: str = "") -> str:
 
 def issue_token(user_id: str, kind: str, ttl_s: float, label: str = "") -> str:
     with write() as s:
-        return _issue(s, user_id, kind, ttl_s, label)
+        return issue(s, user_id, kind, ttl_s, label)
 
 
 def _new_user(s, **fields) -> User:
@@ -102,7 +102,7 @@ def signup(email: str, password: str, name: str, profile: dict) -> tuple[User, s
     try:
         with write() as s:
             user = _new_user(s, email=email, password_hash=hashed, name=name.strip()[:80], **profile)
-            return user, _issue(s, user.id, "session", settings.session_days * 86400)
+            return user, issue(s, user.id, "session", settings.session_days * 86400)
     except IntegrityError:
         raise TwiggyError("EMAIL_TAKEN", "That email already has an account. Log in instead.", 409) from None
 
@@ -120,12 +120,23 @@ def login(email: str, password: str) -> tuple[User, str]:
 def create_eval_user(profile: dict) -> str:
     with write() as s:
         user = _new_user(s, name="Eval user", **profile)
-        return _issue(s, user.id, "eval", settings.eval_token_hours * 3600)
+        return issue(s, user.id, "eval", settings.eval_token_hours * 3600)
+
+
+_turns: dict[str, tuple[User, Token, float]] = {}
+
+
+def remember(raw: str, user: User, seconds: float = 30) -> None:
+    """Genie has just loaded this user and made this token for one message: its tool calls need not look both up again.
+    Kept short, and only for looking around. Adding, previewing and placing read the user afresh, so a new allergy counts at once."""
+    _turns[_digest(raw)] = user, Token(user_id=user.id, kind="genie", expires_at=time.time() + 600), time.monotonic() + seconds
 
 
 def authenticate(raw: str | None, kinds: tuple[str, ...]) -> tuple[User, Token] | None:
     if not raw or len(raw) > 200:
         return None
+    if (known := _turns.get(_digest(raw))) and known[1].kind in kinds and time.monotonic() < known[2]:
+        return known[0], known[1]
     with read() as s:
         row = s.execute(
             select(User, Token).join(Token, Token.user_id == User.id).where(Token.hash == _digest(raw))
@@ -135,9 +146,15 @@ def authenticate(raw: str | None, kinds: tuple[str, ...]) -> tuple[User, Token] 
     return row[0], row[1]
 
 
-def revoke(raw: str) -> None:
+def revoke(raw: str, s=None) -> None:
+    """In the caller's transaction, if it has one."""
+    _turns.pop(_digest(raw), None)
+    gone = delete(Token).where(Token.hash == _digest(raw))
+    if s:
+        s.execute(gone)
+        return
     with write() as s:
-        s.execute(delete(Token).where(Token.hash == _digest(raw)))
+        s.execute(gone)
 
 
 def list_mcp_tokens(user_id: str) -> list[dict]:

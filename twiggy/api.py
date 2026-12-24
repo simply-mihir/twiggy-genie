@@ -15,11 +15,14 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
+from starlette.datastructures import MutableHeaders
+from starlette.requests import HTTPConnection
 
 from .config import AREAS, CITIES, ROOT, settings
 from .db import Conversation, User, read
 from .errors import TwiggyError
 from .genie import host
+from .genie.tools import serve_locally
 from .guardrails import ALLERGENS, normalize_allergens
 from .mcp_server import mcp, mcp_app
 from .ratelimit import limit
@@ -39,10 +42,12 @@ _mcp = mcp_app()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     await to_thread.run_sync(seed)
+    await to_thread.run_sync(catalog.warm_up)
     suggest.warm_up()
     chores = asyncio.create_task(housekeeping.run())
     try:
         async with mcp.session_manager.run():
+            serve_locally(app)
             yield
     finally:
         chores.cancel()
@@ -63,7 +68,7 @@ async def _bad_input(_: Request, e: RequestValidationError):
     return JSONResponse({"error": {"code": "INVALID_INPUT", "message": f"{where}: {first['msg']}"}}, status_code=422)
 
 
-def _too_many(request: Request) -> TwiggyError | None:
+def _too_many(request: HTTPConnection) -> TwiggyError | None:
     """/mcp is limited per token inside the tools. This is the wall in front of it, for requests with no valid token."""
     ip = _ip(request)
     if request.url.path != "/mcp" or ip in ("127.0.0.1", "::1"):  # Genie itself
@@ -74,21 +79,42 @@ def _too_many(request: Request) -> TwiggyError | None:
         return e
 
 
-@app.middleware("http")
-async def _headers(request: Request, call_next):
-    if refused := _too_many(request):
-        return JSONResponse(refused.as_dict(), status_code=refused.status, headers={"Retry-After": "60"})
-    try:
-        response = await call_next(request)
-    except Exception:
-        ref = _broke(f"{request.method} {request.url.path}")
-        response = JSONResponse({"error": {"code": "INTERNAL", "message": f"Something broke on our side. Reference: {ref}."}}, status_code=500)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "same-origin"
-    if not request.url.path.startswith(("/docs", "/openapi")):
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
-    return response
+class _Headers:
+    """Plain ASGI: Starlette's own http middleware starts two tasks per request, and one chat message makes several requests."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        started = False
+
+        async def with_headers(message):
+            nonlocal started
+            if message["type"] == "http.response.start":
+                started = True
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "same-origin"
+                if not scope["path"].startswith(("/docs", "/openapi")):
+                    headers["Content-Security-Policy"] = (
+                        "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")
+            await send(message)
+
+        if refused := _too_many(HTTPConnection(scope)):
+            return await JSONResponse(refused.as_dict(), status_code=refused.status, headers={"Retry-After": "60"})(scope, receive, with_headers)
+        try:
+            await self.app(scope, receive, with_headers)
+        except Exception:
+            ref = _broke(f"{scope['method']} {scope['path']}")
+            if started:  # too late for another answer; the server cuts the connection, so nobody takes half for the whole
+                raise
+            body = {"error": {"code": "INTERNAL", "message": f"Something broke on our side. Reference: {ref}."}}
+            await JSONResponse(body, status_code=500)(scope, receive, with_headers)
+
+
+app.add_middleware(_Headers)
 
 
 def _bearer(header: str | None) -> str | None:
@@ -123,7 +149,7 @@ def _broke(where: str) -> str:
     return ref
 
 
-def _ip(request: Request) -> str:
+def _ip(request: HTTPConnection) -> str:
     sent = request.headers.get(settings.client_ip_header, "") if settings.client_ip_header else ""
     return sent.strip()[:45] or (request.client.host if request.client else "?")
 
