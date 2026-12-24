@@ -1,16 +1,16 @@
 {
  "summary": {
   "engine": "llm",
-  "model": "nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
   "set": "conversations",
   "intents": 30,
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 60,
-  "latency_ms_p95": 1110,
-  "avg_cost_usd": 0.000123,
-  "avg_tokens": 336,
+  "latency_ms_p50": 69,
+  "latency_ms_p95": 651,
+  "avg_cost_usd": 0.000121,
+  "avg_tokens": 335,
   "fell_back_to_rules": 0,
   "chats_a_model_took_part_in": 14
  },
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    235,
-    98,
-    99
+    290,
+    100,
+    75
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    288,
-    103,
-    72
+    232,
+    118,
+    77
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    86,
-    84,
-    124
+    85,
+    88,
+    143
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,10 +334,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    91,
-    1110,
-    35,
-    42
+    90,
+    1061,
+    38,
+    43
    ],
    "cost_usd": 0.000401,
    "tokens": 1110,
@@ -459,7 +459,7 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    797,
+    651,
     41
    ],
    "cost_usd": 0.00016,
@@ -536,8 +536,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    491,
-    39
+    630,
+    53
    ],
    "cost_usd": 0.000142,
    "tokens": 431,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    545,
-    51
+    513,
+    74
    ],
    "cost_usd": 0.000166,
    "tokens": 442,
@@ -684,14 +684,14 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    55,
-    3302,
-    41
+    57,
+    838,
+    43
    ],
-   "cost_usd": 0.000508,
-   "tokens": 1238,
+   "cost_usd": 0.000418,
+   "tokens": 1202,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "3 x Hyderabadi Chicken Biryani"
@@ -782,13 +782,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    2201,
+    570,
     40
    ],
    "cost_usd": 0.000168,
    "tokens": 444,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "6 x Hyderabadi Chicken Biryani (Special)"
@@ -852,13 +852,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    508,
-    39
+    505,
+    44
    ],
    "cost_usd": 0.000158,
    "tokens": 437,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "1 x Pav Bhaji (Regular)"
@@ -920,23 +920,24 @@
    "violations": [],
    "engine": "llm",
    "fell_back": false,
-   "tool_calls": 6,
+   "tool_calls": 7,
    "latency_ms": [
-    2551,
-    42
+    1517,
+    55,
+    37
    ],
-   "cost_usd": 0.000613,
-   "tokens": 1634,
+   "cost_usd": 0.000666,
+   "tokens": 1655,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
-    "1 x Paneer Biryani (Special)"
+    "1 x Mutton Biryani (Special)"
    ],
    "transcript": [
     {
      "user": "I'm bored of chicken. any biryani that isn't chicken?",
-     "genie": "I picked 1 × Paneer Biryani (Special) from Tiffin Express 76: rated 4.6, spice 4/5, about 22 min.\n\nTiffin Express 76\n• 1 × Paneer Biryani (Special): ₹343\nTotal ₹343, about 22 min, to City centre, Hyderabad.\nShall I place this order? (yes / no)",
+     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343, Mutton Biryani (Combo) ₹286, Mutton Biryani (Combo) from Urban Express 28 ₹272 — all non-chicken biryanis. Which one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -950,11 +951,17 @@
        },
        "ok": true,
        "summary": "80 safe dishes at 4 places"
-      },
+      }
+     ]
+    },
+    {
+     "user": "yes, the first one",
+     "genie": "I picked 1 × Mutton Biryani (Special) from Tiffin Express 76.\n\nTiffin Express 76\n• 1 × Mutton Biryani (Special): ₹343\nTotal ₹343, about 27 min, to City centre, Hyderabad.\nShall I place this order? (yes / no)",
+     "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D1892",
+        "dish_id": "D1894",
         "quantity": 1
        },
        "ok": true,
@@ -970,7 +977,7 @@
     },
     {
      "user": "yes",
-     "genie": "Order placed with Tiffin Express 76! ₹343, about 22 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Tiffin Express 76! ₹343, about 27 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
@@ -993,14 +1000,14 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    578,
-    57,
-    42
+    512,
+    56,
+    44
    ],
-   "cost_usd": 0.000139,
-   "tokens": 426,
+   "cost_usd": 0.000141,
+   "tokens": 427,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "1 x Veg Dum Biryani (Combo)",
@@ -1095,14 +1102,14 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    1206,
-    55,
-    38
+    1492,
+    77,
+    45
    ],
-   "cost_usd": 0.000651,
-   "tokens": 1743,
+   "cost_usd": 0.000646,
+   "tokens": 1741,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "1 x Kung Pao Chicken (Special)"
@@ -1110,7 +1117,7 @@
    "transcript": [
     {
      "user": "got any sushi?",
-     "genie": "Egg Fried Rice (Large) ₹286, Kung Pao Chicken (Special) ₹286: we don't have sushi, but we have egg fried rice and Kung Pao Chicken.\n\nWhich one would you like?",
+     "genie": "We don't have sushi. Try Egg Fried Rice (Large) ₹286 or Kung Pao Chicken (Special) ₹286 from Royal Co 19. Which one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1170,14 +1177,14 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    21,
-    521,
-    58
+    20,
+    449,
+    40
    ],
    "cost_usd": 0.00014,
    "tokens": 424,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "1 x Masala Dosa (Large)"
@@ -1244,9 +1251,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    50,
-    20,
-    63,
+    49,
+    23,
+    67,
     40
    ],
    "cost_usd": 0.0,
@@ -1355,7 +1362,7 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    76,
+    74,
     37
    ],
    "cost_usd": 0.0,
@@ -1420,13 +1427,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    500,
-    38
+    1032,
+    49
    ],
-   "cost_usd": 0.000149,
-   "tokens": 430,
+   "cost_usd": 0.000139,
+   "tokens": 426,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "1 x Rava Upma (Combo)"
@@ -1434,18 +1441,18 @@
    "transcript": [
     {
      "user": "something without onion and garlic for my grandmother",
-     "genie": "I picked 1 × Rava Upma (Combo) from Desi Kitchen 74: rated 4.7, spice 1/5, about 37 min.\n\nI took that to mean: jain, veg. Tell me if I missed something.\n\nDesi Kitchen 74\n• 1 × Rava Upma (Combo): ₹341\nTotal ₹341, about 37 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "I picked 1 × Rava Upma (Combo) from Desi Kitchen 74: rated 4.7, spice 1/5, about 37 min.\n\nI took that to mean: jain, mild. Tell me if I missed something.\n\nDesi Kitchen 74\n• 1 × Rava Upma (Combo): ₹341\nTotal ₹341, about 37 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
        "args": {
         "query": "",
         "sort": "relevance",
-        "veg_only": true,
+        "max_spice": 2,
         "diet": "jain"
        },
        "ok": true,
-       "summary": "70 safe dishes at 5 places, 162 withheld for your diet or allergies"
+       "summary": "69 safe dishes at 5 places, 120 withheld for your diet or allergies"
       },
       {
        "name": "add_to_cart",
@@ -1492,7 +1499,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    27
+    32
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1527,9 +1534,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    23,
-    45,
-    37
+    26,
+    44,
+    36
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1601,14 +1608,14 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    519,
-    55,
-    58
+    643,
+    72,
+    63
    ],
    "cost_usd": 0.000145,
    "tokens": 432,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "12 x Hyderabadi Chicken Biryani"
@@ -1681,9 +1688,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    49,
-    33,
-    20
+    51,
+    72,
+    42
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1750,8 +1757,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    56,
-    57
+    70,
+    55
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1813,8 +1820,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    32,
-    69
+    36,
+    82
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1880,8 +1887,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    51,
-    71
+    69,
+    53
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1936,10 +1943,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    72,
-    54,
-    79,
-    81
+    53,
+    90,
+    53,
+    78
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2013,7 +2020,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_e7f1549e55f6491e8cf3b5367f5bb84b"
+        "order_id": "ord_f089aa3a81e44b09a06737fc823b36fc"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2033,10 +2040,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    58,
-    70,
-    89,
-    50
+    84,
+    68,
+    75,
+    64
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2142,7 +2149,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    42
+    23
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2167,10 +2174,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    55,
-    108,
-    73,
-    67
+    56,
+    141,
+    71,
+    62
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2285,10 +2292,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    72,
-    101,
-    65,
-    74
+    95,
+    123,
+    58,
+    65
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2392,13 +2399,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    732,
-    42
+    479,
+    78
    ],
    "cost_usd": 0.00015,
    "tokens": 433,
    "models": [
-    "nvidia/nemotron-3.5-lightning-30b-a3b"
+    "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
     "1 x Rasmalai (Large)"

@@ -71,8 +71,15 @@ def read(answer: str | None, asked: bool = False) -> Decision | None:
     if word != "PICK":
         return None
     what, _, why = rest.partition("|")
+    if not why and (cut := re.search(r"[;:,]?\s*\breason:\s*|;\s+|: (?=rated\b)", what)):  # a smaller model keeps to its own form, and is right all the same
+        what, why = what[:cut.start()], what[cut.end():] if "reason" in cut[0] else ""
     picks, starts = {}, [m.start() for m in _ID.finditer(what)]
     if not starts:
+        return None
+    if len(starts) == 1 and re.match(r"\d{1,2} ?[x×]", before := what[:starts[0]].strip(" ,(-:")):  # "1 × Hyderabadi Chicken Biryani (Combo) x1, D1877"
+        counts = {int(a or b) for a, b in re.findall(r"^(\d{1,2}) ?[x×]|\b[x×] ?(\d{1,2})\b", f"{before} {what[starts[0]:]}")}
+        if len(counts) < 2 and max(counts, default=1) <= 20 and len(before) < 80 and not re.search(r"[.?!]", before):
+            return Decision(picks={_ID.search(what)[0].upper(): max(counts, default=1)}, why=why.strip())
         return None
     for a, b in zip(starts, [*starts[1:], len(what)], strict=True):  # "D2697 Chicken Biryani (Large) x1, D0012 x0"
         counts = _COUNT.findall(what[a:b])

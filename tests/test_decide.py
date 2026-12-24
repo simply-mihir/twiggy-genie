@@ -1,5 +1,7 @@
 """The one-line decision that stands in for a conversation with tools: what it may do, and what sends it the long way."""
 
+import re
+
 import pytest
 from test_genie import Chat
 from test_genie import fake_llm as fake_llm  # noqa: PLC0414
@@ -22,7 +24,9 @@ def dishes(c: Chat, query: str = "") -> list[tuple[dict, str]]:
 
 @pytest.mark.parametrize("answer,picks", [
     ("PICK D0001 x2 | light", {"D0001": 2}), ("PICK D0001", {"D0001": 1}), ("pick: D0001 x1, D0002 x0 | why", {"D0001": 1, "D0002": 0}),
-    ("**PICK** D2697 Hyderabadi Chicken Biryani (Large) x1 | nice", {"D2697": 1}), ("PICK D0001 Chicken 65 x1", {"D0001": 1})])
+    ("**PICK** D2697 Hyderabadi Chicken Biryani (Large) x1 | nice", {"D2697": 1}), ("PICK D0001 Chicken 65 x1", {"D0001": 1}),
+    ("PICK 1 × Hyderabadi Chicken Biryani (Combo) x1, D1877; reason: she hates mutton, chicken is quick at 32 min.", {"D1877": 1}),
+    ("PICK 2 × Masala Dosa (Combo) D0018 from Chaat Hub 1: rated 3.2, spice 3, about 32 min; also safe for her", {"D0018": 2})])
 def test_a_pick_is_read(answer, picks):
     assert decide.read(answer).picks == picks
 
@@ -269,9 +273,12 @@ def test_a_guest_who_is_vegetarian_does_not_make_the_whole_order_so(auto):
     c.say("chicken biryani")
     old, menu = c.cart["items"][0]["dish_id"], c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"]
     veg, meat = (next(d for d in menu if d["veg_type"] == kind and d["safe_for_user"] and d["id"] != old) for kind in ("veg", "nonveg"))
-    auto["script"] = [f"PICK {meat['id']} x1 | for the friend", "MORE", "What would he like?"]
+    auto["script"] = [f"PICK {meat['id']} x1 | for the friend"]
     c.say("actually my friend is here, he's vegetarian")
-    assert [i["dish_id"] for i in c.cart["items"]] == [old]  # meat for the guest is refused
+    kinds = {d["id"]: d["veg_type"] for d in menu}
+    assert [kinds[i["dish_id"]] for i in c.cart["items"]] == ["nonveg", "veg"]  # meat for the guest is refused, and code finds something else
+    c = Chat("auto", city="Hyderabad")
+    c.say("chicken biryani")
     auto["script"] = [f"PICK {veg['id']} x1 | for the friend"]
     reply = c.say("my friend is here, he's vegetarian")
     assert {i["dish_id"] for i in c.cart["items"]} == {old, veg["id"]} and "Shall I place this order?" in reply
@@ -509,7 +516,7 @@ def test_a_conversation_may_not_take_the_first_eaters_dish_either(auto):
     old = c.cart["items"][0]["dish_id"]
     auto["script"] = ["MORE", [("update_cart_item", {"dish_id": old, "quantity": 0})], "Which biryani would she like?"]
     c.say("my wife just called, she wants in too but hates mutton")
-    assert [i["dish_id"] for i in c.cart["items"]] == [old]
+    assert c.cart["items"][0]["dish_id"] == old and len(c.cart["items"]) == 2
 
 
 @pytest.mark.parametrize("clause", ["paneer isn't on this menu anyway", "paneer is not on the menu", "we don't have paneer here", "there's no paneer here"])
@@ -645,3 +652,37 @@ def test_rain_is_not_all_they_said(auto):
     c = Chat("auto")
     c.say("it's raining and I miss my mom's cooking")
     assert auto["seen"]  # the weather alone has an answer in code. Missing home does not
+
+
+def test_a_guest_does_not_replace_the_first_eater(auto):
+    """Regression from the live site: "Swap Mutton Biryani x0 for Hyderabadi Chicken Biryani"."""
+    c = Chat("auto", city="Hyderabad")
+    c.say("mutton biryani")
+    old = c.cart["items"][0]
+    other = next(d for d in c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"] if "Chicken Biryani" in d["name"])
+    auto["script"] = [f"SAY Swap {old['dish_id']} x0 for {other['id']}.", "What would she like?"]
+    reply = c.say("my wife just called, she wants in too but hates mutton")
+    assert "x0" not in reply and "Swap" not in reply and c.cart["items"][0]["dish_id"] == old["dish_id"] and len(c.cart["items"]) == 2
+    assert "Someone else is joining" in str(auto["seen"][0])
+
+
+def test_the_place_is_named_once(auto):
+    c = Chat("auto")
+    (a, here), (b, there) = [(h["dishes"][0], h["name"]) for h in c.mcp.call("search_restaurants")["restaurants"]][:2]
+    short = [re.sub(r" \d+$", "", p) for p in (here, there)]
+    auto["script"] = [f"SAY {a['id']} at {short[0]} and {b['id']} at {short[1]} are all peanut-free."]
+    reply = c.say(ODD)
+    assert f"from {here}" not in reply.split("Which")[0].split("Shall")[0] and "have no peanut on the label" in reply
+
+
+@pytest.mark.parametrize("text, off", [("my wife just called, she wants in too but hates mutton", "mutton"), ("my flatmate is joining, he doesn't eat chicken", "chicken")])
+@pytest.mark.parametrize("answer", ["I picked something lovely for her.", "SAY She would like something else.", "MORE", "PICK D9999 x1 | the best"])
+def test_code_picks_for_a_guest_when_a_model_cannot(auto, text, off, answer):
+    """Regression: the smaller model did not keep to the form, a conversation of 11,000 tokens followed, and once the first dish was gone."""
+    c = Chat("auto", city="Hyderabad")
+    c.say("mutton biryani")
+    old, seen = c.cart["items"][0], len(auto["seen"])
+    auto["script"] = [answer]
+    c.say(text)
+    items = c.cart["items"]
+    assert items[0]["dish_id"] == old["dish_id"] and len(items) == 2 and off not in items[1]["name"].lower() and len(auto["seen"]) == seen + 1

@@ -32,6 +32,7 @@ from ..config import settings
 from ..db import Conversation, User, new_id, write
 from ..errors import TwiggyError
 from ..services import auth, suggest
+from ..services.catalog import answers_to, left_out
 from . import decide as decide_
 from . import planner_llm, understand
 from .normalize import normalize
@@ -628,6 +629,7 @@ async def decide(_: State, runtime: Run) -> dict:
     limits = {k: v for k, v in vars(turn.limits).items() if v and k != "budget"}
     more = [f"How many they want: {c.msg.quantity}." if c.msg.quantity else "", _hint(c).strip(), f"Search says: {found}" if found else "",
             "How often a dish is ordered is not known, only its rating: say so." if understand.POPULAR.search(normalize(c.text)) else "",
+            "Someone else is joining them: what is in the cart stays as it is. PICK one more dish, for that person." if c.had_cart and understand.one_more_eater(c.text) else "",
             f"They may mean that {', '.join(sorted(doubtful)).replace('_', ' ')} makes them ill. If so, answer MORE." if doubtful else ""]
     note = decide_.note(turn.user.diet, turn.user.allergens, turn.user.city, limits, turn.cart, suggest.moment(turn.user), turn.hinglish, more)
     said = [m | {"content": planner_llm.without_contacts(m["content"])[:400]} for m in c.history[-2:]]
@@ -638,12 +640,16 @@ async def decide(_: State, runtime: Run) -> dict:
     decision = decide_.read(answer, understand.is_question(c.text))
     if not decision and doubtful:
         return ask_them()
+    guest = c.had_cart and understand.one_more_eater(c.text) and not understand.is_question(c.text)
+    if guest and (not decision or decision.say and _DISH_ID.search(decision.say) is None):
+        decision = _for_the_guest(c, places)
     if not decision:
         return long_way("no decision")
     if len(decision.picks) > 1 and decision.why and not c.had_cart and understand.compares(c.text):
         decision = decide_.Decision(say=decision.why)  # "which is better?" wants an answer, not both
     if not await (_do(c, decision) if decision.picks else _tell(c, decision.say)):
-        return long_way("not to be done")
+        if not guest or turn.changed or not (decision := _for_the_guest(c, places)) or not await _do(c, decision):
+            return long_way("not to be done")
     c.engine = "llm"
     named = turn.named or turn.offered()
     if decision.say and c.had_cart and "?" not in turn.reply and any(d["id"] not in {i["dish_id"] for i in c.before} for d in named):
@@ -663,7 +669,7 @@ async def decide(_: State, runtime: Run) -> dict:
     return {"next": "check", "retried": True}
 
 
-_FREE_OF = re.compile(r"\b(it'?s |it is |is |are )?(gluten|dairy|egg|peanut|nut|soy|shellfish|fish)[ -]free\b", re.I)
+_FREE_OF = re.compile(r"\b(it'?s |it is |is |are (?:all |both )?)?(gluten|dairy|egg|peanut|nut|soy|shellfish|fish)[ -]free\b", re.I)
 _FOOD_THAT_HARMS = "|".join(sorted({*guardrails.ALLERGENS, *guardrails.ALLERGEN_ALIASES} - {"butter"}, key=len, reverse=True)).replace("_", "[ _]")
 _LEAVES_OUT = re.compile(rf"\b(?:no|without|free (?:of|from)|(?:does|do|is|are)(?: not|n['’]?t) (?:contain|include|use|have|made with))\s+(?:any\s+|\w+ (?:or|and) )?(?:{_FOOD_THAT_HARMS})\b"
                          rf"|\b(?:{_FOOD_THAT_HARMS})[ -]free\b|\bsafe\b", re.I)
@@ -701,8 +707,8 @@ async def _tell(c: Ctx, text: str) -> bool:
         return False
     places = {known[i]["restaurant"] for i in ids}
     text = re.sub(r"\s*\((?:reason|why|note|under \d+|max)\b[^)]*\)|(?<=\w|\)) x1\b", "", text, flags=re.I)
-    if re.search(r"\b(?:the user|they (?:want|asked|need|like|said)|reason:)", text, re.I):
-        return False  # thinking aloud
+    if re.search(r"\b(?:the user|they (?:want|asked|need|like|said)|reason:)|\bx0\b", text, re.I) or c.had_cart and understand.one_more_eater(c.text) and re.match(r"\W*(?:swap|replace|remove)\b", text, re.I):
+        return False  # thinking aloud, or taking away what the first of them wanted
     parts = re.split(r"(?<=[.!?;])\s+", text)
     parts = [s for s in (_not_theirs(s, {*turn.user.allergens, *turn.limits.allergens}) for s in parts) if s]
     text = " ".join(parts).rstrip(";")
@@ -717,13 +723,13 @@ async def _tell(c: Ctx, text: str) -> bool:
     for i in ids:  # "D1898 Hyderabadi Chicken Biryani (Combo)" or a bare "D1898": the full name, and the place if there are several
         d = known[i]
         base = d["name"].split(" (")[0]
-        full = d["name"] + (f" from {d['restaurant']}" if len(places) > 1 and d["restaurant"].lower() not in text.lower() else "")
+        full = d["name"] + (f" from {d['restaurant']}" if len(places) > 1 and re.sub(r" \d+$", "", d["restaurant"].lower()) not in text.lower() else "")
         name = rf"{re.escape(base)}(?: ?\([A-Za-z]+\))?"
         rx = re.compile(rf"\(?\b{i}\b\)?(?:[ :,-]*{name})?|{name}[ :,-]*\(?\b{i}\b\)?", re.I)
         text = rx.sub(lambda m, f=full, n=d["name"]: f"{n} ", rx.sub(lambda m, f=full: f"{f} ", text, count=1))
     text = re.sub(r"\s+([,.;:!?)])", r"\1", re.sub(r" {2,}", " ", text)).strip()
     # Labels are all we have, and a label is not a promise.
-    text = " ".join(s if _NO_PROMISE.search(s) else _FREE_OF.sub(lambda m: f"{'have' if m[1] and m[1].lower() == 'are ' else 'has' if m[1] else 'with'} no {m[2]} on the label", s)
+    text = " ".join(s if _NO_PROMISE.search(s) else _FREE_OF.sub(lambda m: f"{'have' if m[1] and m[1].lower().startswith('are ') else 'has' if m[1] else 'with'} no {m[2]} on the label", s)
                     for s in re.split(r"(?<=[.!?;])\s+", text))
     text += "" if text[-1:] in ".!?…" else "."
     turn.reply = text
@@ -737,6 +743,18 @@ async def _tell(c: Ctx, text: str) -> bool:
         if claims and not _PROMISES.search(text):
             turn.say(turn.phrase("labels"))
     return not wrong
+
+
+def _for_the_guest(c: Ctx, places: list[tuple[str, list[dict]]]) -> decide_.Decision | None:
+    """Someone joins, and a model had nothing usable to say: the best rated dish there that fits them. All of these are safe for the whole order."""
+    had = {i["name"].split(" (")[0] for i in c.turn.cart["items"]}
+    fits = [d for _, ds in places for d in ds if d["name"].split(" (")[0] not in had and not left_out(d["name"], c.msg.without, []) and not understand.other_meat(c.msg, d["name"])
+            and (c.msg.dish_diet != "veg" or d["veg_type"] == "veg") and (c.msg.max_spice is None or d["spice_level"] <= c.msg.max_spice)]
+    food = [w for w in c.msg.words if understand.is_food_word(w)]
+    if food:
+        fits = [d for d in fits if wanted(replace(c.msg, words=food), d)]
+    fits = [d for d in fits if not answers_to(d["name"], "") & {"dessert", "drink"}] or fits
+    return decide_.Decision(picks={max(fits, key=lambda d: (d["rating"], -d["price"]))["id"]: 1}) if fits else None
 
 
 async def _do(c: Ctx, decision: decide_.Decision) -> bool:
@@ -942,8 +960,9 @@ async def tools(state: State, runtime: Run) -> dict:
             args = None
         if call["function"]["name"] not in allowed or args is None:
             content = {"error": {"code": "INVALID_CALL", "message": "Unknown tool or malformed arguments."}}
-        elif call["function"]["name"] == "update_cart_item" and not args.get("quantity") and understand.one_more_eater(c.text):
-            content = {"error": {"code": "INVALID_CALL", "message": "Someone else is eating too: what is in the cart stays. Add a dish for them."}}
+        elif call["function"]["name"] == "update_cart_item" and not args.get("quantity") and understand.one_more_eater(c.text) or (
+                call["function"]["name"] == "add_to_cart" and args.get("replace_cart") and c.had_cart and understand.one_more_eater(c.text)):
+            content = {"error": {"code": "INVALID_CALL", "message": "Someone else is eating too: what is in the cart stays. Add a dish for them from the same restaurant."}}
         elif (call["function"]["name"] == "add_to_cart" and (dish := c.turn.dishes.get(str(args.get("dish_id"))))
               and understand.other_dish(c.text, c.msg, dish["name"])):
             content = {"error": {"code": "NOT_WHAT_THEY_ASKED", "message": f"They asked for {' '.join(c.msg.words)}, and this is {dish['name']}. "
