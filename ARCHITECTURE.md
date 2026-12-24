@@ -79,6 +79,7 @@ A second round took a plain message from 49 to 28 ms, and a mix with (fake) mode
 
 - The menus never change while the server runs, so search keeps them in memory for an hour, as plain values rather than database objects. What someone pays for is still read afresh: adding a dish, the preview and the order all go to the database.
 - A message makes 14 statements instead of 20 and waits for the database 34 times instead of 76: reads no longer open a transaction, a connection is only tested if it has been idle for 20 seconds, and Genie's own token is remembered for the turn it was made for.
+- Messages take turns (`genie/queue.py`). Handled all at once they get in each other's way: in a container with a tenth of a processor, a message cost 40 ms of it alone and 126 ms among sixteen, most of the difference being threads fighting over the interpreter. Now one is worked on at a time (`TURNS_AT_ONCE`) and the rest queue, but whoever waits for a language model gives up the place meanwhile. In that container, eight at once went from 8.0 to 3.1 s (median) and from 11.2 to 4.4 s (slowest), and sixteen from 18.7 to 7.7 s and from 27.2 to 11.1 s. Nobody can hold the queue for more than 20 seconds.
 - Genie still sends real MCP requests over the official client, but when the server is itself, they are handed over inside the process instead of through a socket.
 
 On the live site, with eight people sending plain messages at once, the median went from 3.5 to 4.5 s down to 2.0 to 3.3 s, and the slowest reply from 8 to 10 s down to 3.3 to 5.9 s. With eight chats that need a model it went from 4.0 to 2.7 s, and the slowest from 10.1 to 4.7 s. The rest is the host's tenth of a processor.
@@ -101,6 +102,8 @@ The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the 
 The model can also report a price limit it understood and the parser did not. It can only tighten the limit that the code found.
 
 A model that is out of quota says when to come back (the free tier allows 500 requests a day per model). It is then left alone until that time, or for ten minutes at most, and messages go straight to the rules. Before, every message spent about three seconds asking again. One that fails twice running rests for a minute.
+
+What runs out first on Groq is tokens: 200,000 a day and 8,000 a minute for each model, and a step takes 2,500 to 4,000. Tokens it remembers from an earlier request do not count, but only up to the first difference. So the instructions and tools are the same for everyone, and the user, the cart, the limits and the time come in a note just before the latest message. `tokens_cached` in the `done` event shows how much was remembered.
 
 Limits per minute are different: they pass, and they count tokens. A limit of up to two seconds is waited out. If it is longer, the rules answer, but if the message holds something the code could not place, `planner_llm.restate` first asks one small question, "say this in plain words", which takes about 650 tokens with its answer, where a normal step takes 2,500 or more, and so may still fit. `understand.with_hints` merges the line with what the code read itself. It can add a limit or put a name to a dish. It cannot lift a limit, lose a dish, place, cancel or clear anything, and with food in the cart it adds only allergies and diet. It gets four seconds in all.
 

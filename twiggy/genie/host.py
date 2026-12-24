@@ -17,6 +17,7 @@ import operator
 import re
 import time
 from collections.abc import AsyncIterator
+from contextlib import aclosing
 from dataclasses import dataclass, field
 from typing import Annotated, TypedDict
 
@@ -34,6 +35,7 @@ from . import planner_llm, understand
 from .normalize import normalize
 from .phrases import say
 from .planner_rules import NO_DISH, RulePlanner, wanted
+from .queue import Place
 from .tools import WHY, Limits, Tools, connect
 
 log = logging.getLogger("twiggy.genie")
@@ -62,12 +64,13 @@ def _claim(user_id: str, conversation_id: str | None) -> tuple[str, list, dict, 
         return c.id, [], {}, auth.issue(s, user_id, "genie", 600)
 
 
-async def _wait_for_turn(user_id: str, conversation_id: str | None) -> tuple[str, list, dict, str]:
+async def _wait_for_turn(user_id: str, conversation_id: str | None, place: Place) -> tuple[str, list, dict, str]:
     deadline = time.monotonic() + 60
     while not (mine := await to_thread.run_sync(_claim, user_id, conversation_id)):
         if time.monotonic() > deadline:
             raise TwiggyError("BUSY", "I'm still working on your last message. Try again in a moment.", 409)
-        await asyncio.sleep(0.25)
+        async with place.lent():
+            await asyncio.sleep(0.25)
     return mine
 
 
@@ -292,6 +295,7 @@ class Ctx:
     offer: dict | None = None
     asked: list[dict] = field(default_factory=list)  # dishes named in the previous reply, if it was a question
     over_limit: dict | None = None
+    place: Place | None = None
     settled: bool = False  # they have just told us whether to leave out what they mentioned
 
 
@@ -312,7 +316,7 @@ async def route(_: State, runtime: Run) -> dict:
 
     if c.pending and yes:
         return {"next": "place"}
-    if c.pending and understand.is_no(text):
+    if c.pending and understand.is_no(text) and not understand.bare_wish(text):  # "no, something cheap"
         return {"next": "decline"}
     if msg.unlabelled:
         return {"next": "unlabelled"}
@@ -480,9 +484,9 @@ async def think(state: State, runtime: Run) -> dict:
     if not state.get("messages"):
         tools = [t for t in await turn.tools.schemas() if t["function"]["name"] != "cancel_order"]
         c.tools = [planner_llm.slim_schema(t) for t in tools]
-        new = [{"role": "system", "content": planner_llm.system_prompt(
+        new = [{"role": "system", "content": planner_llm.PROMPT}, *c.history, {"role": "user", "content": planner_llm.situation(
             turn.user, turn.limits, turn.cart, turn.state.get("shown", []), turn.hinglish, c.msg.quantity,
-            suggest.moment(turn.user))}, *c.history, {"role": "user", "content": c.text}, *await _look_ahead(c)]
+            suggest.moment(turn.user))}, {"role": "user", "content": c.text}, *await _look_ahead(c)]
     if state.get("rounds", 0) >= settings.max_tool_rounds:
         if turn.changed and turn.cart["items"]:  # never leave a changed cart unmentioned
             turn.say(turn.phrase("so_far"))
@@ -492,14 +496,15 @@ async def think(state: State, runtime: Run) -> dict:
     final, said_before = {}, turn.reply
 
     try:
-        async for piece in planner_llm.stream_reply([*state.get("messages", []), *new], c.tools, c.usage):
-            if piece is None:
-                turn.withdraw(said_before)
-            elif isinstance(piece, dict):
-                final = piece
-            else:
-                turn.reply += piece
-                turn.emit({"type": "delta", "text": piece})
+        async with c.place.lent():
+            async for piece in planner_llm.stream_reply([*state.get("messages", []), *new], c.tools, c.usage):
+                if piece is None:
+                    turn.withdraw(said_before)
+                elif isinstance(piece, dict):
+                    final = piece
+                else:
+                    turn.reply += piece
+                    turn.emit({"type": "delta", "text": piece})
     except OpenAIError as e:
         if c.planner == "llm":
             raise
@@ -645,7 +650,9 @@ async def _restated(c: Ctx) -> None:
     """The models have no room for a whole conversation this minute. One may still have room to say in plain words what was meant."""
     if c.engine != "rules-fallback" or c.asked or c.turn.changed or c.settled or understand.only_names_food(c.text, c.msg):
         return
-    if (line := await planner_llm.restate(c.text, c.usage)) and (msg := understand.with_hints(c.msg, line, not c.had_cart)):
+    async with c.place.lent():
+        line = await planner_llm.restate(c.text, c.usage)
+    if line and (msg := understand.with_hints(c.msg, line, not c.had_cart)):
         c.msg = msg
         c.turn.limits.tighten(msg)
         _remember_wish(c.turn.state, c.text, msg, not c.had_cart)
@@ -733,11 +740,20 @@ def _remember_wish(state: dict, text: str, msg: understand.Message, empty: bool)
 
 async def run_turn(user: User, conversation_id: str | None, text: str, planner: str = "auto") -> AsyncIterator[dict]:
     """Yields UI events. planner: auto | llm | rules | backup, which is auto with the second provider's models only."""
+    t0, place = time.perf_counter(), Place()
+    await place.take()
+    try:
+        async with aclosing(_turn(user, conversation_id, text.strip(), planner, place, t0)) as events:
+            async for event in events:
+                yield event
+    finally:
+        place.give_up()
+
+
+async def _turn(user: User, conversation_id: str | None, text: str, planner: str, place: Place, t0: float) -> AsyncIterator[dict]:
     planner_llm.backup_only.set(planner == "backup")
     planner = "auto" if planner == "backup" else planner
-    t0 = time.perf_counter()
-    text = text.strip()
-    cid, history, state, token = await _wait_for_turn(user.id, conversation_id)
+    cid, history, state, token = await _wait_for_turn(user.id, conversation_id, place)
     auth.remember(token, user)
     limits = Limits(**state.get("limits", {}), budget=user.budget)
     turn = None
@@ -760,7 +776,8 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
             turn = Turn(user, mcp, state, limits, state["hinglish"], asked)
             turn.cart = (await mcp.call("view_cart", {})).data
             _remember_wish(state, text, msg, not (turn.cart or {}).get("items"))
-            ctx = Ctx(turn, msg, text, planner, [{"role": m["role"], "content": m["content"]} for m in history[-12:]], asked=asked, settled=settled)
+            ctx = Ctx(turn, msg, text, planner, [{"role": m["role"], "content": m["content"]} for m in history[-12:]],
+                      asked=asked, place=place, settled=settled)
             async for event in graph.astream({"messages": []}, context=ctx, stream_mode="custom",
                                              config={"recursion_limit": 3 * settings.max_tool_rounds + 10}):
                 yield event
@@ -778,4 +795,4 @@ async def run_turn(user: User, conversation_id: str | None, text: str, planner: 
 
     u = ctx.usage
     yield {"type": "done", "engine": ctx.engine, "tool_calls": turn.tools.calls, "ms": round((time.perf_counter() - t0) * 1000),
-           "tokens_in": u.input, "tokens_out": u.output, "models": sorted(u.models), "cost_usd": round(u.cost, 6)}
+           "tokens_in": u.input, "tokens_cached": u.cached, "tokens_out": u.output, "models": sorted(u.models), "cost_usd": round(u.cost, 6)}

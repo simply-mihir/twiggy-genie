@@ -5,6 +5,8 @@ import time
 import pytest
 from conftest import Mcp, eval_token
 from sqlalchemy import text
+from test_genie import Chat
+from test_genie import fake_llm as fake_llm  # noqa: PLC0414
 
 from twiggy.db import User, engine, read, write
 from twiggy.errors import TwiggyError
@@ -69,3 +71,26 @@ def test_genie_only_skips_the_socket_for_its_own_server(monkeypatch):
     import asyncio
     asyncio.run(here())
     assert tools._local == {}
+
+
+def test_every_conversation_starts_with_the_same_words(fake_llm):
+    """What a provider has seen before does not count towards its limits, but only up to the first difference."""
+    for who in (Chat("llm", diet="veg", allergens=["peanut"]), Chat("llm", city="Delhi")):
+        fake_llm["script"] = ["What are you in the mood for?"]
+        who.say("something light")
+    first, second = fake_llm["seen"][0], fake_llm["seen"][-1]
+    assert first["messages"][0] == second["messages"][0] and first["tools"] == second["tools"]
+    assert first["messages"][0]["role"] == "system" and "peanut" in str(first["messages"][1:]) and "Delhi" in str(second["messages"][1:])
+
+
+@pytest.mark.parametrize("said,fits", [
+    ("on tokens per day (TPD): Limit 200000, Used 198388, Requested 2299. Please try again in 4m56.784s.", True),
+    ("on tokens per day (TPD): Limit 200000, Used 199900, Requested 700. Please try again in 4m20s.", False),
+    ("on input tokens per minute (ITPM): Limit 7000, Used 3467, Requested 4075. Please try again in 4.6s.", True),
+    ("on tokens per minute (TPM): Limit 8000, Used 7900, Requested 3337. Please try again in 24s.", False),
+    ("You exceeded your current quota. Please retry in 12h11.6s.", False),
+])
+def test_a_refusal_says_whether_something_small_still_fits(fake_llm, said, fits):
+    fake_llm["says"], fake_llm["script"] = said, [429, "anything, vegetarian"]
+    Chat("auto").say("something for the monks next door")
+    assert len(fake_llm["seen"]) == 1 + fits

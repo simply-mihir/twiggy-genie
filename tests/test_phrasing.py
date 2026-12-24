@@ -1,5 +1,7 @@
 """New wording: how much of it is read right, and that Genie acts on it. The phrases live in evals/phrases*.txt."""
 
+import re
+
 import pytest
 from test_genie import Chat
 from test_genie import fake_llm as fake_llm  # noqa: PLC0414
@@ -323,3 +325,39 @@ def test_a_restatement_cannot_lose_a_dish_order_or_change_a_cart():
 ])
 def test_a_story_is_not_searched_for_as_a_dish(text, words):
     assert understand.without_story(understand.read(text)).words == words
+
+
+@pytest.mark.parametrize("text,now", [
+    ("veg", "not meat"), ("vegetarian please", "not meat"), ("cheap", "cheaper"), ("make it cheap", "cheaper"), ("kuch sasta", "cheaper"),
+    ("something quick", "quicker"), ("no, something cheap please", "cheaper"), ("quick please", "same")])
+def test_a_one_word_correction_is_about_the_order_on_the_table(text, now):
+    c = Chat(city="Delhi")
+    c.say("rogan josh")
+    [had] = c.cart["items"]
+    eta = c.cart["eta_minutes"]
+    reply, items = c.say(text), c.cart["items"]
+    names = [i["name"] for i in items]
+    if now == "same":
+        assert names == [had["name"]]
+    elif now == "not meat":
+        assert had["name"] not in names and "took out" in reply
+    elif names != [had["name"]]:
+        assert len(items) == 1 and (items[0]["unit_price"] < had["unit_price"] if now == "cheaper" else c.cart["eta_minutes"] <= eta)
+    else:
+        assert re.search("nothing|no other|nahi hai", reply.lower()), reply
+
+
+def test_veg_said_about_a_veg_order_changes_nothing():
+    c = Chat(city="Delhi")
+    c.say("paneer butter masala")
+    had = c.cart["items"]
+    c.say("veg")
+    assert [i["name"] for i in c.cart["items"]] == [i["name"] for i in had]
+
+
+def test_cheap_after_a_list_means_the_cheapest_of_it():
+    c = Chat(city="Delhi")
+    assert "Which one" not in c.say("khachapuri")
+    c.say("the cheap one")
+    [got] = c.cart["items"]
+    assert got["unit_price"] < 200

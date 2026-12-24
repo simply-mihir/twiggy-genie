@@ -41,6 +41,7 @@ _mcp = mcp_app()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    to_thread.current_default_thread_limiter().total_tokens = settings.threads
     await to_thread.run_sync(seed)
     await to_thread.run_sync(catalog.warm_up)
     suggest.warm_up()

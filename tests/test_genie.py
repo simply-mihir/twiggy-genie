@@ -49,6 +49,11 @@ class Chat:
         return self.mcp.call("view_cart")
 
 
+def note(fake_llm):
+    """What the model was told about this user and chat in its latest call."""
+    return next(m["content"] for m in reversed(fake_llm["seen"][-1]["messages"]) if m["role"] == "user" and m["content"].startswith("[app] User:"))
+
+
 def test_order_needs_a_yes():
     c = Chat(diet="veg", allergens=["peanut"])
     reply = c.say("order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian")
@@ -420,7 +425,7 @@ def test_a_dead_end_gets_the_alternatives_the_search_found(fake_llm):
     reply = c.say("sushi please")
     assert reply.startswith("Nothing here matches sushi.") and "₹" in reply and reply.endswith("Which one would you like?")
     c.say("the first one")
-    shown = json.loads(fake_llm["seen"][-1]["messages"][0]["content"].split("Dishes you showed last: ")[1].split("\n")[0])
+    shown = json.loads(note(fake_llm).split("Dishes you showed last: ")[1].split("\n")[0])
     assert shown[0]["name"] in reply and shown[0]["id"].startswith("D")
 
 
@@ -680,7 +685,7 @@ def test_an_offer_ends_with_a_question_and_is_remembered_with_ids(fake_llm):
     c = Chat("llm")
     assert c.say("order from Spice House 7").endswith("Which one would you like?")
     c.say("yes, the first one")
-    prompt = fake_llm["seen"][-1]["messages"][0]["content"]
+    prompt = note(fake_llm)
     shown = json.loads(prompt.split("Dishes you showed last: ")[1].split("\n")[0])
     assert [(d["restaurant"], d["restaurant_id"]) for d in shown] == [("Chaat House 49", "R049"), ("Dosa Junction 7", "R007")]
 
@@ -690,7 +695,7 @@ def test_the_dish_remembered_is_the_one_described(fake_llm):
     c = Chat("llm")
     c.say("something from Chaat Hub 1")
     c.say("tell me more about it")
-    shown = json.loads(fake_llm["seen"][-1]["messages"][0]["content"].split("Dishes you showed last: ")[1].split("\n")[0])
+    shown = json.loads(note(fake_llm).split("Dishes you showed last: ")[1].split("\n")[0])
     assert shown[0]["name"] == "Mysore Masala Dosa" and shown[0]["price"] == 343
 
 

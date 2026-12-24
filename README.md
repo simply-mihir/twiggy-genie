@@ -105,10 +105,10 @@ The grader shares no code with the agent. `--url` points it at a deployment, `--
 | Set and planner | Chats | Task success | Constraint violations | Avg tool calls | Latency p50 / p95 per turn | Avg cost |
 |---|---|---|---|---|---|---|
 | Intents, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 40 | 40 (100%) | 0 | 6.0 | 0.1 s / 25.7 s | $0.0011 |
-| Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.1 s / 0.1 s | $0 |
+| Intents, rules (no LLM) | 40 | 40 (100%) | 0 | 5.6 | 0.1 s / 0.2 s | $0 |
 | Conversations, Gemini `gemini-3.5-flash-lite`, backup `gemini-3.1-flash-lite` | 30 | 29 (97%) | 0 | 7.7 | 0.1 s / 46.6 s | $0.0020 |
 | Conversations, Groq alone (`gpt-oss-120b`, `qwen3.8-27b`, `gpt-oss-20b`), on the live site | 30 | 26 (87%) | 0 | 7.6 | 0.6 s / 2.4 s | $0.0017 |
-| Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.1 s / 0.1 s | $0 |
+| Conversations, rules (no LLM) | 30 | 30 (100%) | 0 | 7.7 | 0.2 s / 0.2 s | $0 |
 
 Read these with care:
 
@@ -150,6 +150,7 @@ uv run python -m evals.phrases
   | Gemini's, indirect | 33 of 51 (65%) | 42 of 51 (82%) |
 
   The lines came from `gemini-3.6-flash`, sixty messages at a time, which is a larger model than the live ones, so expect somewhat less there. On the live site, eight people sent such a hint at the same moment: all eight got their line from Groq's models, and seven were read right in 3 seconds or so; the eighth ("my wallet is on a ventilator") lost its "cheap". They are in [restated.json](evals/results/restated.json), so the score can be repeated without a key.
+- Learning the hints did no better than writing rules for them. A linear classifier trained on 868 phrases written for it took the half we read from 32 to 40 of 61, and the unread half from 47 to 47 of 67: what it fixed there, it broke elsewhere. It is not in the code. A miss is easy to repair instead: "veg", "cheap" or "something quick" said about an order on the table now changes that order.
 - Some labels in Gemini's unseen half are wrong, and were left that way.
 - None of the phrases that are not a yes is read as one.
 - This is the reading done by code. When a model is available, it reads the message too, and a limit that only it understood is enforced as well.
@@ -164,7 +165,7 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 540 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+About 570 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
 
 ```bash
 npm --prefix web test

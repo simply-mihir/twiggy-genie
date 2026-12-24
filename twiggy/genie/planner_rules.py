@@ -72,6 +72,8 @@ class RulePlanner:
             return await self._usual(msg)
         if kind == "swap" and not items and u.FASTER.search(t) and not msg.words and (r := await self.act("track_order", {})).ok:
             return self.say("track", restaurant=r.data["restaurant_name"], status=r.data["status"].replace("_", " ").lower())  # "it's taking too long"
+        if items and (wish := u.bare_wish(msg.text)):
+            return await self._recheck(replace(msg, words=[]), veg=True) if wish == "veg" else await self._swap(replace(msg, text=wish, words=[]))
         if items:
             if kind == "order" and any(map(u.is_food_word, msg.words)) and self._line(msg.without, only_named=True):
                 kind = "swap"  # "naan nahi, roti chahiye"
@@ -89,7 +91,11 @@ class RulePlanner:
         if len(dishes) > 1 and not msg.restaurant:
             return await self._several(dishes)
         if self.shown and not (msg.words or msg.has_limits or msg.restaurant or u.DELEGATES.search(t)):
-            return self._which_shown()
+            if u.CHEAPEST.search(t) or u.CHEAPER.search(t):  # "the cheap one": of these
+                least = min(self.shown, key=lambda d: d["price"])
+                return await self._add(least, msg.quantity or 1, self.say("picked_from", what="{}", restaurant=least["restaurant"]))
+            if not (u.FASTEST.search(t) or u.FASTER.search(t)):
+                return self._which_shown()
         return await self._order(msg)
 
     def _which_shown(self) -> str:
@@ -187,10 +193,10 @@ class RulePlanner:
         done = self.say("removed", what=line["name"])
         return done if r.data.get("items") else f"{done} {self.say('now_empty')}"
 
-    async def _recheck(self, msg: Message) -> str:
+    async def _recheck(self, msg: Message, veg: bool = False) -> str:
         """"Yes, but no nuts" with food in the cart is about that food, not a wish for one more dish."""
         lines = list(self.cart["items"])
-        menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})
+        menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True} | ({"diet": "veg"} if veg else {}))
         if not menu.ok:
             return menu.message
         safe = {d["id"] for d in menu.data["dishes"]}
@@ -205,7 +211,7 @@ class RulePlanner:
         wish = self.state.get("wish", {})
         return f"{gone} " + await self._order(replace(
             msg, text="", words=wish.get("words", []), quantity=lines[0]["quantity"], min_spice=wish.get("min_spice"),
-            max_spice=wish.get("max_spice"), dish_diet="veg" if wish.get("veg") else None))
+            max_spice=wish.get("max_spice"), dish_diet="veg" if veg or wish.get("veg") else None))
 
     async def _swap(self, msg: Message) -> str:
         t = normalize(msg.text)

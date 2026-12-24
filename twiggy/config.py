@@ -96,6 +96,8 @@ class Settings:
     llm_hedge_s: float = field(default_factory=lambda: float(_env("LLM_HEDGE_S", "2")))  # then also ask the backup
     llm_max_retries: int = field(default_factory=lambda: int(_env("LLM_MAX_RETRIES", "1")))
     max_tool_rounds: int = 8
+    turns_at_once: int = field(default_factory=lambda: int(_env("TURNS_AT_ONCE", "1")))  # not counting those waiting for a model
+    threads: int = field(default_factory=lambda: int(_env("THREADS", "4")))
 
     @property
     def llm_models(self) -> list[str]:

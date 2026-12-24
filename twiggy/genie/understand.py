@@ -988,7 +988,7 @@ def with_hints(msg: Message, line: str, new_order: bool) -> Message | None:
     t, got = normalize(msg.text), read(line)
     # With nothing in the cart, "something milder" and "skip the dairy" are not about changing it.
     orders = {"order", "swap", "remove"} if new_order else {"order"}
-    if kind(msg.text, msg) not in orders or kind(line, got) != "order" or GREETING.match(t) or QUESTION.search(t) or SECOND_PERSON_QUESTION.search(t):
+    if kind(msg.text, msg) not in orders or kind(line, got) not in {"order", "swap", "remove"} or GREETING.match(t) or QUESTION.search(t) or SECOND_PERSON_QUESTION.search(t):
         return None
     allergens = sorted({*msg.allergens, *got.allergens})
     safe = replace(msg, allergens=allergens, maybe=[a for a in msg.maybe if a not in allergens],
@@ -1015,6 +1015,19 @@ def no_preference(text: str, msg: Message) -> bool:
     return bool(DELEGATES.search(normalize(text))) and not (msg.words or msg.odd or msg.maybe or msg.min_spice or msg.max_spice or msg.without)
 
 
+_BARE_WISH = re.compile(r"^(?:(?:please|pls|no|nah|ok|hey|but|make (?:it|that)|something|anything|kuch|i (?:want|need|meant|said)|it should be|hona chahiye|a|the)[ ,]+)*"
+                        r"(?:(?P<cheaper>cheap(?:est)?|sast[aei]|budget|low cost|affordable|inexpensive)|(?P<faster>quick(?:ly)?|fast(?:est)?)|(?P<veg>(?:pure |only )?veg(?:etarian)?))"
+                        r"(?: (?:please|pls|only|one|food|dish|option|wal[aei]|chahiye|hona chahiye|do|dikhao|thing))*[ .!]*$")
+
+
+def bare_wish(text: str) -> str | None:
+    """"Cheap", "something quick", "veg please": said about an order on the table, it is a correction, not another dish."""
+    m = _BARE_WISH.match(t := normalize(text))
+    if m and m["faster"] and not re.search(r"\b(?:something|anything|kuch|make|one|food|dish|option|wal[aei])\b", t):
+        return None  # "quick please" may only mean: send it soon
+    return m.lastgroup if m else None
+
+
 def kind(text: str, msg: Message | None = None) -> str:
     """What someone with food in the cart is asking for. The order matters: the first that fits is it."""
     t, msg = normalize(text), msg or read(text)
@@ -1026,7 +1039,7 @@ def kind(text: str, msg: Message | None = None) -> str:
         return "checkout"
     if _COUNT.search(t):
         return "quantity"
-    if CHEAPER.search(t) or FASTER.search(t):
+    if CHEAPER.search(t) or FASTER.search(t) or bare_wish(text):
         return "swap"
     if EDIT_QTY.search(t) and not _OTHER_HEAT.search(t) and not any(map(is_food_word, msg.words)):
         return "quantity"  # "make it 3 instead"

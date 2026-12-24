@@ -11,7 +11,7 @@ import httpx
 import pytest
 from conftest import BASE, Mcp, eval_token
 from sqlalchemy import select, update
-from test_genie import Chat, fake_llm  # noqa: F401
+from test_genie import Chat, fake_llm, note  # noqa: F401
 
 from twiggy import ratelimit
 from twiggy.config import settings
@@ -218,7 +218,7 @@ def test_for_two_survives_the_question_in_between(fake_llm):  # noqa: F811
     c = Chat("llm", city="Pune")
     c.say("chicken biryani for two")
     c.say("yes, the first one")
-    assert "read by code: 2" in fake_llm["seen"][-1]["messages"][0]["content"]
+    assert "read by code: 2" in note(fake_llm)
 
 
 def test_haan_to_an_open_question_is_not_a_dish(fake_llm):  # noqa: F811
@@ -515,8 +515,11 @@ def test_the_schema_matches_the_models():
 def test_waiting_too_long_for_a_turn_says_so(monkeypatch):
     from twiggy.genie import host
 
+    async def _wait():
+        await host._wait_for_turn("u", "c", host.Place())
+
     monkeypatch.setattr(host, "_claim", lambda *_: None)
     clock = iter(range(0, 1000, 40))
     monkeypatch.setattr(host.time, "monotonic", lambda: next(clock))
     with pytest.raises(TwiggyError, match="still working"):
-        asyncio.run(host._wait_for_turn("u", "c"))
+        asyncio.run(_wait())
