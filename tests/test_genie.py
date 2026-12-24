@@ -16,7 +16,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from twiggy.config import settings
 from twiggy.genie import planner_llm
-from twiggy.genie.host import run_turn
+from twiggy.genie.host import Turn, run_turn
 from twiggy.services import auth
 
 
@@ -528,6 +528,18 @@ def test_picking_from_what_a_model_offered(fake_llm, monkeypatch):
     asked = len(fake_llm["seen"])
     c.say("the second one")
     assert [(i["dish_id"], i["quantity"]) for i in c.cart["items"]] == [(offers[1][0]["id"], 1)] and len(fake_llm["seen"]) == asked
+
+
+def test_the_dish_offered_is_from_the_place_named_beside_it():
+    """Regression from the live site: Egg Fried Rice at Royal Co 19 was offered, and the one from Urban Point 115 was added."""
+    dish = lambda id, name, price, place: {"id": id, "name": name, "price": price, "restaurant": place, "restaurant_id": place}  # noqa: E731
+    turn = Turn(None, None, {}, None, False, [])
+    turn.seen = [dish("D1", "Egg Fried Rice", 272, "Urban Point 115"), dish("D2", "Egg Fried Rice", 286, "Royal Co 19"),
+                 dish("D3", "Veg Hakka Noodles", 272, "Urban Point 115"), dish("D4", "Fried Rice", 200, "Royal Co 19")]
+    turn.reply = "I found Egg Fried Rice (₹286) at Royal Co 19 and Veg Hakka Noodles (₹272) at Urban Point 115. Which one?"
+    assert [d["id"] for d in turn.offered()] == ["D2", "D3"]
+    turn.reply = "Egg Fried Rice from Urban Point 115 (₹272), or something from Royal Co 19?"
+    assert turn.offered()[0]["id"] == "D1"
 
 
 def test_when_code_gets_nowhere_the_model_is_asked(fake_llm, monkeypatch):

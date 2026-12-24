@@ -158,8 +158,10 @@ class Turn:
         for d in dishes:
             place = text.find(d["restaurant"].lower())
             if d["name"] in spots:
-                # The same dish name is often sold at several places and prices; prefer the one the reply describes.
-                key, fit = (spots[d["name"]], d["name"]), (place >= 0) + (f"₹{d['price']}" in self.reply)
+                # The same dish is often sold at several places and prices. What stands between this name and the next is about it.
+                at = spots[d["name"]]
+                about = text[at:min((x for x in spots.values() if x > at), default=len(text))]
+                key, fit = (at, d["name"]), 4 * (d["restaurant"].lower() in about) + 2 * (f"₹{d['price']}" in about) + (place >= 0)
             elif place >= 0 and d["restaurant"] not in served:
                 key, fit = (place, d["restaurant"]), 0
             else:
