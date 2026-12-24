@@ -48,8 +48,7 @@ def test_out_of_quota_the_next_message_goes_straight_to_the_next_provider(four):
     four["no_quota"] = {"gem"}
     Chat("auto").say(WISH)
     Chat("auto").say(WISH)
-    assert asked(four) == ["gem", "nv-a", "nv-a"]
-    assert not planner_llm.short_of_tokens()  # NVIDIA counts requests, so a whole conversation is fine there
+    assert asked(four) == ["gem", "nv-a", "nv-a", "nv-a"]  # the last two: one for a plain line, one for the conversation
 
 
 def test_a_limit_per_minute_is_kept_without_being_refused(four, monkeypatch):
@@ -57,7 +56,7 @@ def test_a_limit_per_minute_is_kept_without_being_refused(four, monkeypatch):
     planner_llm._resting["gem"] = (time.monotonic() + 60, None)
     for _ in range(3):
         Chat("llm").say(WISH)
-    assert asked(four) == ["nv-a", "nv-a", "groq-a"] and planner_llm.short_of_tokens()
+    assert asked(four) == ["nv-a", "nv-a", "groq-a"]
     planner_llm._sent["nvidia"][0] -= 60  # a minute later
     assert not planner_llm._rests_for("nv-a")
 
@@ -209,3 +208,23 @@ def test_a_question_that_makes_sense_stands(four, text):
 def test_it_is_told_only_once(four):
     c = searched(four, "Which one?", "Really, which one?", city="Hyderabad", query="paneer biryani")
     assert c.say("a veg biryani for my mother").startswith("Really, which one?")
+
+
+def test_with_gemini_out_a_plain_line_comes_first(four):
+    """Regression from the live site: NVIDIA's model searched for "fast food" when a grandmother was fasting."""
+    assert not planner_llm.only_backups()
+    planner_llm._resting["gem"] = (time.monotonic() + 600, None)
+    four["script"] = ["anything, vegetarian"]
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    assert planner_llm.only_backups() and "Shall I place" in c.say("it is my nani's fast today, she wants food")
+    menu = {d["id"]: d["veg_type"] for d in c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"]}
+    assert asked(four) == ["nv-a"] and [menu[i["dish_id"]] for i in c.cart["items"]] == ["veg"] and c.orders == []
+
+
+def test_a_slow_line_is_not_waited_for(four, monkeypatch):
+    monkeypatch.setattr(planner_llm, "_LINE_S", 0.2)
+    planner_llm._resting["gem"] = (time.monotonic() + 600, None)
+    four["script"] = [(1.5, "anything"), "anything, vegetarian"]
+    c, t0 = Chat("auto", city="Hyderabad", diet="nonveg"), time.monotonic()
+    c.say("it is my nani's fast today, she wants food")
+    assert asked(four) == ["nv-a", "nv-b"] and c.cart["items"] and time.monotonic() - t0 < 1.4

@@ -42,7 +42,6 @@ class Provider:
     base_url: str
     api_key: str
     models: tuple[str, ...]
-    few_tokens: bool = False  # its free tier counts tokens, so ask it for little
     per_minute: int = 0  # requests, for the whole account; 0: it tells us itself
 
 
@@ -131,10 +130,9 @@ class Settings:
             found.append(Provider("nvidia", "https://integrate.api.nvidia.com/v1", self.nvidia_api_key, _names(self.nvidia_model),
                                   per_minute=self.nvidia_per_minute))
         if self.llm_backup_api_key:
-            found.append(Provider("backup", self.llm_backup_base_url, self.llm_backup_api_key, _names(self.llm_backup_model), few_tokens=True))
+            found.append(Provider("backup", self.llm_backup_base_url, self.llm_backup_api_key, _names(self.llm_backup_model)))
         if self.ollama_api_key or self.ollama_base_url:
-            found.append(Provider("ollama", self.ollama_base_url or "https://ollama.com/v1", self.ollama_api_key or "ollama", _names(self.ollama_model),
-                                  few_tokens=not self.ollama_base_url))
+            found.append(Provider("ollama", self.ollama_base_url or "https://ollama.com/v1", self.ollama_api_key or "ollama", _names(self.ollama_model)))
         return found
 
     @property

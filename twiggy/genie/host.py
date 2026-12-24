@@ -356,7 +356,7 @@ async def route(_: State, runtime: Run) -> dict:
             sure = state.get("wish", {}).get("plain", False)  # "something else" than what? If only the model understood that, it is for the model
         if n is not None and n < len(c.asked) or not c.had_cart and c.asked and yes and len(c.asked) == 1 or sure:
             return {"next": "certain"}
-    if (c.planner == "auto" and settings.llm_enabled and empty and planner_llm.short_of_tokens() and not (c.asked or c.settled or state.get("shown"))
+    if (c.planner == "auto" and settings.llm_enabled and empty and planner_llm.only_backups() and not (c.asked or c.settled or state.get("shown"))
             and not understand.only_names_food(text, msg) and understand.worth_restating(text, msg)):
         return {"next": "brief"}
     if c.planner == "auto" and settings.llm_enabled and planner_llm.all_resting():
@@ -710,7 +710,7 @@ def _take(c: Ctx, msg: understand.Message) -> None:
 
 
 async def brief(_: State, runtime: Run) -> dict:
-    """Tokens are short, so a model only says in one plain line what was meant, and code does the rest. If the line holds
+    """Only the backups are left, so a model only says in one plain line what was meant, and code does the rest. If the line holds
     something code does not know, or leads nowhere, the message gets a whole conversation after all."""
     c, turn = runtime.context, runtime.context.turn
     line = await _plain_words(c)

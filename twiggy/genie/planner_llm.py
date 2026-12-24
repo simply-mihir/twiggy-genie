@@ -74,6 +74,7 @@ RESTATE = """You turn what someone typed to an Indian food delivery app (English
 Keep every dish, restaurant, number and quantity they gave. Do not add anything they did not say: a food, festival, illness or person mentioned in passing is not a requirement. If there is no requirement, just say the order plainly, or "anything".
 Examples: "moo juice and I are enemies lol, noodles" -> noodles, no dairy. "saas aa rahi hai, she never touches meat" -> anything, vegetarian. "my cab lands in 25, biryani" -> biryani, in 25 minutes. "Eid mubarak! two biryanis" -> 2 biryani."""
 _RESTATE_S = 4  # all the time it gets: the rules are waiting to answer
+_LINE_S = 1.5  # for one model while there is another to ask; most take half a second
 
 
 _NOISE = {"open_hours", "price_band", "distance_km", "travel_minutes", "is_open", "city", "applied", "safe_for_user",
@@ -333,11 +334,11 @@ def _fits_a_little(model: str) -> bool:
     return limit - used + limit / _PERIODS[said[1]] * since >= _RESTATE_TOKENS
 
 
-def short_of_tokens() -> bool:
-    """Only models whose free tier counts tokens are left, or none. A whole conversation takes ten times as many as one
-    plain line does."""
-    few = {m: settings.llm_provider(m).few_tokens for m in _models()}
-    return any(few.values()) and all(few[m] or _rests_for(m) for m in few) or all_resting()
+def only_backups() -> bool:
+    """The first provider is out. A plain line suits the others better than a whole conversation: Groq counts tokens, and it
+    takes a tenth of them; NVIDIA's model read "her fast" as fast food in a conversation, and rightly when asked for a line."""
+    first = [m for m in _models() if settings.llm_provider(m).name == "first"]
+    return len(first) < len(_models()) and all(map(_rests_for, first)) or all_resting()
 
 
 _lines: OrderedDict[str, str] = OrderedDict()  # what was typed -> the same in plain words. Nothing about who typed it
@@ -359,14 +360,23 @@ async def restate(text: str, usage: Usage) -> str | None:
 
 async def _ask_for_a_line(text: str, usage: Usage) -> str | None:
     models = _models()
-    awake = [m for m in models if not _rests_for(m) and (m in settings.llm_backups or not settings.llm_backups)]
+    awake = sorted((m for m in models if not _rests_for(m) and (m in settings.llm_backups or not settings.llm_backups)), key=_is_slow)
+    # Whoever does not count tokens first, then those with too few left for anything longer.
+    plenty = [m for m in awake if settings.llm_provider(m).per_minute]
+    candidates = [*plenty, *(m for m in models if _fits_a_little(m)), *(m for m in awake if m not in plenty)]
     try:
         async with asyncio.timeout(_RESTATE_S):
-            for model in [m for m in models if _fits_a_little(m)] + awake:
+            for i, model in enumerate(candidates):
                 size = {k: 300 if k in ("max_completion_tokens", "max_tokens") else v for k, v in _short(model).items()}
                 try:
-                    r = await _asking(model).chat.completions.create(model=model, temperature=0, **size, messages=[
-                        {"role": "system", "content": RESTATE + "\nAnswer with that one line and nothing else."}, {"role": "user", "content": without_contacts(text)}])
+                    async with asyncio.timeout(_LINE_S if i + 1 < len(candidates) else None):
+                        r = await _asking(model).chat.completions.create(model=model, temperature=0, **size, messages=[
+                            {"role": "system", "content": RESTATE + "\nAnswer with that one line and nothing else."},
+                            {"role": "user", "content": without_contacts(text)}])
+                except TimeoutError:
+                    log.info("%s is slow to restate", model)
+                    _stalled(model)
+                    continue
                 except APIError as e:
                     log.info("%s could not restate: %s", model, _reason(e))
                     if not _rests_for(model):
