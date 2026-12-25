@@ -319,6 +319,76 @@ def something_else(text: str, msg: u.Message) -> tuple[list[str], str] | None:
     return (list(dict.fromkeys(had)), {"greasy": "oily", "bhaari": "heavy"}.get(w := felt[1] or felt[2], w) if felt else "") if had or msg.allergens else None
 
 
+_RIDER = r"(?:rider|driver|delivery (?:guy|boy|person|partner|man|agent))"
+# What they ask for beside food that nobody here can do. Passed over in silence, they would count on it.
+_REST = r"(?:(?!,? ?\b(?:and|aur|then|also|plus)\b,? (?:please )?(?:add|send|get|give|order|make|bring|i want|remove)\b|, ?(?:add|send|get|give|order|make|bring|i want|remove)\b)[^.!?;]){0,150}"  # up to the next thing they ask for
+_BEYOND = [(key, re.compile(rf"\b(?:{rx})", re.I)) for key, rx in [
+    ("no_split", rf"(?:split|divide|halve) (?:the |my |our |this )?(?:bill|cost|payment|amount|total|price)\b{_REST}|(?:go|going) dutch\b{_REST}"),
+    ("no_reminder", rf"(?:remind (?:me|us)(?! (?:what|which|how|of|again))|set (?:a |an |me a )?(?:reminder|alarm)|(?:mujhe )?yaad (?:dila|kara)\w*)\b{_REST}"),
+    ("no_rider", rf"(?:tell|ask|message|call|text|inform|contact) (?:the |my |your )?{_RIDER}\b{_REST}|(?:give me |what is |share )?(?:the |my )?{_RIDER}(?:'?s)? (?:ka |ki )?(?:phone |mobile |contact )?(?:number|details)\b{_REST}|{_RIDER} ko (?:bol|bata|call|phone|msg|keh)\w*{_REST}"),
+    ("only_yours", rf"(?:to|for) (?:my |our |the |a )?(?:(?:next[ -]door|upstairs|downstairs) )?neighbou?r(?:s|'s)?\b|as a (?:surprise|gift)\b|anonymously|(?:but )?(?:don'?t|do not|without) tell(?:ing)? (?:them|him|her|anyone)\b{_REST}|(?:gift[ -]?wrap\w*|with a (?:note|card) saying)\b{_REST}"),
+]]
+
+
+_LED_TO = re.compile(r"(?:\b(?:and|aur|also|please|then|or|can you|could you)[ ,]{1,2}){0,4}\|")  # what joined it to the rest
+
+
+def beyond(text: str) -> tuple[list[str], str]:
+    """"One dosa, and remind me to order dinner at 8": what cannot be done, and the rest of the message."""
+    rest, keys = normalize(text), []
+    for key, rx in _BEYOND:
+        rest, n = rx.subn("|", rest)
+        keys += [key] * bool(n)
+    rest = re.sub(r"^[ ,.;]*(?:and|aur|then|also|plus)\b", " ", _LED_TO.sub(" ", rest)) if keys else rest
+    return keys, re.sub(r"\s+", " ", rest).strip(" ,.;!?") if keys else text
+
+
+_AT_TIME = re.compile(r"\b(?:available|open|milega|milegi|milta|serve[ds]?|can i (?:get|order|have))\b.*\b(?:(?:after|till|until|past|before|at|by) (?:\d{1,2}(?::\d\d)? ?(?:am|pm|baje)?|midnight|night)|late(?: at)? night|raat (?:ko|mein))\b")
+
+
+def asks_dish_hours(text: str, msg: u.Message) -> bool:
+    """"Is vada pav available after 11 pm?": the hours of the places that sell it."""
+    t = normalize(text)
+    return bool(_AT_TIME.search(t)) and ("?" in text or re.match(r"(?:is|are|can|will|do|does|kya)\b", t) is not None) and _names_food(msg) and not msg.restaurant
+
+
+_HALF_PRICE = re.compile(r"\b(?:half|aadh[ei]) (?:of )?(?:the |that |this |its )?(?:price|cost|amount|money|daam|rate|paise)\b|\bhalf (?:of )?(?:that|as much)\b")
+
+
+def half_price(text: str, msg: u.Message) -> bool:
+    return bool(_HALF_PRICE.search(normalize(text))) and not (_names_food(msg) or msg.restaurant or msg.max_total)
+
+
+_SERVES = re.compile(rf"\b(?:enough|sufficient|kaafi|kafi|serves?|feeds?)\b.{{0,20}}?\b(?P<n>{u._N})\b(?: (?:people|persons?|of us|log|logo\w*|adults|kids|guests))?|\b(?P<n2>{u._N}) (?:people|persons?|log|logo\w*) (?:ke liye )?(?:kaafi|kafi|enough)\b|\bhow many (?:people|persons?)\b.{{0,45}}\b(?:serve|feed|for|enough)\w*")
+
+
+def asks_serves(text: str) -> int | None:
+    """"Is that enough for 2 people?": for how many, or 0. No menu tells how many a dish serves."""
+    t = normalize(text)
+    m = _SERVES.search(t)
+    if not m or not ("?" in text or re.match(r"(?:is|are|will|would|does|do|how|kya)\b", t)):
+        return None
+    return u._number(n) if (n := m["n"] or m["n2"]) else 0
+
+
+_COLOUR = re.compile(r"\b(?:refuses?|hates?|dislikes?|avoids?|won'?t (?:eat|touch)|doesn'?t (?:eat|like)|don'?t (?:eat|like)|no|nothing|without)\b.{0,12}\b(?:green|red|yellow|orange|colou?r\w*)\b(?! (?:chill?i|chutney|sauce|curry|peas?))")
+
+
+def minds_colour(text: str, msg: u.Message) -> bool:
+    """"My kid refuses anything green": no menu tells the colour."""
+    return bool(_COLOUR.search(normalize(text))) and not (_names_food(msg) or msg.restaurant or msg.maybe)
+
+
+_TAKE_OUT = re.compile(r"^(?:(?:no|ok|okay|please|and|but)[ ,]+)*(?:remove|drop|delete|without|skip|take out|leave out|no) (?:the |any |that )?(?P<what>[a-z ]+?)(?: please)*[ .!]*$")
+
+
+def takes_out(text: str) -> list[str]:
+    """"Remove the fish", with nothing in the cart yet but dishes with fish on offer."""
+    m = _TAKE_OUT.match(normalize(text))
+    words = u.read(m["what"]).words if m else []
+    return words if words and all(map(u.is_food_word, words)) else []
+
+
 def beside(text: str) -> tuple[str, str] | None:
     """"When does the kitchen close, and send a dabeli": the question beside the order, and the order."""
     parts = [p.strip() for p in re.split(r"[.?!;]+\s+|\s*,\s*(?:and|aur|also)\s+|\s+(?:and|aur|also)\s+", text.strip()) if p.strip(" .?!")]

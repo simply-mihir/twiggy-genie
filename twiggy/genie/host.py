@@ -322,6 +322,7 @@ class Ctx:
     until: float = field(default_factory=lambda: time.monotonic() + settings.llm_turn_s)  # when the models have had their time
     instead: str | None = None  # the dish we had just suggested something else for
     hurry: bool = False  # they want the confirmation skipped. It never is
+    beyond: bool = False  # they asked for something nobody here can do, and have been told
     medicine: bool = False  # they asked about a dose. That is not ours to answer, whatever else we do
     asks_stock: bool = False  # "do you have ...?"
     vague: str | None = None  # where to go if not even a model can make something of it
@@ -339,6 +340,11 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
             turn.withdraw()  # it says so too
         return turn.phrase(key)
     planner = RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish)
+    if (n := asides.asks_serves(text)) is not None and not msg.has_limits:
+        have = sum(i["quantity"] for i in turn.cart["items"])
+        return turn.phrase("no_serves") + (" " + turn.phrase("one_each", have=have, n=n) if len(turn.cart["items"]) == 1 and have < n else "")
+    if asides.asks_dish_hours(text, msg) and (said := await planner.dish_hours(msg)):
+        return said
     if place := asides.which_place(text, places):
         return await planner.facts(understand.read(f"what does {place} have?"))
     if asides.asks_if_placed(text):
@@ -387,6 +393,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     if asides.asks_what_comes_with(text) and not msg.has_limits:
         return turn.phrase("comes_with")
     if not empty:
+        if asides.half_price(text, msg):
+            return await planner.half_price()
         if asides.trims(text, msg):
             return await planner.trim(msg.max_total)
         if asides.more_but(text) and len(turn.cart["items"]) == 1:
@@ -408,6 +416,19 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
             if new := asides.instead(text) or asides.keeps(text, [turn.cart["items"][0]["name"]], here=False):
                 return await planner.run(understand.read(f"change {turn.cart['items'][0]['name'].split(' (')[0]} to {new}"))
         return None
+    if understand.wants_back(text):
+        order = (await turn.act("track_order", {})).data
+        return turn.phrase("undo_order" if order.get("status") in ("PLACED", "ACCEPTED") else "nothing_to_undo")
+    if c.asked and (out := asides.takes_out(text)):
+        before = next((m["content"] for m in reversed(c.history) if m["role"] == "user" and m["content"] != text), "")
+        left = [w for w in understand.read(before).words if understand.is_food_word(w) and w not in out]
+        for words in ([left] if left else []) + [[]]:
+            if found := await planner.top(understand.Message(text="", words=words, without=[*msg.without, *out]), 3, "something_else", least=1):
+                return found
+    if asides.minds_colour(text, msg):
+        mild = 2 if understand._FOR_A_CHILD.search(normalize(text)) else None
+        found = await planner.top(replace(msg, text="", words=[], odd=[], unknown=[], without=[*msg.without, "dessert"], max_spice=msg.max_spice or mild), 3, least=1)
+        return f"{turn.phrase('unlabelled', what='what colour a dish is')} {found or ''}".strip()
     if asides.wants_again(text, msg):
         return await planner.again()
     if asides.had_before(text) and not (await turn.act("track_order", {})).data.get("items"):
@@ -452,6 +473,8 @@ async def route(_: State, runtime: Run) -> dict:
         turn.say(turn.phrase("always_ask"))
         if not text:
             return {"next": END if empty else "preview"}
+    if c.beyond and not text:
+        return {"next": END if empty else "preview"}
     c.had_cart, c.before = not empty, list(turn.cart["items"])
     was_there = state.pop("taken_out", None)
     simple = c.planner != "llm" and not settings.llm_always  # code may answer by itself
@@ -508,7 +531,7 @@ async def route(_: State, runtime: Run) -> dict:
     if simple and understand.asks_unlabelled(text, msg):
         turn.say(turn.phrase("unlabelled", what=", ".join(msg.uncheckable)))
         return {"next": END}
-    if simple and (understand.complains(text) and not any(map(understand.is_food_word, msg.words)) or (what := understand.extreme(text)) and (not msg.has_limits or what == "spice_low") and not (msg.odd or asides.nth(text))):
+    if simple and (understand.complains(text) and (understand.got_another(text) or not any(map(understand.is_food_word, msg.words))) or (what := understand.extreme(text)) and (not msg.has_limits or what == "spice_low") and not (msg.odd or asides.nth(text))):
         return {"next": "facts"}
     if simple and not empty and understand.stays(text, [i["name"] for i in c.before]):
         return {"next": "preview"}
@@ -1680,6 +1703,10 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
         if hurry := (rest := understand.without_skipping(text)) is not None:
             text = rest
             msg = await to_thread.run_sync(understand.read, text)
+        beyond, rest = asides.beyond(text)
+        if beyond:
+            text = rest
+            msg = await to_thread.run_sync(understand.read, text)
         if msg.diet == "veg" and not msg.allergens and state.get("shown") and understand.one_more_eater(text):
             msg = replace(msg, diet=None, dish_diet="veg")  # a guest's diet is for the guest's dish. An allergy still covers the whole order
         msg = understand.mild_for_a_child(msg)
@@ -1697,12 +1724,18 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
             _remember_wish(state, text, msg, not (turn.cart or {}).get("items"))
             heard = [{"role": m["role"], "content": _for_model(m, user)} for m in history[-12:]]
             ctx = Ctx(turn, msg, text, planner, heard,
-                      asked=asked, place=place, settled=settled, medicine=medicine, hurry=hurry)
+                      asked=asked, place=place, settled=settled, medicine=medicine, hurry=hurry, beyond=bool(beyond))
+            if note := " ".join(map(turn.phrase, beyond)):
+                yield {"type": "delta", "text": f"{note}\n\n" if text or turn.cart["items"] else note}
             async for event in graph.astream({"messages": []}, context=ctx, stream_mode="custom",
                                              config={"recursion_limit": 3 * settings.max_tool_rounds + 10}):
+                if note and event["type"] == "replace":  # what a model said is taken back, not this
+                    event = event | {"text": f"{note}\n\n{event['text']}"}
                 yield event
     finally:
         if turn:
+            if note:
+                turn.reply = f"{note}\n\n{turn.reply}".strip()
             gone = [i for i in before if i["dish_id"] not in {j["dish_id"] for j in turn.cart["items"]}]
             if gone and state.get("last_order") == ordered and turn.cart["restaurant_id"] in (place_before, None, ""):  # taken out, not ordered
                 state["taken_out"] = {"restaurant_id": place_before, "items": [{k: i[k] for k in ("dish_id", "quantity")} for i in gone]}

@@ -899,7 +899,7 @@ def test_a_higher_price_is_no_bigger_plate(auto):
     assert "no larger size" in c.say("is there a bigger portion?") and c.cart["items"] == before and auto["seen"] == []
 
 
-@pytest.mark.parametrize("text", ["my order is wrong, I got dal instead of chicken", "you sent me the wrong dish"])
+@pytest.mark.parametrize("text", ["my order is wrong, I got dal instead of chicken", "I got idli instead of dosa", "you sent me the wrong dish"])
 def test_a_wrong_order_gets_a_sorry(auto, text):
     assert "sorry" in Chat("auto").say(text).lower() and auto["seen"] == []
 

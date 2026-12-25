@@ -703,7 +703,24 @@ class RulePlanner:
         if len(picks) < least:
             return None
         self.state["offer"] = {"dish_id": picks[0][0]["id"], "quantity": 1, "replace_cart": False}
-        return self.say(key, what="; ".join(_say_dish(d, r) for d, r in picks))
+        self.listed = "; ".join(_say_dish(d, r) for d, r in picks)
+        return self.say(key, what=self.listed)
+
+    async def dish_hours(self, msg: Message) -> str | None:
+        """"Is vada pav available after 11 pm?": when the places that sell it are open."""
+        found = await self.search(replace(msg, words=[w for w in msg.words if u.is_food_word(w)], odd=[], unknown=[], quantity=None), 1, limit=3)
+        if found.get("match") != "exact" or not found.get("restaurants"):
+            return None
+        return self.say("dish_hours", what="; ".join(self.say("open_from", dish=h["dishes"][0]["name"].split(" (")[0], restaurant=h["name"], hours=h["open_hours"].replace("-", " to ")) for h in found["restaurants"]))
+
+    async def half_price(self) -> str:
+        """"What do I get for half the price?", with an order in the cart."""
+        total = self.cart["total"]
+        said = await self.top(Message(text=""), 3, least=1, max_price=total // 2)
+        if not said:
+            return self.say("none_half", total=total, half=total // 2)
+        self.state["offer"]["replace_cart"] = True
+        return self.say("half_price", total=total, half=total // 2, what=self.listed)
 
     async def hours(self) -> str | None:
         found = (await self.act("search_restaurants", {"limit": 20})).data

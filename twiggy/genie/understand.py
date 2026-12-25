@@ -113,7 +113,9 @@ _AVOID = [
     re.compile(rf"\b{_LIST}\s*-?\s*(?:free|less|allerg\w*|(?:se|ki|ka|ke)\s+allerg\w*|(?:se|ki|ka)\s+(?:problem|dikkat|reaction)|intoleran\w*|"
                rf"(?:(?:bhi|bilkul|toh|to|ekdum|zara bhi|wal[aei] ?\w*|cheez\w*)\s+)*(?:nahi|nahin|mat)|na (?:ho|daal\w*|dal\w*)|ke (?:bina|bagair)|(?:makes?|made|kills?|gives?|hurts?)\s+(?:me|my|him|her|us|them))\b"),
 ]
-_NEGATIVE = re.compile(r"\b(?:no|not|nothing|none|never|without|don'?t|can'?t|cannot|won'?t|doesn'?t|isn'?t|avoid|away|out|allerg\w*|sick|ill|react\w*|"
+# "Dal bhej do" wants dal. "Isme namak dal do" wants salt put in.
+_DAL = re.compile(r"(?<!na )(?<!mat )(?<!nahi )(?<!mein )(?<!me )(?<!isme )(?<!usme )(?<!kam )(?<!zyada )(?<!thoda )(?<!thodi )(?<!namak )(?<!mirch )\bdal\b(?! (?:do|de|du|dun|doon|dena|dein|dijiye\w*|diya|di|lo|ke|kar|na|raha|rahe)\b)")
+_NEGATIVE = re.compile(r"\b(?:no|not|nothing|none|never|without|don'?t|can'?t|cannot|won'?t|doesn'?t|isn'?t|avoid|away|out|allerg\w*|sick|ill|react\w*|nafrat|chidh|"
                        r"nahi|nahin|mat|bina)\b")
 # "why not paneer", "can't wait for prawns": the negative word says nothing about the food.
 _IDIOM = re.compile(r"\b(?:(?:won'?t|will not|doesn'?t|don'?t|refuses? to|can'?t) (?:eat|want|have|like|touch) anything (?:but|except|other than|besides)|why not|can'?t (?:wait|resist|get enough|go wrong|stop (?:thinking|dreaming) (?:about|of))|don'?t forget|no (?:idea|worries|rush|hurry|doubt|problem)|nothing (?:fancy|beats|like)|"
@@ -193,7 +195,7 @@ _MEAT = set("chicken mutton prawn crab fish egg rogan josh meat".split())
 _NOT_FOODS = re.compile(r"\b(?:not (?:a |a big |much of a )?fan of|not in the mood for|(?:don'?t|not) feel(?:ing)? like|no|not|without|avoid|skip|minus|bina|bagair|except(?: for)?|anything but|everything but|other than|apart from|"
                         r"nothing(?: too)?|excluding|instead of|(?:is|are|was) not|(?:bored|sick|tired|had enough) of|don'?t (?:want|like|eat|give me|add|include)|do not (?:want|like|eat)|(?<!who )(?<!nobody )(?:hates?|hated|dislikes?|loathes?|despises?)|(?:can'?t|cannot|can not) stand|(?:doesn'?t|does not) (?:want|like|eat)|no more)\s+"
                         r"(?:(?:any|the|a|more)\s+)?((?:[a-z]+)(?:(?:\s+|\s*,\s*)(?:or\s+|and\s+|nor\s+|no\s+)?[a-z]+){0,3})")
-_FOODS_NOT = re.compile(r"\b([a-z]+)\s+(?:(?:pasand|achh?[aei]) (?:nahi|nahin)|nahi|nahin|mat|na (?:ho|hon|daal\w*|dal\w*|de\w*)(?! toh?\b)|ke (?:bina|bagair|alawa|siva)|chhod ke|chhodkar)\b")
+_FOODS_NOT = re.compile(r"\b([a-z]+)\s+(?:(?:pasand|achh?[aei]) (?:nahi|nahin)|nahi|nahin|mat|na (?:ho|hon|daal\w*|dal\w*|de\w*)(?! toh?\b)|se (?:\w+ )?(?:nafrat|chidh)|ke (?:bina|bagair|alawa|siva)|chhod ke|chhodkar)\b")
 # Wishes no menu can confirm. They do not stop an order; they are named on every preview.
 _UNCHECKABLE = [(re.compile(rf"\b(?:{rx})\b"), name) for rx, name in [
     (r"halal", "halal"), (r"kosher", "kosher"), (r"diabet\w+|madhumeh|sugar[ -]?free|(?:no|without|less) (?:added )?sugar|(?:ko|ki) sugar (?:hai|h|ki bimari)|sugar (?:ka |ki )?(?:patient|mareez|problem)", "sugar"),
@@ -850,6 +852,8 @@ def read(text: str) -> Message:
         msg.max_total *= msg.quantity
 
     msg.words, msg.odd = _wish(rest)
+    if not any(map(is_food_word, msg.words)) and "dal" not in msg.without and _DAL.search(whole):
+        msg.words = [*msg.words, "dal"]
     for w in list(msg.without):  # "vada pav nahi khana": both words are the dish
         if (m := re.search(rf"\b([a-z]+) {re.escape(w)} (?:nahi|mat|na)\b", whole)) and stem(m[1]) in msg.words and is_food_word(stem(m[1])):
             msg.words.remove(stem(m[1]))
@@ -1110,6 +1114,7 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
             or QUESTION.search(text.lower()) or WEATHER.search(text.lower())):
         return False
     t, known = normalize(text), _PLAIN_WISH if cart_empty else _PLAIN_EDIT
+    t = re.sub(r"(?<= )x ?\d{1,2}\b", " ", t)  # "idli x4"
     if msg.min_rating:
         t = _AT_LEAST.sub(" ", t)
     if cart_empty and USUAL.search(t):
@@ -1403,6 +1408,11 @@ _WRONG = re.compile(r"\b(?:my |the |mera )?order (?:is|was|came) (?:wrong|missin
                     r"\bi (?:got|received) [a-z ]+ instead of\b")
 _COMPLAINT = re.compile(r"\b(?:food|order|khana|meal|delivery|biryani|dosa|curry)\b[^.!?]{0,30}\b(?:last time|was|were|came|arrived|tha|thi|the|yesterday)\b[^.!?]{0,20}\b(?:cold|awful|terrible|horrible|bad|stale|disgusting|pathetic|soggy|burnt|thand[ai]|kharab|gand[ai]|bekaar|basi)\b|"
                         r"\b(?:last time|yesterday|pichhl\w* baar|kal)\b[^.!?]{0,30}\b(?:cold|awful|terrible|horrible|stale|disgusting|pathetic|soggy|burnt|thand[ai]|kharab|gand[ai]|bekaar|basi)\b")
+
+
+def got_another(text: str) -> bool:
+    """"I got idli instead of chicken", and nothing after it: both dishes are of an order that is over."""
+    return bool(re.search(r"\b(?:i|we) (?:got|received|was given|were given) [a-z ]+ instead of [a-z ]+[ .!]*$", normalize(text)))
 
 
 def complains(text: str) -> bool:

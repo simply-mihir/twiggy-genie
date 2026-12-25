@@ -7,8 +7,8 @@
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 336,
-  "latency_ms_p95": 475,
+  "latency_ms_p50": 440,
+  "latency_ms_p95": 633,
   "avg_cost_usd": 0.0,
   "avg_tokens": 0,
   "fell_back_to_rules": 0,
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    432,
-    505,
-    433
+    1019,
+    572,
+    414
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    839,
-    432,
-    307
+    509,
+    688,
+    501
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    711,
-    419,
-    365
+    855,
+    590,
+    415
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,10 +334,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    523,
-    475,
-    396,
-    333
+    633,
+    674,
+    449,
+    469
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -463,8 +463,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    278,
-    371
+    374,
+    483
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -538,8 +538,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    305,
-    380
+    420,
+    478
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    335,
-    356
+    454,
+    443
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -682,9 +682,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    377,
-    371,
-    409
+    445,
+    469,
+    454
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -769,8 +769,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    324,
-    435
+    401,
+    513
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -837,8 +837,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    375,
-    331
+    441,
+    426
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -905,8 +905,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    405,
-    322
+    465,
+    390
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -973,9 +973,9 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    326,
-    338,
-    317
+    357,
+    361,
+    410
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1073,9 +1073,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    297,
-    376,
-    292
+    335,
+    440,
+    396
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1145,9 +1145,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    231,
-    426,
-    265
+    283,
+    514,
+    367
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1217,10 +1217,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    269,
-    352,
-    346,
-    354
+    320,
+    437,
+    475,
+    474
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1328,8 +1328,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    337,
-    316
+    475,
+    399
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1393,8 +1393,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    404,
-    277
+    533,
+    394
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1462,7 +1462,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    376
+    501
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1497,9 +1497,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    234,
-    320,
-    328
+    307,
+    418,
+    477
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1571,9 +1571,9 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    280,
-    393,
-    300
+    365,
+    536,
+    404
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1649,9 +1649,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    305,
-    363,
-    279
+    403,
+    500,
+    354
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1718,8 +1718,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    404,
-    305
+    565,
+    419
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1781,8 +1781,8 @@
    "fell_back": false,
    "tool_calls": 4,
    "latency_ms": [
-    212,
-    375
+    267,
+    495
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1835,8 +1835,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    274,
-    307
+    308,
+    425
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1891,10 +1891,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    288,
-    293,
-    280,
-    392
+    341,
+    384,
+    415,
+    551
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1968,7 +1968,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_2c009d9cdd3347ef9cf62b92efd1384f"
+        "order_id": "ord_a9011b2214444f44af128d535dad56ef"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -1988,10 +1988,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    314,
-    278,
-    314,
-    367
+    423,
+    350,
+    447,
+    516
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2097,7 +2097,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    175
+    239
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2122,10 +2122,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    253,
-    385,
-    320,
-    388
+    368,
+    530,
+    534,
+    336
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2240,10 +2240,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    310,
-    369,
-    282,
-    445
+    447,
+    577,
+    315,
+    333
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2347,8 +2347,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    308,
-    400
+    495,
+    320
    ],
    "cost_usd": 0.0,
    "tokens": 0,

@@ -1,6 +1,8 @@
 """What an audit of 48 new chats got wrong on 25 December: false facts, orders misread, and messages that are not about a dish."""
 
 import json
+import re
+import time
 from pathlib import Path
 
 import pytest
@@ -774,3 +776,118 @@ def test_which_is_lighter_leaves_the_order_alone(auto):
 def test_what_is_no_such_question(text):
     from twiggy.genie import asides
     assert asides.which_feels(text) is None
+
+
+# --- 20 more new chats, 11 with a flaw ---
+
+@pytest.mark.parametrize("text,says,dish,qty", [
+    ("idli sambar x4 and split the bill between 2", "can't split a bill", "Idli Sambar", 4),
+    ("one dosa for now and remind me to order dinner at 8", "can't set reminders", "Masala Dosa", 1),
+    ("send dosa to my neighbour as a surprise, don't tell them who sent it", "your own saved address", "Masala Dosa", 1)])
+def test_what_nobody_here_can_do_is_said_and_the_rest_is_done(auto, text, says, dish, qty):
+    """It passed over that part, and they would have counted on it."""
+    c = Chat("auto")
+    reply = c.say(text)
+    [line] = c.cart["items"]
+    assert reply.index(says) < reply.index("Shall I place this order?") and dish in line["name"] and line["quantity"] == qty and c.orders == [] and not auto["seen"]
+
+
+def test_it_is_said_even_when_a_model_writes_the_rest(fake_llm):
+    c = Chat("llm")
+    fake_llm["script"] = ["I have added a dosa.", "What would you like?"]  # the first is taken back: nothing was added
+    reply = c.say("something cosy for a long evening, and remind me to call mom")
+    assert reply.startswith("I can't set reminders") and "I have added" not in reply
+    assert not any("remind" in str(m.get("content")) for r in fake_llm["seen"] for m in r["messages"] if m["role"] == "user")
+
+
+def test_the_rider_cannot_be_reached(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    assert "can't reach the rider" in (reply := c.say("tell the rider to call me")) and "Shall I place this order?" in reply
+    c.say("yes")
+    assert len(c.orders) == 1 and "can't reach the rider" in c.say("rider ka number do")
+    assert "cancel my order" in c.say("undo that") and c.orders[0]["status"] != "CANCELLED" and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["remind me what I ordered", "split it into two dishes", "where is the rider?", "biryani for the neighbourhood party"])
+def test_what_only_sounds_like_it(text):
+    from twiggy.genie import asides
+    assert asides.beyond(text) == ([], text)
+
+
+def test_the_request_after_it_is_kept():
+    from twiggy.genie import asides
+    assert asides.beyond("please ask the driver to hurry, and add a vada") == (["no_rider"], "add a vada")
+    assert asides.beyond("remind me at 9 and send 2 dosas") == (["no_reminder"], "send 2 dosas")
+
+
+def test_a_long_message_is_read_quickly():
+    """One pattern took a fifth of a second on 240 commas, and the cube of that on more."""
+    from twiggy.genie import asides
+    for text in (", . ; " * 330, "and " * 500, "remind me " * 200, "tell the rider and " * 105):
+        start = time.process_time()
+        asides.beyond(text)
+        assert time.process_time() - start < 0.2
+
+
+def test_nothing_to_undo(auto):
+    """It offered a butter chicken."""
+    assert "nothing to undo" in (reply := Chat("auto").say("undo that")) and "₹" not in reply and not auto["seen"]
+
+
+def test_hours_of_the_places_that_sell_it(auto):
+    """"I don't know if it is available after 11", when every place tells its hours."""
+    c = Chat("auto", city="Mumbai")
+    reply = c.say("is vada pav available after 11 pm?")
+    assert "Vada Pav at" in reply and re.search(r"open \d\d:\d\d to \d\d:\d\d", reply) and "right now" in reply and not c.cart["items"] and not auto["seen"]
+
+
+def test_half_the_price_is_half(auto):
+    """It listed the dish at the full price, and said that nothing costs half."""
+    c = Chat("auto", city="Delhi", diet="nonveg")
+    c.say("butter chicken")
+    full = c.cart["total"]
+    reply = c.say("hmm that is too costly, what do I get for half the price")
+    prices = [int(p) for p in re.findall(r"\(₹(\d+)", reply)]
+    assert prices and all(p <= full // 2 for p in prices) and c.cart["total"] == full
+    c.say("yes")
+    assert c.cart["total"] == prices[0] and len(c.cart["items"]) == 1 and c.orders == [] and not auto["seen"]
+
+
+def test_the_fish_is_taken_out_of_what_was_offered(auto):
+    """With nothing in the cart it said so, and offered the fish again."""
+    c = Chat("auto", city="Chennai", diet="nonveg")
+    assert "Fish Fry" in c.say("fish curry")
+    reply = c.say("remove the fish")
+    assert "Fish" not in reply and "Shall I" in reply and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["mujhe paneer se nafrat hai, dal hi bhej do", "paneer se nafrat hai"])
+def test_disliking_paneer_is_no_dairy_allergy(text):
+    m = understand.read(text)
+    assert m.without == ["paneer"] and not m.allergens and not m.maybe
+
+
+def test_dal_the_dish_and_dal_the_verb():
+    for text in ("send dal", "dal bhej do", "I want dal", "dal hi bhej do"):
+        assert understand.read(text).words == ["dal"], text
+    assert understand.read("no dal please").words == [] and understand.read("no dal please").without == ["dal"]
+    for text in ("namak kam dal do", "isme mirch mat dal", "thoda paneer dal do", "cart mein dal do"):
+        assert "dal" not in understand.read(text).words, text
+
+
+def test_how_many_it_serves(auto):
+    """It did not catch what to change."""
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    assert "doesn't say how many people" in c.say("how many people does the chicken biryani serve?")
+    c.say("biryani")
+    assert 'say "make it 2"' in c.say("is that enough for 2 people?") and c.cart["items"][0]["quantity"] == 1
+    c.say("make it 2")
+    assert "make it" not in c.say("enough for 2?") and c.cart["items"][0]["quantity"] == 2 and not auto["seen"]
+
+
+def test_no_menu_tells_a_colour(auto):
+    """It put a gulab jamun in the cart for the child's meal, and said nothing about green."""
+    c = Chat("auto", city="Pune")
+    reply = c.say("my kid refuses anything green, what can he eat?")
+    assert "what colour a dish is" in reply and reply.count("₹") == 3 and "Gulab" not in reply and not c.cart["items"] and not auto["seen"]
