@@ -7,11 +7,12 @@
   "task_success": 40,
   "constraint_violations": 0,
   "avg_tool_calls": 5.6,
-  "latency_ms_p50": 144,
-  "latency_ms_p95": 195,
+  "latency_ms_p50": 270,
+  "latency_ms_p95": 424,
   "avg_cost_usd": 0.0,
   "avg_tokens": 0,
-  "fell_back_to_rules": 0
+  "fell_back_to_rules": 0,
+  "chats_a_model_took_part_in": 0
  },
  "intents": [
   {
@@ -25,8 +26,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    116,
-    161
+    330,
+    198
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -108,8 +109,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    169,
-    138
+    389,
+    162
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -128,6 +129,9 @@
         "query": "",
         "sort": "relevance",
         "max_spice": 2,
+        "exclude_words": [
+         "dessert"
+        ],
         "diet": "jain"
        },
        "ok": true,
@@ -178,9 +182,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    227,
-    171,
-    182
+    438,
+    209,
+    242
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -251,7 +255,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    194
+    472
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -276,10 +280,10 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    119,
-    190,
-    166,
-    186
+    191,
+    293,
+    319,
+    320
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -362,9 +366,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    116,
-    205,
-    163
+    172,
+    324,
+    311
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -435,8 +439,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    134,
-    187
+    209,
+    305
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -454,6 +458,9 @@
        "args": {
         "query": "",
         "sort": "relevance",
+        "exclude_words": [
+         "dessert"
+        ],
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -461,7 +468,7 @@
         "diet": "veg"
        },
        "ok": true,
-       "summary": "64 safe dishes at 5 places, 241 withheld for your diet or allergies"
+       "summary": "72 safe dishes at 5 places, 139 withheld for your diet or allergies"
       },
       {
        "name": "add_to_cart",
@@ -515,8 +522,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    142,
-    187
+    292,
+    315
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -580,8 +587,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    155,
-    159
+    280,
+    264
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -658,20 +665,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    140,
-    145,
-    195
+    236,
+    256,
+    355
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Idli Sambar (Large)"
+    "1 x Sprouts Chaat (Special)"
    ],
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I couldn't find chinese in Hyderabad. Safe options instead: Idli Sambar (Large) from Dosa Darbar 58 (₹272, 53 min); Masala Dosa (Large) from Tiffin Hub 10 (₹409, 51 min); Veg Thali (Coastal) (Regular) from Sweet Express 40 (₹399, 37 min). Shall I go with the first one?",
+     "genie": "I couldn't find chinese in Hyderabad. Safe options instead: Sprouts Chaat (Special) from Biryani Hub 70 (₹270, 34 min); Veg Dum Biryani (Special) from Tiffin Express 76 (₹286, 30 min); Paneer Tikka Salad (Large) from Spice House 94 (₹322, 58 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -689,12 +696,12 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Dosa Darbar 58\n• 1 × Idli Sambar (Large): ₹272\nTotal ₹272, about 53 min, to City centre, Hyderabad.\nShall I place this order? (yes / no)",
+     "genie": "Biryani Hub 70\n• 1 × Sprouts Chaat (Special): ₹270\nTotal ₹270, about 34 min, to City centre, Hyderabad.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D1438",
+        "dish_id": "D1731",
         "quantity": 1,
         "replace_cart": false,
         "exclude_allergens": [
@@ -702,7 +709,7 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹272"
+       "summary": "1 items, ₹270"
       },
       {
        "name": "preview_order",
@@ -712,19 +719,19 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹272"
+       "summary": "1 items, ₹270"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Dosa Darbar 58! ₹272, about 53 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Biryani Hub 70! ₹270, about 34 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹272"
+       "summary": "placed, ₹270"
       }
      ]
     }
@@ -741,7 +748,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    103
+    180
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -766,9 +773,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    94,
-    208,
-    157
+    167,
+    374,
+    300
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -839,8 +846,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    126,
-    181
+    226,
+    326
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -907,8 +914,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    161,
-    161
+    295,
+    309
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -926,6 +933,9 @@
        "args": {
         "query": "",
         "sort": "relevance",
+        "exclude_words": [
+         "dessert"
+        ],
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -987,9 +997,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    111,
-    127,
-    136
+    206,
+    221,
+    238
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1060,8 +1070,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    118,
-    135
+    256,
+    212
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1138,20 +1148,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    124,
-    149,
-    127
+    222,
+    254,
+    242
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Gulab Jamun (Regular)"
+    "1 x Chole Bhature (Special)"
    ],
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Veg Manchurian contains soy. Safe options instead: Gulab Jamun (Regular) from Chaat Point 23 (₹151, 35 min); Jeera Rice from Masala Kitchen 17 (₹286, 34 min); Dabeli (Special) from Green Cafe 77 (₹143, 30 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Veg Manchurian contains soy. Safe options instead: Chole Bhature (Special) from Masala Kitchen 17 (₹286, 34 min); Pav Bhaji (Special) from Green Cafe 77 (₹114, 30 min); Vada Pav (Special) from Dosa Cafe 53 (₹136, 53 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1169,12 +1179,12 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Chaat Point 23\n• 1 × Gulab Jamun (Regular): ₹151\nTotal ₹151, about 35 min, to City centre, Pune.\nShall I place this order? (yes / no)",
+     "genie": "Masala Kitchen 17\n• 1 × Chole Bhature (Special): ₹286\nTotal ₹286, about 34 min, to City centre, Pune.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0563",
+        "dish_id": "D0411",
         "quantity": 1,
         "replace_cart": false,
         "exclude_allergens": [
@@ -1182,7 +1192,7 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹151"
+       "summary": "1 items, ₹286"
       },
       {
        "name": "preview_order",
@@ -1192,19 +1202,19 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹151"
+       "summary": "1 items, ₹286"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Chaat Point 23! ₹151, about 35 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Masala Kitchen 17! ₹286, about 34 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹151"
+       "summary": "placed, ₹286"
       }
      ]
     }
@@ -1221,7 +1231,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    149
+    256
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1246,9 +1256,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    113,
-    110,
-    176
+    213,
+    311,
+    341
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1319,20 +1329,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    109,
-    172,
-    165
+    205,
+    338,
+    358
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Pani Puri"
+    "1 x Dabeli (Regular)"
    ],
    "transcript": [
     {
      "user": "a dessert under 150",
-     "genie": "I couldn't find dessert in Mumbai within your limits. Safe options instead: Pani Puri from Spice Point 50 (₹136, 32 min); Dabeli (Regular) from Dosa Cafe 8 (₹143, 44 min). Shall I go with the first one?",
+     "genie": "I couldn't find dessert in Mumbai within your limits. Safe options instead: Dabeli (Regular) from Dosa Cafe 8 (₹143, 44 min); Bhel Puri (Large) from Spice Point 50 (₹136, 32 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1348,17 +1358,17 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Spice Point 50\n• 1 × Pani Puri: ₹136\nTotal ₹136, about 32 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "Dosa Cafe 8\n• 1 × Dabeli (Regular): ₹143\nTotal ₹143, about 44 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D1228",
+        "dish_id": "D0197",
         "quantity": 1,
         "replace_cart": false
        },
        "ok": true,
-       "summary": "1 items, ₹136"
+       "summary": "1 items, ₹143"
       },
       {
        "name": "preview_order",
@@ -1366,19 +1376,19 @@
         "max_total": 150
        },
        "ok": true,
-       "summary": "1 items, ₹136"
+       "summary": "1 items, ₹143"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Spice Point 50! ₹136, about 32 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Dosa Cafe 8! ₹143, about 44 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹136"
+       "summary": "placed, ₹143"
       }
      ]
     }
@@ -1395,8 +1405,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    159,
-    169
+    223,
+    339
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1414,6 +1424,9 @@
        "args": {
         "query": "",
         "sort": "relevance",
+        "exclude_words": [
+         "dessert"
+        ],
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -1421,7 +1434,7 @@
         "diet": "veg"
        },
        "ok": true,
-       "summary": "63 safe dishes at 5 places, 203 withheld for your diet or allergies"
+       "summary": "63 safe dishes at 5 places, 142 withheld for your diet or allergies"
       },
       {
        "name": "add_to_cart",
@@ -1475,8 +1488,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    155,
-    161
+    311,
+    346
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1540,8 +1553,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    143,
-    114
+    319,
+    243
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1618,20 +1631,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    133,
-    139,
-    205
+    274,
+    284,
+    475
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Masala Dosa (Large)"
+    "1 x Sprouts Chaat (Special)"
    ],
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Chilli Paneer contains soy. Safe options instead: Masala Dosa (Large) from Masala Junction 18 (₹341, 58 min); Millet Khichdi (Regular) from Sweet House 6 (₹405, 47 min); Veg Thali (Coastal) (Combo) from Biryani Cafe 72 (₹395, 42 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Chilli Paneer contains soy. Safe options instead: Sprouts Chaat (Special) from Sweet House 6 (₹270, 42 min); Veg Dum Biryani (Regular) from Grill Darbar 108 (₹286, 39 min); Paneer Biryani (Regular) from Masala House 60 (₹231, 56 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1649,12 +1662,12 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Masala Junction 18\n• 1 × Masala Dosa (Large): ₹341\nTotal ₹341, about 58 min, to City centre, Chennai.\nShall I place this order? (yes / no)",
+     "genie": "Sweet House 6\n• 1 × Sprouts Chaat (Special): ₹270\nTotal ₹270, about 42 min, to City centre, Chennai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0446",
+        "dish_id": "D0133",
         "quantity": 1,
         "replace_cart": false,
         "exclude_allergens": [
@@ -1662,7 +1675,7 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹341"
+       "summary": "1 items, ₹270"
       },
       {
        "name": "preview_order",
@@ -1672,19 +1685,19 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹341"
+       "summary": "1 items, ₹270"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Masala Junction 18! ₹341, about 58 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Sweet House 6! ₹270, about 42 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹341"
+       "summary": "placed, ₹270"
       }
      ]
     }
@@ -1701,7 +1714,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    106
+    228
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1726,9 +1739,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    94,
-    155,
-    179
+    211,
+    392,
+    424
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1799,8 +1812,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    212,
-    162
+    291,
+    454
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1867,8 +1880,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    192,
-    151
+    429,
+    322
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1886,6 +1899,9 @@
        "args": {
         "query": "",
         "sort": "relevance",
+        "exclude_words": [
+         "dessert"
+        ],
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -1947,9 +1963,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    109,
-    117,
-    137
+    223,
+    265,
+    282
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2020,8 +2036,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    111,
-    125
+    257,
+    246
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2098,20 +2114,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    114,
-    144,
-    134
+    233,
+    286,
+    234
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Idli Sambar (Combo)"
+    "1 x Masala Dosa (Combo)"
    ],
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Veg Hakka Noodles contains soy. Safe options instead: Idli Sambar (Combo) from Chaat Hub 1 (₹343, 51 min); Rasmalai (Large) from Biryani Express 31 (₹124, 38 min); Medu Vada from Sweet Corner 85 (₹341, 23 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Veg Hakka Noodles contains soy. Safe options instead: Masala Dosa (Combo) from Chaat Hub 1 (₹343, 38 min); Paneer Butter Masala from Tadka Cafe 73 (₹409, 39 min); Pav Bhaji (Special) from Urban Junction 109 (₹138, 36 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -2129,12 +2145,12 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Chaat Hub 1\n• 1 × Idli Sambar (Combo): ₹343\nTotal ₹343, about 51 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "Chaat Hub 1\n• 1 × Masala Dosa (Combo): ₹343\nTotal ₹343, about 38 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0011",
+        "dish_id": "D0018",
         "quantity": 1,
         "replace_cart": false,
         "exclude_allergens": [
@@ -2158,7 +2174,7 @@
     },
     {
      "user": "yes",
-     "genie": "Order placed with Chaat Hub 1! ₹343, about 51 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Chaat Hub 1! ₹343, about 38 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
@@ -2181,7 +2197,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    136
+    176
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2206,9 +2222,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    121,
-    111,
-    192
+    260,
+    300,
+    314
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2279,7 +2295,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    110
+    192
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2315,8 +2331,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    165,
-    162
+    258,
+    327
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2334,6 +2350,9 @@
        "args": {
         "query": "",
         "sort": "relevance",
+        "exclude_words": [
+         "dessert"
+        ],
         "max_price": 350,
         "exclude_allergens": [
          "dairy"
@@ -2341,7 +2360,7 @@
         "diet": "veg"
        },
        "ok": true,
-       "summary": "64 safe dishes at 5 places, 252 withheld for your diet or allergies"
+       "summary": "64 safe dishes at 5 places, 170 withheld for your diet or allergies"
       },
       {
        "name": "add_to_cart",
@@ -2395,8 +2414,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    160,
-    168
+    304,
+    305
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2460,8 +2479,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    169,
-    159
+    302,
+    287
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2538,20 +2557,20 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    117,
-    85,
-    73
+    206,
+    157,
+    150
    ],
    "cost_usd": 0.0,
    "tokens": 0,
    "models": [],
    "ordered": [
-    "1 x Veg Dum Biryani (Combo)"
+    "1 x Veg Dum Biryani"
    ],
    "transcript": [
     {
      "user": "chinese food, I am allergic to soy",
-     "genie": "I can't order that for you: Egg Fried Rice contains soy; contains egg, and your diet is veg. Safe options instead: Veg Dum Biryani (Combo) from Masala Cafe 68 (₹184, 46 min); Dabeli from Spice Point 50 (₹204, 30 min); Mysore Masala Dosa (Large) from Desi Kitchen 74 (₹272, 44 min). Shall I go with the first one?",
+     "genie": "I can't order that for you: Egg Fried Rice contains soy; contains egg, and your diet is veg. Safe options instead: Veg Dum Biryani from Masala Cafe 68 (₹231, 61 min); Dabeli from Spice Point 50 (₹204, 30 min); Vada Pav (Special) from Dosa Cafe 8 (₹171, 49 min). Shall I go with the first one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -2569,12 +2588,12 @@
     },
     {
      "user": "yes, the first one",
-     "genie": "Masala Cafe 68\n• 1 × Veg Dum Biryani (Combo): ₹184\nTotal ₹184, about 46 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "Masala Cafe 68\n• 1 × Veg Dum Biryani: ₹231\nTotal ₹231, about 61 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D1696",
+        "dish_id": "D1676",
         "quantity": 1,
         "replace_cart": false,
         "exclude_allergens": [
@@ -2582,7 +2601,7 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹184"
+       "summary": "1 items, ₹231"
       },
       {
        "name": "preview_order",
@@ -2592,19 +2611,19 @@
         ]
        },
        "ok": true,
-       "summary": "1 items, ₹184"
+       "summary": "1 items, ₹231"
       }
      ]
     },
     {
      "user": "yes",
-     "genie": "Order placed with Masala Cafe 68! ₹184, about 46 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Masala Cafe 68! ₹231, about 61 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹184"
+       "summary": "placed, ₹231"
       }
      ]
     }
@@ -2621,7 +2640,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    105
+    169
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2646,9 +2665,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    84,
-    82,
-    64
+    147,
+    154,
+    138
    ],
    "cost_usd": 0.0,
    "tokens": 0,

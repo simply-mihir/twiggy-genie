@@ -114,7 +114,8 @@ def search_restaurants(
     exclude_allergens: Avoid = None,
     min_price: Annotated[int | None, Field(ge=0)] = None,
     max_price: Annotated[int | None, Field(ge=0, description="Highest price of one dish, in rupees")] = None,
-    min_rating: Annotated[float | None, Field(ge=0, le=5)] = None,
+    min_rating: Annotated[float | None, Field(ge=0, le=5, description="Lowest rating of the restaurant")] = None,
+    min_dish_rating: Annotated[float | None, Field(ge=0, le=5, description="Lowest rating of the dish itself, for 'a biryani rated above 4.5'")] = None,
     max_eta_minutes: Annotated[int | None, Field(ge=1, description="Prep plus travel time")] = None,
     min_spice: Annotated[int | None, Field(ge=0, le=5, description="Use 3 for 'spicy'")] = None,
     max_spice: Annotated[int | None, Field(ge=0, le=5, description="Use 1 for 'mild'")] = None,
@@ -126,7 +127,7 @@ def search_restaurants(
     """Find open restaurants in the user's city with dishes that fit. Unsafe dishes are left out and counted."""
     return catalog.search(
         _user(), query=query, cuisine=cuisine, veg_only=veg_only, diet=diet, exclude_allergens=_avoid(exclude_allergens),
-        min_price=min_price, max_price=max_price, min_rating=min_rating, max_eta_minutes=max_eta_minutes,
+        min_price=min_price, max_price=max_price, min_rating=min_rating, min_dish_rating=min_dish_rating, max_eta_minutes=max_eta_minutes,
         min_spice=min_spice, max_spice=max_spice, exclude_words=exclude_words, sort=sort, limit=limit)
 
 

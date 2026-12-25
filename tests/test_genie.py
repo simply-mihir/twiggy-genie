@@ -5,6 +5,7 @@ import json
 import socket
 import threading
 import time
+from types import SimpleNamespace
 
 import httpx2
 import openai
@@ -659,8 +660,8 @@ def test_a_dish_offered_without_its_size_can_be_picked():
 def test_a_reason_must_fit_the_dish(why, spice, kept):
     from twiggy.genie import host, understand
     text = "I had a long day, something nice"
-    c = host.Ctx(None, understand.read(text), text, "llm", [])
-    assert (host._reason(c, {"function": {"arguments": json.dumps({"why": why})}}, {"spice_level": spice}) != "") == kept
+    c = host.Ctx(SimpleNamespace(dishes={}, cart={"items": []}), understand.read(text), text, "llm", [])
+    assert (host._reason(c, {"function": {"arguments": json.dumps({"why": why})}}, {"name": "Masala Dosa", "spice_level": spice}) != "") == kept
 
 
 def test_added_without_an_i_is_a_claim_too(fake_llm):

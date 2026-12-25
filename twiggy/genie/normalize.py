@@ -164,6 +164,7 @@ def normalize(text: str) -> str:
     t = re.sub(r"\b(?:my )?(?:mom|mum|mommy|mummy|mother|maa|ma|grandma|nani|dadi)'?s? (?:cooking|home cooking|ke haath ka(?: khana)?)\b", "home food", t)
     t = re.sub(r"\bfrom the (?:sea|ocean)\b", "seafood", t)
     t = re.sub(r"\b(?:whatever|whichever|anything that|jo bhi) (?:is |has )?(?:the )?(?:rated (?:the )?(?:highest|best)|(?:highest|best|top)[ -]?rat(?:ed|ing))\b", "something", t)
+    t = re.sub(r"\b(?:take|leave|keep) (?:the |any |all )?([a-z]+) out\b(?! of)", r"without \1", t)  # "but take the egg out"
     t = re.sub(r"\bnot (?:with )?(?!that|this|it|the|again|you|me|now)([a-z]+) again\b", r"anything but \1", t)  # "surprise me, but not paneer again": tired of it, not allergic
     t = re.sub(r"^(?:i |we )?(?:just |already )?(?:had|ate) ([a-z ]+?) (?:for (?:breakfast|lunch|dinner)|yesterday|today|last night|this morning)[ ,]*(?:so |and |but )*(?:not that|no more of that|something else|anything else)\b",
                r"something, not \1", t)

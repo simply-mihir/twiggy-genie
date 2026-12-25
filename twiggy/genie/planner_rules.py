@@ -6,6 +6,7 @@ baseline for CI and the evals.
 
 import itertools
 import re
+from collections import Counter
 from dataclasses import replace
 
 from ..services.catalog import answers_to, left_out, tokens
@@ -202,15 +203,23 @@ class RulePlanner:
     async def _compare(self, msg: Message) -> str | None:
         """Which of two is better: by rating, then by price. That is what the menu can tell."""
         sides, picks = u.compared(msg.text, msg), []
+        if u.HEAT_OF_TWO.search(normalize(msg.text)):
+            msg = replace(msg, min_spice=None, max_spice=None)  # "which is less spicy?" asks, it does not ask for mild
         for words in sides if not self.cart["items"] else []:
-            found = await self.search(replace(msg, words=words, quantity=None), 1, limit=2 if len(sides) == 1 else 1)
+            more = [w for s in sides if set(words) < set(s) for w in s if w not in words]  # a Mysore masala dosa is no answer to "masala dosa" here
+            found = await self.search(replace(msg, words=words, quantity=None, without=[*msg.without, *more]), 1, limit=2 if len(sides) == 1 else 1)
             if found["match"] == "exact":
                 picks += [(h["dishes"][0], h["name"]) for h in found.get("restaurants", [])]
         if len(picks) != 2:
             return None
         (a, at), (b, bt) = sorted(picks, key=lambda p: (-p[0]["rating"], p[0]["price"]))
+        heat = u.HEAT_OF_TWO.search(normalize(msg.text))
+        if heat and a["spice_level"] != b["spice_level"]:
+            (a, at), (b, bt) = sorted(picks, key=lambda p: p[0]["spice_level"], reverse=bool(heat["more"]))
         self.state["offer"] = {"dish_id": a["id"], "quantity": msg.quantity or 1, "replace_cart": False}
         facts = "; ".join(self.say("compare_line", what=d["name"], place=p, rating=d["rating"], spice=d["spice_level"], price=d["price"], eta=d["eta_minutes"]) for d, p in ((a, at), (b, bt)))
+        if heat and a["spice_level"] != b["spice_level"]:
+            return self.say("compare_hot" if heat["more"] else "compare_mild", what=a["name"], facts=facts)
         return self.say("compare" if a["rating"] > b["rating"] else "compare_even", what=a["name"], facts=facts)
 
     async def facts(self, msg: Message) -> str:
@@ -220,14 +229,14 @@ class RulePlanner:
             return f"{self.say('sorry_past')} {self._offer(found['restaurants'], 1) if found.get('restaurants') else self.say('ask_dish')}"
         if sort := u.extreme(msg.text):
             food = [w for w in msg.words if u.is_food_word(w)]
-            for heat in (5, 4, 3) if sort == "spice_high" else (None,):
-                wish = replace(msg, words=food, unknown=[], quantity=None, min_spice=heat)
-                found = await self.search(wish, 1, sort="rating" if heat else sort, limit=1 if sort == "rating_low" else 3)
+            for heat in (5, 4, 3) if sort == "spice_high" else (0, 1, 2, 3, 5) if sort == "spice_low" else (None,):
+                wish = replace(msg, words=food, unknown=[], quantity=None, min_spice=heat if sort == "spice_high" else None, max_spice=heat if sort == "spice_low" else None)
+                found = await self.search(wish, 1, sort="rating" if heat is not None else sort, limit=1 if sort == "rating_low" else 3)
                 if found.get("restaurants") and found["match"] == "exact":
                     break
             if found.get("restaurants") and found["match"] == "exact":
                 picks = [(h["dishes"][0], h["name"]) for h in found["restaurants"]]
-                what = "; ".join(f"{_say_dish(d, r)}{self.say('rated', rating=d['rating']) if sort == 'rating_low' else self.say('heat', spice=d['spice_level']) if sort == 'spice_high' else ''}" for d, r in picks)
+                what = "; ".join(f"{_say_dish(d, r)}{self.say('rated', rating=d['rating']) if sort == 'rating_low' else self.say('heat', spice=d['spice_level']) if sort.startswith('spice') else ''}" for d, r in picks)
                 if sort == "rating_low" or self.cart["items"]:
                     return self.say(sort, what=what)
                 self.state["offer"] = {"dish_id": picks[0][0]["id"], "quantity": 1, "replace_cart": False}
@@ -494,6 +503,90 @@ class RulePlanner:
         self.state["offer"] = {"dish_id": anywhere[0]["dish_id"], "quantity": msg.quantity or 1, "replace_cart": False}
         return self.say("usual_not_there", place=name, what=anywhere[0]["name"])
 
+    async def again(self) -> str | None:
+        """"Order it again": the last order as it was, even one called off. What they can no longer have is left out, and named."""
+        last = await self.act("track_order", {})
+        if not last.ok or not last.data.get("items"):
+            return self.say("no_past")
+        had, left = [], []
+        for i in last.data["items"]:
+            r = await self.act("add_to_cart", {"dish_id": i["dish_id"], "quantity": i["quantity"]})
+            (had if r.ok else left).append(f"{i['quantity']} × {i['name']}")
+        if not had:
+            return self.say("again_none")
+        return self.say("again", restaurant=last.data["restaurant_name"], what=", ".join(had)) + (f" {self.say('again_part', what=', '.join(left))}" if left else "")
+
+    async def nth(self, msg: Message, n: int, by: str, add: bool = True) -> str | None:
+        """"The second cheapest thing": counted by price, rating or time, where equals share a place."""
+        food = [w for w in msg.words if u.is_food_word(w)]
+        look, bound = replace(msg, words=food, unknown=[], quantity=None, text=" ".join(food)), {}
+        found = await self.search(look, 1, sort=by, limit=20)
+        for _ in range(n if by.startswith("price") else 0):  # a search shows three dishes a place, so step from one price to the next
+            if hits := found.get("restaurants"):
+                at = hits[0]["dishes"][0]["price"]
+                bound = {"min_price": at + 1} if by == "price" else {"max_price": at - 1}
+                found = await self.search(look, 1, sort=by, limit=20, **bound)
+        n = 0 if bound else n
+        if not found.get("restaurants") or found["match"] != "exact":
+            return None
+        key = {"price": "price", "price_high": "price", "rating": "rating", "eta": "eta_minutes"}[by]
+        dishes = [(d, h["name"]) for h in found["restaurants"] for d in h["dishes"]]
+        steps = sorted({d[key] for d, _ in dishes}, reverse=by in ("price_high", "rating"))
+        if len(steps) <= n:
+            return None
+        d, place = min(((d, p) for d, p in dishes if d[key] == steps[n]), key=lambda x: (-x[0]["rating"], x[0]["price"]))
+        said = self.say("nth", by=self.say("by_price" if key == "price" else f"by_{by}"), what="{}", restaurant=place)
+        if add:
+            return await self._add(d, msg.quantity or 1, said)
+        self.state["offer"] = {"dish_id": d["id"], "quantity": 1, "replace_cart": False}
+        return f"{said.format(_say_dish(d))} {self.say('shall_i_add', what=d['name'])}"
+
+    async def halves(self, msg: Message, veg: int, meat: int) -> str | None:
+        """"Half veg half non veg": one restaurant, one dish of each kind, and as many as there are people."""
+        food = [w for w in msg.words if u.is_food_word(w) and w not in u._MEAT]
+        look = replace(msg, words=food, unknown=[], odd=[], quantity=None, dish_diet=None)
+        found = await self.search(look, veg + meat, limit=20, exclude_words=[*msg.without, "dessert"])
+        for h in found.get("restaurants", [])[:6] if found.get("match") == "exact" else []:
+            menu = (await self.act("get_menu", {"restaurant_id": h["id"], "only_safe": True})).data
+            fits = sorted((d for d in menu["dishes"] if wanted(look, d, menu["restaurant"]["cuisine"]) and not left_out(d["name"], ["dessert"])
+                           and d["price"] * (veg + meat) <= (self.limits.max_total or 10**9)), key=lambda d: (-d["rating"], d["price"]))
+            pair = [next((d for d in fits if (d["veg_type"] == "nonveg") == want), None) for want in (False, True)]
+            if all(pair):
+                for d, n in zip(pair, (veg, meat), strict=True):
+                    if not (r := await self.act("add_to_cart", {"dish_id": d["id"], "quantity": n})).ok:
+                        return r.message
+                return self.say("halves", restaurant=h["name"], veg=f"{veg} × {pair[0]['name']}", meat=f"{meat} × {pair[1]['name']}")
+        return None
+
+    async def trim(self, limit: int) -> str | None:
+        """"Reduce so it stays below 1000": the same dishes, fewer of them. None if even one of each is too much."""
+        lines = [dict(i) for i in self.cart["items"]]
+        cost = lambda: sum(i["unit_price"] * i["quantity"] for i in lines)  # noqa: E731
+        if cost() <= limit or sum(i["unit_price"] for i in lines) > limit:
+            return None
+        while cost() > limit:
+            max((i for i in lines if i["quantity"] > 1), key=lambda i: (i["quantity"], i["unit_price"]))["quantity"] -= 1
+        for i, old in zip(lines, self.cart["items"], strict=True):
+            if i["quantity"] != old["quantity"]:
+                await self.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": i["quantity"]})
+        return self.say("trimmed", limit=limit, what=", ".join(f"{i['quantity']} × {i['name']}" for i in lines))
+
+    async def places(self, rated: float | None = None) -> str | None:
+        """"Restaurants near me": the nearest that are open and have something for them."""
+        found = (await self.act("search_restaurants", {"sort": "eta", "limit": 20, "min_rating": rated})).data
+        near = sorted(found.get("restaurants", []), key=lambda h: (h["travel_minutes"], -h["rating"]))[:5]
+        if not near:
+            return None
+        self.state["places"] = [h["name"] for h in near]
+        return self.say("places", what="; ".join(f"{h['name']} ({h['cuisine']}, rated {h['rating']}, {h['travel_minutes']} min away)" for h in near))
+
+    async def hours(self) -> str | None:
+        found = (await self.act("search_restaurants", {"limit": 20})).data
+        kept = Counter(h["open_hours"] for h in found.get("restaurants", []))
+        if not kept:
+            return None
+        return self.say("hours", city=self.user.city, hours=(" ya " if self.hinglish else " or ").join(h.replace("-", " to ") for h, _ in kept.most_common(3)))
+
     async def _add(self, dish: dict, qty: int, text: str) -> str:
         r = await self.act("add_to_cart", {"dish_id": dish["id"], "quantity": qty})
         if r.code == "DIFFERENT_RESTAURANT":
@@ -505,11 +598,14 @@ class RulePlanner:
         t = normalize(msg.text)
         sort = "price" if u.CHEAPEST.search(t) else "eta" if u.FASTEST.search(t) else "relevance"
         args = {"query": " ".join(msg.words), "sort": sort, "min_spice": msg.min_spice, "max_spice": msg.max_spice,
-                "min_rating": msg.min_rating, "exclude_words": msg.without or None, "veg_only": msg.dish_diet == "veg" or None}
+                "min_rating" if u.RATED_PLACE.search(t) else "min_dish_rating": msg.min_rating, "exclude_words": msg.without or None, "veg_only": msg.dish_diet == "veg" or None}
         if self.limits.max_total:
             args["max_price"] = self.limits.max_total // qty
         if msg.not_from:  # a search cannot leave a place out, so ask for a few more
             args["limit"] = min(over.pop("limit", 5) + 6, 20)
+        meal = u.MEAL.search(t) and not (msg.words or sort == "price")
+        if meal:  # nobody means a gulab jamun by "dinner"
+            args["exclude_words"] = [*msg.without, "dessert"]
         found = (await self.act("search_restaurants", args | over)).data
         if msg.not_from:
             for key in ("restaurants", "alternatives"):
@@ -560,7 +656,20 @@ class RulePlanner:
         else:
             why = self.say("nothing_fits", city=self.user.city)
         close = found.get("restaurants") or found.get("alternatives")
+        if self.limits.max_eta and msg.words and not close and (quick := await self._quickest(msg, qty)):
+            return quick
         return f"{why} {self._offer(close, qty) if close else self.say('loosen')}"
+
+    async def _quickest(self, msg: Message, qty: int) -> str | None:
+        """Nothing is that fast. Better to say how long the quickest takes than only that there is none."""
+        limit, self.limits.max_eta = self.limits.max_eta, None
+        found = await self.search(msg, qty, sort="eta", limit=1)
+        if not found.get("restaurants") or found["match"] != "exact":
+            self.limits.max_eta = limit
+            return None
+        h = found["restaurants"][0]
+        self.state["offer"] = {"dish_id": h["dishes"][0]["id"], "quantity": qty, "replace_cart": False}
+        return self.say("not_so_fast", what=" ".join(msg.words), limit=limit, dish=_say_dish(h["dishes"][0], h["name"]))
 
     async def _from_restaurant(self, msg: Message, qty: int) -> str:
         name, city = msg.restaurant, self.user.city
