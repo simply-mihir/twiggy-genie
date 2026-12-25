@@ -439,6 +439,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.normal_plate(order)
     if msg.uncheckable and {*msg.uncheckable} <= {"how oily a dish is", "how creamy a dish is"} and understand.certain(plain := asides.no_feel(text), order := understand.read(plain), True):
         return await planner.run(order)  # the preview says that no menu tells
+    if (rest := asides.dislikes_and_wants(text, msg)) and understand.certain(rest, order := understand.read(rest), True):
+        return await planner.run(replace(order, without=list(dict.fromkeys([*order.without, *msg.without]))))
     if asides.says_pricey(text, msg):
         return await planner.top(understand.Message(text=""), 3, "pricey", sort="price")
     if asides.wants_exactly(text, msg) and not msg.uncheckable:

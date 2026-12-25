@@ -891,3 +891,19 @@ def test_no_menu_tells_a_colour(auto):
     c = Chat("auto", city="Pune")
     reply = c.say("my kid refuses anything green, what can he eat?")
     assert "what colour a dish is" in reply and reply.count("₹") == 3 and "Gulab" not in reply and not c.cart["items"] and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["mujhe paneer se nafrat hai, dal hi bhej do", "I hate paneer, send dal", "I don't like paneer so get me a dal"])
+def test_no_paneer_but_dal(auto, text):
+    """A model called it a dairy allergy, and so the dal was refused."""
+    c = Chat("auto", city="Delhi", diet="nonveg")
+    c.say(text)
+    assert [i["name"].split(" (")[0] for i in c.cart["items"]] == ["Dal Makhani"] and not auto["seen"]
+
+
+def test_a_model_cannot_make_an_allergy_of_a_dislike():
+    msg = understand.read("mujhe paneer se nafrat hai, dal hi bhej do")
+    assert not understand.with_hints(msg, "no dairy, dal", True).allergens
+    for text in ("paneer makes me ill, send dal", "I hate milk, it makes me throw up, send dal", "I'm allergic to paneer, send dal"):
+        msg = understand.read(text)
+        assert "dairy" in (*msg.allergens, *msg.maybe, *understand.with_hints(msg, "no dairy, dal", True).allergens), text

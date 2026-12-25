@@ -1481,7 +1481,7 @@ def with_hints(msg: Message, line: str, new_order: bool) -> Message | None:
     orders = {"order", "swap", "remove"} if new_order else {"order"}
     if kind(msg.text, msg) not in orders or kind(line, got) not in {"order", "swap", "remove"} or GREETING.match(t) or QUESTION.search(t) or SECOND_PERSON_QUESTION.search(t):
         return None
-    allergens = sorted({*msg.allergens, *got.allergens})
+    allergens = sorted({*msg.allergens, *(set(got.allergens) - only_disliked(msg))})
     safe = replace(msg, allergens=allergens, maybe=[a for a in msg.maybe if a not in allergens],
                    dish_diet=msg.dish_diet or ("veg" if got.diet or got.dish_diet else None),  # for this order: only the person can say what they are
                    uncheckable=list(dict.fromkeys([*msg.uncheckable, *got.uncheckable, *got.unlabelled])))
@@ -1560,6 +1560,17 @@ def usable(line: str, msg: Message) -> bool:
 
 
 _MEAT = {"chicken", "mutton", "fish", "prawn", "crab", "egg", "keema", "lamb"}
+
+
+_DISLIKES = re.compile(r"\b(?:nafrat|chidh|pasand nahi|hates?|hated|dislikes?|(?:don'?t|do not|doesn'?t) (?:really )?like|not (?:a )?(?:big )?fan of|(?:bored|tired) of)\b")
+
+
+def only_disliked(msg: Message) -> set[str]:
+    """"Paneer se nafrat hai": what is in the food they do not like. A model once made a dairy allergy of it, and took the dal away too."""
+    t = normalize(msg.text)
+    if msg.allergens or msg.maybe or not _DISLIKES.search(t) or _HARM.search(t):
+        return set()
+    return {a for w in msg.without if is_food_word(w) for a in ALLERGEN_ALIASES.get(w, ())}
 
 
 def at_odds(msg: Message, hinted: Message, known: list[str] | tuple = ()) -> bool:

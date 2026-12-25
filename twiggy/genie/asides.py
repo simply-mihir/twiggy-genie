@@ -389,6 +389,15 @@ def takes_out(text: str) -> list[str]:
     return words if words and all(map(u.is_food_word, words)) else []
 
 
+def dislikes_and_wants(text: str, msg: u.Message) -> str | None:
+    """"I hate paneer, send dal": the order in it. What they do not like stays in `msg.without`."""
+    if not u.only_disliked(msg):
+        return None
+    parts = [p for p in re.split(r"\s*[,.;!]+\s*|\s+(?:so|to|but)\s+", normalize(text)) if p.strip()]
+    wants = [re.sub(r"\bhi\b", "", p).strip() for p in parts if not u._DISLIKES.search(p)]  # "dal hi": dal, then
+    return ", ".join(wants) if len(wants) < len(parts) and wants and _names_food(u.read(", ".join(wants))) else None
+
+
 def beside(text: str) -> tuple[str, str] | None:
     """"When does the kitchen close, and send a dabeli": the question beside the order, and the order."""
     parts = [p.strip() for p in re.split(r"[.?!;]+\s+|\s*,\s*(?:and|aur|also)\s+|\s+(?:and|aur|also)\s+", text.strip()) if p.strip(" .?!")]
