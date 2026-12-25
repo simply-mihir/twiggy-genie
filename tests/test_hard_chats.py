@@ -277,7 +277,29 @@ def test_a_swap_a_model_only_talks_about_is_done_by_code(fake_llm):
     assert [i["name"] for i in c.cart["items"]] != [old] or "nothing safe" in c.events[-2].get("text", "")
 
 
-@pytest.mark.parametrize("text", ["I made sure it has no peanuts.", "It is made with rice.", "You could have it swapped if you like."])
+@pytest.mark.parametrize("had", [1, 2])
+def test_one_more_and_the_total_is_the_total(auto, had):
+    """Regression from the evals on Groq (#8): code did not know "badha do" (increase), so it left the message to a model."""
+    c = Chat()
+    c.mcp.call("add_to_cart", dish_id="D0001", quantity=had)
+    c.say("ek aur badha do, teen kar do")
+    assert not auto["seen"] and [i["quantity"] for i in c.cart["items"]] == [3]
+    c.say("ek aur badha do")
+    assert not auto["seen"] and [i["quantity"] for i in c.cart["items"]] == [4]
+
+
+def test_a_quantity_a_model_only_talks_about_is_done_by_code(fake_llm):
+    """Regression from the evals on Groq (#8): "ab 3 plates ho gaya hai", with two in the cart and no tool called."""
+    c = Chat("llm")
+    c.mcp.call("add_to_cart", dish_id="D0001", quantity=2)
+    said = "Aapka Masala Dosa ab 3 plates ho gaya hai, jo aapne manga tha."
+    fake_llm["script"] = [said, said]
+    reply = c.say("ek aur badha do, teen kar do")
+    assert said not in reply and [i["quantity"] for i in c.cart["items"]] == [3]
+
+
+@pytest.mark.parametrize("text", ["I made sure it has no peanuts.", "It is made with rice.", "You could have it swapped if you like.",
+                                  "Aapke cart mein 2 plates hain.", "Order 43 min mein aa jayega."])
 def test_other_uses_of_those_words_are_fine(text):
     assert not host._CLAIMS_ADDED.search(text)
 

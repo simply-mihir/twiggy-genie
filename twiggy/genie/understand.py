@@ -952,6 +952,8 @@ def clarification(msg: Message, cart_empty: bool, already_asked: bool) -> str | 
 def how_many_more(text: str) -> int | None:
     """'two more', 'ek plate aur' -> how many to add to what is there; 'one less' -> -1."""
     t = normalize(text)
+    if any(EDIT_QTY.search(part) and not (MORE.search(part) or ONE_LESS.search(part)) for part in t.split(",")[1:]):
+        return None  # "ek aur badha do, teen kar do": they say what it comes to, so that counts
     if ONE_LESS.search(t):
         return -1
     if m := MORE.search(t):
@@ -968,7 +970,7 @@ _PLAIN = set("""i i'd i'll we want need get give send bring order have take like
     now today tonight lunch dinner breakfast hungry""".split())
 _PLAIN_EDIT = _PLAIN | set("""make change swap switch replace instead remove delete drop hata hatao hatado nikal add more another extra fewer kam aur
     same again double cheaper sasta faster quicker something else other different show dikhao what what's cart total bill where kuch wala wali
-    jagah badle badal badlo isko ise rather hmm hm that's it's too less bit little thoda zyada hot milder spicier price expensive any anything got also too along bhi""".split())
+    jagah badle badal badlo isko ise rather hmm hm that's it's too less bit little thoda zyada hot milder spicier price expensive any anything got also too along bhi badha badhao badhado""".split())
 
 
 # The same where nothing is in the cart yet, and the wish may have no dish in it: "the cheapest thing with paneer".

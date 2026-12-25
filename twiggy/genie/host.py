@@ -48,7 +48,9 @@ _CLAIMS_PLACED = re.compile(r"\border (?:has been |is |was )?(?:now )?(?:placed|
 _CLAIMS_ADDED = re.compile(r"(?:^|[.!\n]\s*)(?:done[,!.]? )?added\b|\bi(?:['’]ve| have)?(?: just| now)? added\b|\b(?:has|have) been added to (?:your|the) cart\b"
                            r"|\b(?:add|daal) (?:kar )?(?:diya|di|diye)\b"
                            r"|\bi(?:['’]ve| have)?(?: just| now| also)? (?:swapped|switched|changed|replaced|removed|updated|set|made|put|upgraded|downgraded)\b (?!sure\b)"
-                           r"|(?:^|[.!\n]\s*)(?:done[,!.]? )?(?:swapped|switched|replaced|removed|updated)\b|\b(?:badal|hata|rakh|bana) (?:diya|di|diye)\b"
+                           r"|(?:^|[.!\n]\s*)(?:done[,!.]? )?(?:swapped|switched|replaced|removed|updated)\b|\b(?:badal|hata|rakh|bana|badha) (?:diya|di|diye)\b"
+                           # "Aapka biryani ab 3 plates ho gaya hai"
+                           r"|\b(?:\d+|ek|do|teen|ch?aar|paanch) (?:plates? |portions? )?(?:ho (?:gaya|gayi|gaye|gya)|kar (?:diya|di|diye))\b"
                            # A model that has read our own order summaries may write one itself, with nothing behind it.
                            r"|\bi picked \d+ ×|\btotal:? ₹ ?\d|\bshall i place (?:this|the|your) order|\border kar doon\b|\d+ × [^.!?]{3,60}\bchuna hai\b", re.I)
 
