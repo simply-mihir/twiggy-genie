@@ -222,6 +222,7 @@ _AT_LEAST = re.compile(r"\brated (?=\d(?:\.\d)? (?:or|and) (?:more|above|higher|
                        r"\b(?:above|over|at least|minimum|more than)\s*(\d(?:\.\d)?)\s*(?:stars?|rat\w+)\b|"
                        r"\b(\d(?:\.\d)?)\s*(?:\+\s*(?:stars?|rat\w+)|stars?\s*(?:and|or) (?:above|up|more|higher))")
 # Someone unwell wants something gentle. This is about them, not about a dish.
+PORTION = re.compile(r"\b(?:in |but |with )*(?:a |an |the |only )*(?:(?:small|smaller|smallest|little|mini|tiny|lesser|chhot[aei]|half|aadh[aei]|quarter)[ -](?:sized? )?(?:portions?|plates?|servings?|sizes?|size)|half[ -]?plates?)\b(?: size)?(?: (?:of|for)\b)?(?: please)?")
 _HEAT_LEVEL = re.compile(r"\b(?:spic\w*|heat)(?: level| rating)?(?: of| at least| is| =)? (?P<n>[0-5])(?!\d|\.\d)(?: ?/ ?5)?(?:(?P<more> ?(?:or (?:more|above|higher|up)|and above|plus|\+))|(?P<less> (?:or (?:less|below|lower|under)|max(?:imum)?)))?(?! (?:plates?|portions?|people|of|x|[a-z]+s\b))")
 _LEAST_HOT = re.compile(r"\b(?:least (?:spicy|hot)|mildest|lowest spice|sabse kam (?:teekh\w*|spicy|mirch\w*)|sabse (?:mild|feek[aei]))\b")
 _MILD_ALLERGY = re.compile(r"\b(?:mild|slight|small)(?:ly)? (?=(?:\w+ )?(?:allerg|intoleran|reaction))|(?<=allergy )(?:is|was|isn't)(?: \w+)? (?:mild|slight|small)\b")
@@ -645,6 +646,8 @@ _TWO_TASTES = re.compile(rf"\b{_SOMEONE}\b[^.!?]{{0,25}}\b(?:spicy|hot|teekh\w*|
 def read(text: str) -> Message:
     msg = Message(text=text)
     rest = _MILD_ALLERGY.sub(" ", normalize(text))  # this is about the allergy, not about the food
+    if portion := PORTION.search(rest):
+        rest = _cut(rest, portion)
     if level := _HEAT_LEVEL.search(rest):
         rest = _cut(rest, level)
     least_hot = _LEAST_HOT.search(rest)
@@ -853,6 +856,8 @@ def read(text: str) -> Message:
         msg.min_spice, msg.max_spice = None, 1
     if least_hot:
         msg.min_spice, msg.max_spice = None, 2
+    if portion:
+        msg.uncheckable = [*msg.uncheckable, "portion size"]
     if level:
         n = int(level["n"])
         msg.min_spice, msg.max_spice = (None, n) if level["less"] else (n, None if level["more"] else n)
@@ -1049,7 +1054,7 @@ def how_many_more(text: str) -> int | None:
 # all of it, and there is nothing left for a model to add. "Not", "but" and "or" are left out on purpose.
 _PLAIN = set("""i i'd i'll we want need get give send bring order have take like would can could you me us my a an the some one of for
     with to on it that this them those in please pls plz thanks mujhe mereko hume humein chahiye chaiye hai ka ki ke ko se liye bhai yaar
-    bhaiya bhejo do dena dijiye de lao mangwa mangwao mangao kar kardo karo ek plate plates portion portions people person log logo under
+    bhaiya bhej bhejo do dena dijiye de lao mangwa mangwao mangao kar kardo karo ek plate plates portion portions people person log logo under
     below within upto less than max maximum rupees rupee rs inr andar tak minute minutes min mins veg vegetarian spicy teekha tikha mild
     now today tonight lunch dinner breakfast hungry deliver delivered within khaun khau khaaun""".split())
 _PLAIN_EDIT = _PLAIN | set("""make change swap switch replace instead remove delete drop hata hatao hatado nikal add more another extra fewer kam aur
@@ -1361,10 +1366,15 @@ def wants_back(text: str) -> bool:
     return bool(re.fullmatch(r"(?:(?:no|wait|sorry|actually|oops|ok|please)[ ,.]+)*(?:(?:bring|get|put|want|add) (?:it|that|them) back|undo(?: (?:it|that))?|wapas (?:la\w*|dal\w*|daal\w*|add|kar\w*)(?: do)?)(?: (?:please|again|in|in the cart))*[ .!]*", normalize(text)))
 
 
+_ELSEWHERE = re.compile(r"\b(?:send|deliver\w*|bhej\w*|drop)\b.*\b(?:to|at) (?:(?:my|a|our) (?:\w+ )?\w+'?s (?:place|house|home|flat|office|address|hostel)|(?:another|a different|some other|a new) (?:address|place|house|location))\b")
+
+
 def for_another_city(text: str, city: str) -> bool:
     """"Send one chole bhature to my mom in Pune", from someone in Mumbai: it would come to Mumbai."""
     t = normalize(text)
     m = _TO_CITY.search(t)
+    if _ELSEWHERE.search(t):
+        return True
     return bool(m and _CITY_NAMES[m[1]] != city and re.search(r"\b(?:send|deliver\w*|bhej\w*|order)\b.*\bto\b|\bdeliver\w*\b", t))
 
 

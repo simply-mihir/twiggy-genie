@@ -349,6 +349,14 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.run(understand.read(what))
     if len(named := {d["restaurant"] for d in c.asked}) == 1 and empty and asides.about_that_place(text, msg):
         return await planner.facts(understand.read(f"what does {named.pop()} have?"))
+    if asides.asks_drink(text, msg) and not (await turn.act("search_restaurants", {"query": "drink", "limit": 1})).data.get("match") == "exact":
+        return turn.phrase("no_drinks")
+    if empty and (both := asides.beside(text)):
+        asked, order = both
+        said = turn.phrase(key) if (key := asides.aside(asked, understand.read(asked), True)) else await planner.hours()
+        return f"{re.sub(r'(?<=[.!]) [^.!?]*[?]$', '', said)} {await planner.run(understand.read(order))}"
+    if empty and (rest := asides.without_drink(text)) and understand.certain(rest, order := understand.read(rest), True):
+        return f"{turn.phrase('no_drinks')} {await planner.run(order)}"
     if asides.asks_menu(text, msg):
         return await planner.facts(understand.read(f"what does {msg.restaurant} have?"))
     if asides.asks_hours(text) and not any(map(understand.is_food_word, msg.words)):
@@ -363,6 +371,11 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     if not empty:
         if asides.trims(text, msg):
             return await planner.trim(msg.max_total)
+        if asides.drops_sweet(text):
+            return await planner.drop_sweet()
+        if len(turn.cart["items"]) == 1 and (by := asides.next_by(text, msg)):
+            ranked = (asides.ranked_food(m["content"]) for m in reversed(c.history) if m["role"] == "user" and not asides.next_by(m["content"], understand.read(m["content"])))
+            return await planner.after(by, next((f for f in ranked if f is not None), None))
         if len(turn.cart["items"]) == 1 and not (c.asked or c.offer):
             if part := asides.one_of_them(text):
                 return await planner.split_off(*part)
@@ -373,8 +386,18 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return None
     if asides.wants_again(text, msg):
         return await planner.again()
+    if asides.had_before(text) and not (await turn.act("track_order", {})).data.get("items"):
+        return turn.phrase("no_past")
     if msg.maybe or msg.unlabelled or msg.restaurant:
         return None
+    if msg.uncheckable == ["portion size"] and understand.certain(plain := asides.no_portion(text), order := understand.read(plain), True):
+        return await planner.normal_plate(order)
+    if asides.says_pricey(text, msg):
+        return await planner.top(understand.Message(text=""), 3, "pricey", sort="price")
+    if asides.wants_exactly(text, msg) and not msg.uncheckable:
+        return await planner.nearest(msg)
+    if kinds := asides.asks_kinds(text, msg):
+        return await planner.kinds(kinds)
     if n := asides.wants_top(text):
         return await planner.top(msg, n)
     if n := asides.nth(text):
@@ -440,6 +463,13 @@ async def route(_: State, runtime: Run) -> dict:
     if simple and not empty and understand.asks_bigger(text) and (said := await RulePlanner(turn.act, state, turn.limits, turn.cart, turn.user, turn.hinglish).bigger()):
         turn.say(said)
         return {"next": END}
+    if simple and not empty and asides.asks_smaller(text) and (said := await RulePlanner(turn.act, state, turn.limits, turn.cart, turn.user, turn.hinglish).smaller()):
+        turn.say(said)
+        return {"next": END}
+    if simple and empty and asides.both_ends(text) and not msg.maybe and (said := await RulePlanner(turn.act, state, turn.limits, turn.cart, turn.user, turn.hinglish).both_ends(msg)):
+        c.engine = "rules"
+        turn.say(said)
+        return {"next": END}
     if simple and understand.asks_a_doctor(text) and not any(map(understand.is_food_word, msg.words)):
         turn.say(turn.phrase("ask_a_doctor"))
         return {"next": END}
@@ -466,7 +496,7 @@ async def route(_: State, runtime: Run) -> dict:
     if simple and (said := await _aside(c, places)):
         c.engine = "rules"
         turn.say(said)
-        if turn.changed or c.pending:
+        if turn.cart["items"] and (turn.changed or c.pending and not state.get("offer")):
             await turn.show_preview()  # a yes counts only for the question right before it, so it is asked again
         return {"next": END}
     if c.pending and understand.is_no(text) and not understand.bare_wish(text):  # "no, something cheap"

@@ -426,3 +426,119 @@ def test_veg_for_one_order_is_not_their_diet(diet, said, wrong):
     c = Chat("auto", city="Mumbai", diet=diet)
     reply = c.say("egg fried rice, but no wait I'm vegetarian on fridays")
     assert said in reply and wrong not in reply and c.cart["items"] == []
+
+
+# --- the small ones that were left ---
+
+def test_the_next_cheapest_is_of_the_same_kind(auto):
+    """It offered fish at the same price, after "cheapest crab dish"."""
+    c = Chat("auto", city="Chennai", diet="nonveg")
+    c.say("cheapest crab dish")
+    first = c.cart["items"][0]
+    assert "Crab Masala" in (r := c.say("and the next cheapest?")) and "in place of" in r and c.cart["items"][0]["dish_id"] == first["dish_id"]
+    c.say("yes")
+    [now] = c.cart["items"]
+    assert "Crab" in now["name"] and now["unit_price"] > first["unit_price"] and c.orders == [] and not auto["seen"]
+
+
+def test_the_next_after_a_yes_keeps_the_kind(auto):
+    c = Chat("auto", city="Mumbai", diet="nonveg")
+    c.say("most expensive biryani")
+    c.say("yes")
+    assert "Biryani" in c.say("and the next most expensive?").split(" from ")[0] and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["add something to drink", "get me a cold drink too", "kuch peene ko"])
+def test_no_menu_has_drinks(auto, text):
+    c = Chat("auto", city="Mumbai")
+    c.say("pav bhaji for 3")
+    reply = c.say(text)
+    assert "drink" in reply.lower() and [i["quantity"] for i in c.cart["items"]] == [3] and not auto["seen"]
+    assert "Shall I place this order?" in reply or "Order kar doon?" in reply
+
+
+def test_food_and_a_drink(auto):
+    c = Chat("auto", city="Delhi")
+    assert "lists any drinks" in c.say("chole bhature with a cold drink") and "Chole Bhature" in c.cart["items"][0]["name"] and not auto["seen"]
+
+
+def test_not_about_drinks():
+    for text in ("I don't drink, get me noodles", "no drinks please", "lassi"):
+        assert not asides.asks_drink(text, understand.read(text))
+
+
+@pytest.mark.parametrize("text", ["biryani but smaller portion please", "half plate biryani milega?", "2 small plates of biryani"])
+def test_a_smaller_portion_is_not_passed_over(auto, text):
+    """It gave a full plate, "(Combo)" even, and said nothing."""
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    reply = c.say(text)
+    [line] = c.cart["items"]
+    assert "portion size" in reply and not line["name"].endswith(("(Large)", "(Combo)")) and line["quantity"] == (2 if text[0] == "2" else 1) and not auto["seen"]
+
+
+def test_smaller_with_food_in_the_cart(auto):
+    c = Chat("auto", city="Delhi", diet="nonveg")
+    c.say("butter chicken")
+    assert "no smaller size" in c.say("can I get a smaller portion?") and len(c.cart["items"]) == 1 and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["your prices are crazy lol", "why is it so expensive"])
+def test_a_grumble_is_not_an_order(auto, text):
+    c = Chat("auto")
+    assert "can't change them" in c.say(text) and c.cart["items"] == [] and not auto["seen"]
+
+
+def test_not_a_grumble():
+    for text in ("something not too expensive", "this is not expensive, get it", "everything is so expensive, any biryani under 200?"):
+        assert not asides.says_pricey(text, understand.read(text))
+
+
+def test_exactly_five_hundred(auto):
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    reply = c.say("total should be exactly 500")
+    assert 450 <= c.cart["total"] <= 500 and ("No single dish" in reply or c.cart["total"] == 500) and not auto["seen"]
+
+
+def test_cheapest_and_dearest(auto):
+    c = Chat("auto")
+    reply = c.say("get the cheapest and the most expensive dosa")
+    low, high = (int(p.split(",")[0]) for p in reply.split("₹")[1:3])
+    assert low < high and reply.count("Dosa") == 2 and c.cart["items"] == [] and not auto["seen"]
+
+
+def test_what_i_had_before_when_there_is_nothing(auto):
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    assert "haven't ordered" in c.say("i want what i had but without egg") and c.cart["items"] == [] and not auto["seen"]
+
+
+def test_the_sweet_one(auto):
+    """With no dessert in the cart it offered to clear it and start with one."""
+    c = Chat("auto")
+    c.say("masala dosa")
+    assert "no dessert in your cart" in c.say("remove the sweet one") and len(c.cart["items"]) == 1
+    c = Chat("auto", city="Pune")
+    c.say("gulab jamun")
+    assert c.say("remove the sweet one").count("empty") == 1 and c.cart["items"] == [] and not auto["seen"]
+
+
+def test_what_breads(auto):
+    c = Chat("auto", city="Delhi")
+    reply = c.say("what breads do you have")
+    assert "Paratha" in reply and "Crab" not in reply and c.cart["items"] == [] and not auto["seen"]
+
+
+def test_a_brownie_is_a_dessert_wherever_it_is_sold():
+    from twiggy.services.catalog import answers_to
+    assert "dessert" in answers_to("Chocolate Brownie", "Coastal") and "dessert" not in answers_to("Fish Fry", "Coastal")
+
+
+def test_a_question_and_an_order(auto):
+    c = Chat("auto", city="Mumbai")
+    assert "10:00" in c.say("kitchen kab band hota hai aur dabeli bhej do") and "Dabeli" in c.cart["items"][0]["name"] and not auto["seen"]
+
+
+def test_to_a_friends_place(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    assert "address" in c.say("send the same dosa to my friend's place") and c.cart["items"][0]["quantity"] == 1
+    assert not understand.for_another_city("party at my friend's place, dosa for 4", "Mumbai")

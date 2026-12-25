@@ -47,13 +47,15 @@ MADE_OF = {k: frozenset(v.split()) for k, v in {
     "fried": "fry vada manchurian bhature puri jamun pakora samosa", "dessert": "brownie custard jamun chikki rasmalai"}.items()}
 
 
+_BREADS = frozenset("paratha bhature naan roti kulcha chapati".split())
 _FROM_THE_SEA = frozenset("prawn crab fish lobster squid".split())
 
 
 def described(name: str) -> set[str]:
-    """The words a dish answers to: those in its name, and "crispy" for what is fried."""
+    """The words a dish answers to: those in its name, and what kind of food it is. A brownie is a dessert wherever it is sold."""
     words = set(tokens(name))
-    return words | ({"crispy"} if words & MADE_OF["fried"] else set()) | ({"seafood"} if words & _FROM_THE_SEA else set())
+    return words | ({"crispy"} if words & MADE_OF["fried"] else set()) | ({"seafood"} if words & _FROM_THE_SEA else set()) \
+        | ({"dessert"} if words & MADE_OF["dessert"] else set()) | ({"bread"} if words & _BREADS else set())
 
 
 def answers_to(name: str, cuisine: str) -> set[str]:

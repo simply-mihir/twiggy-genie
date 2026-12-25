@@ -3,6 +3,7 @@
 
 import re
 
+from ..services.catalog import MADE_OF
 from . import understand as u
 from .normalize import normalize
 
@@ -29,6 +30,18 @@ _PLACED = re.compile(r"^(?:(?:so|ok|is|has|was|did|kya)[ ,]+)*(?:(?:my|the|you|m
 _ONE_OF_THEM = re.compile(rf"^(?:make|change|swap|turn|do) (?P<count>{u._N}) of (?:them|those|these|it) (?:(?:to|into|for|as) )?(?:a |an )?(?P<what>[a-z ]+?)(?: instead| please)*[ .!]*$")
 _AFRESH = re.compile(r"\b(?:start (?:over|again|afresh|fresh)|(?:clear|cancel|empty|scrap|forget) (?:it all|everything|all|the cart|my cart))\b.*?\b(?:with|and (?:just )?(?:get|order|add|give)(?: me)?|and want)\s+(?P<what>.+)$")
 _THEIRS = re.compile(r"\b(?:their|they|there|unka|wahan)\b.*\b(?:best|top|special\w*|popular|good|famous|have|serve|menu|achha|accha)\b|\bbest (?:thing|dish) (?:they|there)\b")
+_DRINK = re.compile(r"\b(?:something|anything|kuch|what) (?:\w+ )?(?:to drink|pee?ne (?:ko|ka|ke liye))\b|\b(?:drinks?|beverages?|soft drinks?|mocktails?|pee?ne ko)\b")
+_AND_DRINK = re.compile(r"[ ,]*\b(?:and|with|plus|aur|also)\b (?:something|anything|some|any|a|kuch|get me)? ?(?:cold |hot |soft )?(?:to drink|drinks?|beverages?|pee?ne (?:ko|ka|ke liye))\b")
+_NO_DRINK = re.compile(r"\b(?:no|not|without|don'?t) (?:\w+ ){0,2}(?:drinks?|beverages?)\b|\bi (?:don'?t )?drink\b")
+_PRICEY = re.compile(r"\b(?:prices?|rates?|costs?|it|this|that|everything|all|sab|food|you|yeh|itna)\b.{0,25}\b(?:crazy|insane|ridiculous|outrageous|(?:so|too|very|that|super|really|quite) (?:high|expensive|costly|pricey|much)|expensive|costly|pricey|mehe?ng[aei]|overpriced|rip ?off|daylight robbery)\b")
+_NOT_PRICEY = re.compile(r"\b(?:not|nothing|isn'?t|aren'?t|don'?t|without|less|most|something|anything|kuch|give|get|order|want|swap|make)\b")
+_EXACT = re.compile(r"\b(?:exactly|exact|precisely|bang on|poore|poora)\b.{0,12}?(?:₹|rs\.?|inr)? ?\d{2,5}\b(?! ?(?:min|plates?|people|portions?|dishes))|\b\d{2,5} ?(?:rs|rupees|bucks)? (?:exactly|exact|on the dot)\b")
+_BOTH_ENDS = re.compile(r"\b(?:cheapest|sast[aei])\b.{0,25}\b(?:and|aur|&|,)\b.{0,20}\b(?:most expensive|costliest|priciest|dearest|sabse mehe?ng[aei])\b|\b(?:most expensive|costliest|priciest|dearest|sabse mehe?ng[aei])\b.{0,25}\b(?:and|aur|&|,)\b.{0,20}\b(?:cheapest|sast[aei])\b")
+_HAD = re.compile(r"\b(?:what|whatever|the one|the thing|jo) i (?:had|ordered|got|ate)\b(?! in mind)")
+_NEXT = re.compile(r"\bnext\b")
+_KINDS = re.compile(r"\b(?:what|which)(?: all)?(?: kinds?| types?| sorts?)?(?: of)? (?P<what>[a-z]+(?: [a-z]+)?) (?:do (?:you|they) (?:have|serve|sell|offer|got)|are (?:there|available)|can i (?:get|order|have))\b")
+_SMALLER = re.compile(r"\b(?:smaller|small|half|mini|chhot[aei]|less) (?:portion|size|plate|serving|one|version|wal[aei])\b")
+_DROP_KIND = re.compile(r"^(?:(?:please|ok|now|and)[ ,]+)*(?:remove|delete|drop|take out|get rid of) (?:the |that )?(?:sweet|dessert|meetha)(?: (?:one|dish|thing|item|wal[aei]))?[ .!]*$")
 _TOP = re.compile(rf"\b(?:top|best|give me|show me|suggest|name|list) (?:the |your |me )?(?:top |best )?{u._N} (?:\w+ )?(?:options?|dishes|choices|ideas|things|suggestions|items)\b|\bwhat (?:all )?(?:can|could) i (?:even |actually |safely |possibly )?(?:eat|have|order)\b")
 _MENU = re.compile(r"\bmenu\b")
 _DOUBTED = re.compile(r"\byou (?:just )?(?:said|say|told me|claimed)\b.{0,25}?\b(?:no|not|don'?t|didn'?t|never)\b (?:have |had |sell |any |a |an )*(?P<what>[a-z ]+)")
@@ -150,6 +163,82 @@ def wants_top(text: str) -> int | None:
     """"Top 3 dishes under 250", "what can I even eat here?": how many to name."""
     m = _TOP.search(normalize(text))
     return min(max(u._number(m[1]) if m[1] else 3, 2), 5) if m else None
+
+
+def asks_drink(text: str, msg: u.Message) -> bool:
+    t = normalize(text)
+    return bool(_DRINK.search(t)) and not (_names_food(msg) or msg.restaurant or _NO_DRINK.search(t))
+
+
+def without_drink(text: str) -> str | None:
+    """"Noodles and something to drink": the noodles."""
+    t = normalize(text)
+    rest = _AND_DRINK.sub(" ", t).strip(" ,.")
+    return rest if rest != t and not _NO_DRINK.search(t) and _names_food(u.read(rest)) else None
+
+
+def ranked_food(text: str) -> list[str] | None:
+    """The food in "the cheapest crab dish", [] for "the cheapest thing", None if the message ranks nothing."""
+    t = normalize(text)
+    return [w for w in u.read(text).words if u.is_food_word(w)] if nth(text) or u.CHEAPEST.search(t) or u.extreme(text) else None
+
+
+def says_pricey(text: str, msg: u.Message) -> bool:
+    """"Your prices are crazy", with nothing in the cart: a grumble, not an order for the cheapest thing."""
+    t = normalize(text)
+    return bool(_PRICEY.search(t)) and not (_NOT_PRICEY.search(t) or _names_food(msg) or msg.max_total or msg.restaurant)
+
+
+def wants_exactly(text: str, msg: u.Message) -> bool:
+    return bool(msg.max_total and _EXACT.search(normalize(text)))
+
+
+def both_ends(text: str) -> bool:
+    """"The cheapest and the most expensive dosa"."""
+    return bool(_BOTH_ENDS.search(normalize(text)))
+
+
+def had_before(text: str) -> bool:
+    return bool(_HAD.search(normalize(text)))
+
+
+def next_by(text: str, msg: u.Message) -> str | None:
+    """"And the next cheapest?", with the cheapest in the cart: by what it is counted."""
+    found = nth(text)
+    return found[1] if found and found[1].startswith("price") and _NEXT.search(normalize(text)) and not _names_food(msg) else None
+
+
+def asks_kinds(text: str, msg: u.Message) -> str | None:
+    """"What breads do you have?": the kind of food, when that is all they ask."""
+    m = _KINDS.search(normalize(text))
+    words = [u.stem(w) for w in m["what"].split()] if m else []
+    return " ".join(words) if words and all(u.is_food_word(w) or w in MADE_OF for w in words) and not (msg.has_limits or msg.restaurant or msg.uncheckable) else None
+
+
+def asks_smaller(text: str) -> bool:
+    t = normalize(text)
+    return bool(_SMALLER.search(t)) and not _names_food(u.read(text)) and not re.search(r"\b(?:bill|total|price|budget)\b", t)
+
+
+def drops_sweet(text: str) -> bool:
+    return bool(_DROP_KIND.match(normalize(text)))
+
+
+def no_portion(text: str) -> str:
+    """The message without "in a smaller portion"."""
+    return re.sub(r"\s*\b(?:milega|milegi|mil jayega|mil sakt[aei] hai)\b[ ?]*$", "", u.PORTION.sub(" ", normalize(text)).strip())
+
+
+def beside(text: str) -> tuple[str, str] | None:
+    """"When does the kitchen close, and send a dabeli": the question beside the order, and the order."""
+    parts = [p.strip() for p in re.split(r"[.?!;]+\s+|\s*,\s*(?:and|aur|also)\s+|\s+(?:and|aur|also)\s+", text.strip()) if p.strip(" .?!")]
+    if len(parts) != 2:
+        return None
+    for asked, order in (parts, parts[::-1]):
+        a, o = u.read(asked), u.read(order)
+        if not _names_food(a) and _names_food(o) and (asks_hours(asked) or aside(asked + "?", a, True) in ("no_payment", "no_human")) and u.certain(order, o, True):
+            return asked + "?", order
+    return None
 
 
 def asks_menu(text: str, msg: u.Message) -> bool:
