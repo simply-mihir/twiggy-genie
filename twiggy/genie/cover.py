@@ -17,18 +17,18 @@ from .whole import _NUMBERS, base, mark
 _MORE_INGREDIENTS = set("""mushroom coriander cilantro dhaniya dhania capsicum ginger adrak tomato tamatar raisin kishmish onion pyaz garlic lehsun brinjal baingan eggplant
     coconut nariyal beetroot carrot gajar pea matar cabbage corn olive celery cumin jeera cardamom elaichi clove cinnamon saffron kesar mint pudina bean cauliflower
     lauki karela methi fenugreek pumpkin radish spinach cucumber broccoli zucchini jalapeno bell-pepper turmeric mustard asafoetida hing tamarind imli jaggery""".split())
-_CANNOT_STAND = re.compile(r"\b(?:hate\w*|can(?:'t|not| not) (?:stand|eat|bear|tolerate|handle)|(?:don'?t|do not|doesn'?t|does not|never) (?:like|eat|want|enjoy|touch|do)|dislike\w*|detest\w*|despise\w*|not (?:a |a big |much of a )?(?:fan|into)|"
+_CANNOT_STAND = re.compile(r"\b(?:hate\w*|can(?:'t|not| not) (?:stand|eat|bear|tolerate|handle)|(?:don'?t|do not|doesn'?t|does not|never) (?:like|eat|want|enjoy|touch|do)|dislike\w*|detest\w*|despise\w*|not (?:a |a big |much of a |too |very |really |so )?(?:fan|into|fond|keen)|"
                            r"no|not|zero|without|avoid\w*|skip|minus|allergic|nafrat|pasand (?:nahi|nhi)|(?:nahi|nhi) (?:khat\w*|pasand|chahiye|chalega|daal\w*)|bilkul nahi|mat (?:daal\w*|dal\w*)|gross|yuck|ew+|disgust\w*|bardasht)\b")
 
 
 def disliked(text: str) -> list[str]:
     """What they would rather not find in the food, of the things no menu tells: "I can't stand raisins"."""
     out = []
-    for clause in re.split(r"[.!?;]+", normalize(text)):
+    for clause in re.split(r"[.!?;]+", re.sub(r"\bshimla mirchi?\b", "capsicum", normalize(text))):
         if _CANNOT_STAND.search(clause):
             for w in re.findall(r"[a-z]+", clause):
                 if len(w) > 4 and stem(w) not in _MORE_INGREDIENTS and not sounds_like_food(stem(w)) and (
-                        near := get_close_matches(stem(w), _MORE_INGREDIENTS, 1, 0.75) or [m for m in _MORE_INGREDIENTS if sorted(m) == sorted(stem(w))]) and near[0][0] == w[0]:
+                        near := get_close_matches(stem(w), [m for m in _MORE_INGREDIENTS if len(m) > 4], 1, 0.75) or [m for m in _MORE_INGREDIENTS if sorted(m) == sorted(stem(w))]) and near[0][0] == w[0]:
                     w = near[0]  # "gringer"
                 if (stem(w) in _MORE_INGREDIENTS or stem(w) in _INGREDIENTS) and not is_food_word(stem(w)):
                     out.append(w)

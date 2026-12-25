@@ -356,6 +356,7 @@ class Ctx:
     vague: str | None = None  # where to go if not even a model can make something of it
     settled: bool = False  # they have just told us whether to leave out what they mentioned
     then: str = ""  # where the message goes if one line cannot hold it
+    agreed: bool = False  # the message as they typed it, with nothing taken out, is a yes
 
 
 Run = Runtime[Ctx]
@@ -687,8 +688,8 @@ async def route(_: State, runtime: Run) -> dict:
 
     if (heads := state.pop("heads", None)) and empty and not msg.quantity and (msg.words or msg.has_limits):
         msg.quantity = heads  # "dinner for 4", what would you like?, "something spicy": for four
-    if c.pending and yes:
-        return {"next": "place"}
+    if c.pending and yes:  # "send it to my office": we cut out what we cannot do, and "send it" is left. That is no yes to this order
+        return {"next": "place" if c.agreed else "preview"}
     if simple and not empty and asides.same_address(text):
         return {"next": "preview"}
     if simple and not (empty or c.offer or c.asked) and asides.that_one(text):
@@ -736,6 +737,8 @@ async def route(_: State, runtime: Run) -> dict:
         planner = RulePlanner(turn.act, state, turn.limits, turn.cart, turn.user, turn.hinglish)
         if said := await (planner._about(msg, c.asked) if aspects and not (empty and len(understand.compared(text, msg)) == 2) else planner._compare(msg)):  # else it takes a model to say
             c.engine = "rules"
+            if c.offer and state.get("offer") and not msg.quantity:
+                state["offer"]["quantity"] = c.offer["quantity"]  # "is it spicy?", about the four they had asked for: still four
             turn.say(said)
             if c.pending and not state.get("offer"):
                 await turn.show_preview()  # "is it veg?", asked before the yes
@@ -887,7 +890,7 @@ async def address(_: State, runtime: Run) -> None:
     c, turn = runtime.context, runtime.context.turn
     turn.say(turn.phrase("address"))
     name = next((d["name"] for d in c.asked if c.offer and d["id"] == c.offer["dish_id"]), None)
-    if c.pending:
+    if c.pending or turn.state.get("pending") and turn.cart["items"]:
         await turn.show_preview()
     elif name:  # "yes but deliver to my office": the yes still wants its dish
         turn.state["offer"] = c.offer
@@ -912,6 +915,12 @@ async def clear(_: State, runtime: Run) -> None:
 async def cancel(_: State, runtime: Run) -> None:
     turn = runtime.context.turn
     what = understand.cancelling(runtime.context.text, not turn.cart["items"])
+    if what == "unclear":  # "cancel it", with a cart: only a question if there is also an order it could mean
+        latest = await turn.act("track_order", {})
+        if not latest.ok or latest.data["status"] in ("CANCELLED", "DELIVERED"):
+            for i in turn.cart["items"]:
+                await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
+            return turn.say(turn.phrase("cleared"))
     if what == "order":
         await turn.cancel()
     else:
@@ -2052,6 +2061,7 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
             heard = [{"role": m["role"], "content": _for_model(m, user)} for m in history[-12:]]
             turn.text, turn.msg, turn.before = said, msg, before
             ctx = Ctx(turn, msg, text, planner, heard,
+                      agreed=understand.is_yes(said) or understand.is_yes(whole.said_alone(said)),
                       asked=asked, place=place, settled=settled, medicine=medicine, hurry=hurry, beyond=bool(beyond))
             if note := " ".join([*map(turn.phrase, beyond), *([turn.phrase(cannot_leave[0], what=cannot_leave[1])] if cannot_leave and cannot_leave[0] else [])]):
                 yield {"type": "delta", "text": f"{note}\n\n" if text or turn.cart["items"] else note}

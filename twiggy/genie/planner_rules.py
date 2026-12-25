@@ -51,6 +51,11 @@ def _wish(m: Message) -> str:
     return " ".join(m.words) or ("something spicy" if m.min_spice else "something mild")
 
 
+def _limits_beside_the_name(msg: Message) -> bool:
+    """Is there a limit in it, other than the "veg" of a Veg Thali?"""
+    return msg.has_limits and u.read(re.sub(r"#\S+", " ", whole.mark(normalize(msg.text), []))).has_limits
+
+
 class RulePlanner:
     """`act` is the host's guarded tool caller. Returns the reply text; the host adds the preview.
 
@@ -508,7 +513,7 @@ class RulePlanner:
         if not options and not new.words and u.CHEAPER.search(t):
             return self.say("no_cheaper", old=line["name"], restaurant=self.cart["restaurant_name"])
         if not options:
-            if new.words and not new.has_limits and (else_ := await self._not_here(new, line["quantity"])):
+            if new.words and not _limits_beside_the_name(new) and (else_ := await self._not_here(new, line["quantity"])):
                 return else_
             self.settled = self.settled or any(w in MADE_OF for w in new.words)  # "something with rice", where there is none: a model once swapped in a fish fry
             return self.say("no_swap", restaurant=self.cart["restaurant_name"])

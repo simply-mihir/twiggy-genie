@@ -46,6 +46,10 @@ _NO = re.compile(r"^(?:(?:actually|hmm+|um+|uh|oh|sorry|arre|bhai|yaar) )*(not (
                  r"abhi (?:nahi|mat|ruko)|baad mein|maybe later|i changed my mind|forget it|no|nope|nah|nahi|nahin|mat|don'?t|do not|stop|wait|not now|later|never ?mind|skip it|chh?od (?:do|de)|rehne (?:do|de)|cancel( it| that)?)\b")
 
 
+_POLITELY = re.compile(r"\b(?:i(?:'d| would)(?: (?:really|greatly|very much|truly|so))*(?: (?:appreciate|love|like|want|be (?:grateful|happy|glad|delighted|thankful)))(?: (?:it|that|for you))*(?: if you(?: could| would| can)?| to)?"
+                       r"|would you (?:be so kind as to|kindly|please)|be so kind as to|i(?:'m| am) happy (?:with (?:it|that|this|the order)|to (?:proceed|go ahead|confirm)))(?=[ ,.]+(?:to |please |kindly |just )*(?:go|went|going|place|placed|proceed\w*|confirm\w*|order|have|see|do|did)\b)[ ,]*(?:went ahead(?: and| with)?)?")
+
+
 def _yes_word(word: str) -> str:
     """The word of a yes this was meant to be. Only the long ones may be misspelled, and nothing that is a word of its own is touched."""
     if word in _YES_CORE | _YES_FILL or word in ("plate", "plates", "older", "piece", "peas", "leave", "head", "alone", "collect", "border"):
@@ -60,6 +64,8 @@ def is_yes(text: str) -> bool:
     words = re.findall(r"[^\W\d_]+(?:'[a-z]+)?|\d+", re.sub(r"\b(?:that|this|it) is (?=correct|right|perfect|fine)", "", normalize(text)))
     if whole.agrees(text):
         return True
+    if (polite := _POLITELY.sub("", normalize(text))) != normalize(text):  # "yes, I would appreciate it if you went ahead and placed this order"
+        return is_yes(polite)
     if not words or len(words) > 14 or "?" in text:
         return False
     words = [_yes_word(w) for w in words]  # "yess pleasse place the orrder"
@@ -716,9 +722,17 @@ def without_unsold_meat(text: str) -> str:
     return _UNSOLD_MEAT.sub(" ", text.replace("’", "'")).strip(" ,.") if re.search(r"(?i)\b(?:beef|pork|bacon|ham)\b", text) else text
 
 
+def _dish_then_allergy(t: str) -> str:
+    """"One prawn curry, egg allergy": a dish with its number, then the allergy. Not an allergy to prawns and egg."""
+    if "allerg" not in t or not (m := re.search(r"^(?P<dish>[^.!?]*[a-z]) ?, *(?P<of>[a-z]+(?: nuts?)?) allergy\b(?P<rest>.*)$", t)) or re.search(r"allerg|\b(?:no|not|without|avoid|and|or)\b", m["dish"]):
+        return t
+    marked = whole.mark(m["dish"], [])
+    return f"{m['dish']}. i'm allergic to {m['of']}{m['rest']}" if re.fullmatch(r"(?:[a-z']+ ){0,4}(?:\d+|a|an|one|two|three|four|five|six|ek|do|teen|char) #\S+(?: please)?", marked) else t
+
+
 def read(text: str) -> Message:
     msg = Message(text=text)
-    rest = _MILD_ALLERGY.sub(" ", _allergic_to_that(normalize(text)))  # this is about the allergy, not about the food
+    rest = _MILD_ALLERGY.sub(" ", _allergic_to_that(_dish_then_allergy(normalize(text))))  # this is about the allergy, not about the food
     if creamy := _TOO_RICH.search(rest):  # a taste. "No cream" is another matter
         rest = _cut(rest, creamy)
     if oily := _TOO_OILY.search(rest):
@@ -872,7 +886,7 @@ def read(text: str) -> Message:
         rest = _cut(rest, m)
 
     if not msg.restaurant and (m := re.search(r"\bfrom\s+(?!(?:my|our|your|his|her|their|this|that|an?|another|other|any|some|different|better|cheaper|nearby|one|same|the (?:place|restaurant|outlet|one|best|top|highest|nearest|closest|cheapest))\b)(?:the\s+)?([a-z][\w' ]*?)(?=\s*(?:[,.;!?]|$|\b(?:whatever|under|for|with|please|and)\b))", rest)):
-        if m.group(1) not in ("there", "here", "them", "home", "anywhere", "somewhere", "same place", "it"):
+        if m.group(1) not in ("there", "here", "them", "home", "college", "work", "office", "school", "gym", "class", "tuition", "the gym", "a trip", "anywhere", "somewhere", "same place", "it"):
             msg.restaurant = m.group(1).strip()
             rest = _cut(rest, m)
 
@@ -1490,7 +1504,7 @@ def asks_bigger(text: str) -> bool:
     return bool(re.search(r"\b(?:bigger|larger|large|bada|badi)\b.{0,12}\b(?:portion|size|plate|one|version|wal[aei])\b", t := normalize(text))) and bool("?" in text or re.match(r"(?:is|do|does|have|can|any)\b|(?:(?:ok|no|please|i|i'd)[ ,]+)*(?:give|get|want|like|make|send|need|take|swap|change)\b", t)) and not any(map(is_food_word, read(text).words))
 
 
-_HOW_LONG = re.compile(r"\bhow (?:long|soon|fast|quickly|many minutes|much time)\b.*\b(?:deliver\w*|take|taking|tak\w*|arriv\w*|reach\w*|come|get here|be here|for it)\b|\b(?:deliver\w*|it|food|order) (?:time|eta)\b|\b(?:eta|eta kya)\b|"
+_HOW_LONG = re.compile(r"\bhow (?:long|much longer) (?:until|till|before|for) (?:it|this|that|the food|the order|my (?:food|order))(?:'s| is| gets| comes| arrives| reaches)?\b|\bhow (?:long|soon|fast|quickly|many minutes|much time)\b.*\b(?:deliver\w*|take|taking|tak\w*|arriv\w*|reach\w*|come|get here|be here|for it)\b|\b(?:deliver\w*|it|food|order) (?:time|eta)\b|\b(?:eta|eta kya)\b|"
                        r"\bkitn[aei] (?:time|der|samay|minutes?|mins?|late)\b|\bkab tak\b|\bwhen (?:will|would|can|does|should) (?:i |it |the |my |this |we )")
 _UNDER_WAY = re.compile(r"\b(?:where|kahan|status|track\w*|ago|already|still|placed|ordered|late|yet|cancel\w*|add|remove|instead|cheaper|faster)\b")
 
@@ -1513,7 +1527,8 @@ _PART_OF_IT = re.compile(r"^(?:(?:ok|okay|please|but|and|just|can you|could you)
 
 def for_the_kitchen(text: str, msg: Message) -> bool:
     """"Can you make that with extra butter?" No dish can be changed, and nobody passes notes on."""
-    return bool(_TO_THE_KITCHEN.search(normalize(text)) or _PART_OF_IT.search(normalize(text))) and not (msg.allergens or msg.maybe or msg.unlabelled or msg.diet)
+    t = whole.mark(normalize(text), [])  # "1 more Masala Dosa" is not more masala
+    return bool(_TO_THE_KITCHEN.search(t) or _PART_OF_IT.search(normalize(text))) and not (msg.allergens or msg.maybe or msg.unlabelled or msg.diet)
 
 
 def asks_warm(text: str) -> bool:
@@ -1528,6 +1543,8 @@ _TO_CITY = re.compile(r"\b(?:to|in|at)\s+(" + "|".join(_CITY_NAMES) + r")\b")
 
 
 _LATER = re.compile(r"\b(?:make|do|have|want|need|keep|book) (?:it|that|this|them)\b.{0,8}\b(?:tomorrow|kal ke liye|for later)\b|\b(?:order\w*|deliver\w*) (?:it |this |food |now (?:and|or|vs) )?later\b|\b(?:order|send|deliver\w*|schedule|bhej\w*|mangwa\w*|repeat|get me|bring)\b.*\b(?:every ?(?:day|morning|evening|night|week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|daily|roz(?:ana|aana)?|each day|for tomorrow|tomorrow (?:at|morning|afternoon|evening|night|for)|kal ke liye|kal (?:subah|dopahar|shaam|raat) (?:ko|ke liye|\d+))\b|"
+                    r"\b(?:place|send|deliver|bring|order|confirm) (?:(?:it|this|that|them|the order|my order|the food) )?(?:(?:in the|this|tomorrow|for the|for this) (?:evening|morning|afternoon)|later|(?:at|around|after) \d{1,2}(?::\d\d)? ?(?:am|pm|o'?clock)?(?= *(?:$|[.,!]|tonight|today|please)))|"
+                    r"\b(?:shaam|subah|dopahar|raat) (?:ko|mein|tak) (?:bhej|deliver|mangwa|place|order|laga)|"
                     r"\bschedule (?:an? |my |this |the )?(?:order|delivery|lunch|dinner|breakfast|meal)\b")
 
 

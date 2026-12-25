@@ -126,7 +126,7 @@ _CHAT = [(re.compile(rf"\b(?:{rx})(?![\w'])"), word) for rx, word in [
     (r"whatever (?:you (?:have|got|'ve got)|you've got|is there|there is|they have) (?:in|with|of)", "something with"), (r"nvm|nm|nvmd", "never mind"), (r"(?:lo+l+|lmao|rofl|ha(?:ha)+h?|he(?:he)+|xd)", ""),
     (r"(?:half|not) as (?:spicy|hot)(?: as (?:that|this|it))?", "less spicy"), (r"nah+h", "nah"), (r"abort", "cancel"), (r"stop (?:the |my )?order", "cancel order"),
     (r"bho+t|bhu+t|bht|boho+t|bahot", "bahut"), (r"yr|yar", "yaar"), (r"kr", "kar"), (r"krdo|krdijiye", "kar do"), (r"karde|krde", "kar de"), (r"k(?= (?:jagah|badle|andar|liye|bina|saath|sath))", "ke"),
-    (r"call(?:ing)? off", "cancel"), (r"oyl|oill", "oil"), (r"cst", "cost"), (r"ordr|odr|oder|ordere|orrder|orderr", "order"), (r"(?<=eats )(?:met|meet)|(?<=eat )(?:met|meet)", "meat"), (r"coupe?[ao]?n+|cupon|coupen|cuopon", "coupon"), (r"call (it|that|this) off", r"cancel \1"), (r"call (?:the|my) order off", "cancel my order"), (r"che+pe+r|chea?pp?er|cheapr", "cheaper"), (r"qty|quantities", "quantity"), (r"gh?aa?s+[ -]?ph?(?:oo|uu|u|o)s+", "ghaas phoos"), (r"saa?v?w?an", "sawan"), (r"pheek[ai]|feeki", "feeka"),
+    (r"call(?:ing)? off", "cancel"), (r"oyl|oill", "oil"), (r"h8|hatte", "hate"), (r"yea", "yeah"), (r"none spicy", "not spicy"), (r"dose(?= (?:a|an|the|it|this|that) )", "does"), (r"wnat|watn|wnt|wantt|wannt", "want"), (r"extre|exra|extr|exta|exrta", "extra"), (r"deliv[ea]?r|delvier|dilver|delivar|deliever", "deliver"), (r"of+[iy]?ce|offcie|offic", "office"), (r"t[ou]?ge?ther|togehter|togather", "together"), (r"iz", "is"), (r"priec|prise|prcie|pirce|pryce", "price"), (r"fired(?= rice)", "fried"), (r"cst", "cost"), (r"ordr|odr|oder|ordere|orrder|orderr", "order"), (r"(?<=eats )(?:met|meet)|(?<=eat )(?:met|meet)", "meat"), (r"coupe?[ao]?n+|cupon|coupen|cuopon", "coupon"), (r"call (it|that|this) off", r"cancel \1"), (r"call (?:the|my) order off", "cancel my order"), (r"che+pe+r|chea?pp?er|cheapr", "cheaper"), (r"qty|quantities", "quantity"), (r"gh?aa?s+[ -]?ph?(?:oo|uu|u|o)s+", "ghaas phoos"), (r"saa?v?w?an", "sawan"), (r"pheek[ai]|feeki", "feeka"),
     (r"(spicy|teekha|tikha|masaledar|kadak|chatpata) banana", "spicy bana"),  # Hinglish for "make it spicy"; no fruit involved
     (r"smth|sth|smthng|somthing", "something"), (r"dont|dnt", "don't"), (r"cant|cnt", "can't"), (r"wont", "won't"), (r"doesnt", "doesn't"), (r"didnt", "didn't"),
     (r"w/o", "without"), (r"budget's", "budget is"), (r"limit's", "limit is"), (r"spic(?:ey|i|yy+)|spicc+[yi]e?|spciy|sipcy|spiy|spixy|spcy", "spicy"), (r"veg[aeiou]?t\w{0,3}r[iae]{1,2}ns?", "vegetarian"),
@@ -169,6 +169,7 @@ _DESCRIBED = [(re.compile(rf"\b(?:(?:the|a|an|that|some) )?(?:(?:thing|dish|one|
     (r"(?:mashed |spicy )+(?:veg|vegetables?|vegetable curry) (?:with|and|on) (?:the |a )?(?:buttery |buttered |soft |toasted )*(?:buns?|bread|pav)", "pav bhaji"),
     (r"(?:fried |milk |sweet )+(?:balls?|dumplings?) in (?:the |a )?(?:sugar |sweet |rose )*syrup", "gulab jamun"),
 ]]
+_COUNT = r"\d+|a|an|one|two|three|four|five|six|ek|do|teen|char|chaar|paanch"
 _THUMBS = {"👍": " yes ", "👌": " yes ", "✅": " yes ", "🆗": " ok ", "💯": " yes ", "👎": " no ", "❌": " no ", "🚫": " no "}
 
 
@@ -186,6 +187,11 @@ def normalize(text: str) -> str:
     t = re.sub(r"\b(?:my )?(?:mom|mum|mommy|mummy|mother|maa|ma|grandma|nani|dadi)'?s? (?:cooking|home cooking|ke haath ka(?: khana)?)\b", "home food", t)
     t = re.sub(r"\b(?:plase|plce|palce|plaace|plac) (?=(?:this|the|my|it|that|order)\b)", "place ", re.sub(r"\bhaa+ (?=ji\b)", "haan ", t))
     t = re.sub(r"\b([a-z]{2,})\s*[—–-]+\s*(?:(?:uh+|um+|er+m?|hmm+)\b[ ,]*)?(?=\1[a-z])", "", t)  # "paneer tikka sal—uh, salad"
+    t = re.sub(r"\ban d(?=\d)", "and ", t)  # "2 bhel puri an d1 vada pav"
+    # "3 veg hakka noodles wait i mean 3 veg hakka noodles": once
+    t = re.sub(rf"\b(?:{_COUNT}) ((?:[a-z]+ ){{0,3}}[a-z]+)[ ,.;—–-]+(?:(?:oh|no|wait|sorry|oops|actually|i mean|i meant)[ ,.;—–-]+)+(?:(?:please )?(?:let me )?(?:make|change) (?:that|it) (?:to )?(?:order )?)?((?:{_COUNT}) \1)\b", r"\2", t)
+    t = re.sub(r"\b(one|a|1) (plate|bowl|portion|serving) of ([a-z ]+?)[ ,.?!;]+(?:(?:oh|no|wait|sorry|oops|actually)[ ,.;—–-]+)+make (?:that|it) (?:one|a|1) (?:plate|bowl|portion|serving)\b", r"\1 \2 of \3", t)
+    t = re.sub(r"\b([a-z]{3,}\d{2,}) (?:coupon |promo )?code\b", r"coupon code \1", t)
     t = re.sub(r"(?<!coupon )(?<!promo )\bcode (?=[a-z]+\d)", "coupon code ", t)
     t = re.sub(r"\bdrop (?=(?:me|us) (?:\d|an? |one|two|three|some)|(?:\d+|an?|one|two|three|four|some) [a-z ]{3,40} (?:(?:for|to) (?:me|us)|(?:in|into) (?:the |my )?(?:cart|basket|order))\b)", "send ", re.sub(r"\bkitn(?:ey|ay|ee)\b", "kitne", t))
     t = re.sub(r"\bion (?=want|need|like)", "i don't ", re.sub(r"\bno cap\b", "", t))

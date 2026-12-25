@@ -23,7 +23,7 @@ _FRIENDLY = set("""um err erm uh umm uhh hmm hm er like so well ok okay oh ah he
     send order ordering like love the a an of to on in into from for with and at is are be was it's that's there here now right quickly quick fast asap jaldi abhi today tonight cart basket bag
     plate plates portion portions packet packets piece pieces serving servings order orders bowl bowls dish dishes food item items khana na hi toh to bhi ka ki ke ko se mein me main mujhe mere mera meri
     hume humein apna apne wala wali wale kar karo karna kardo kijiye dijiye dena dedo de do lo lena lagao laga mangwa mangwao mangao mangana bhej bhejo bhejna chahiye hai hain ho aap up go ahead
-    going think guess maybe just simply really also too then phir if possible let's lets let sounds good great perfect still existing current already pack packs hoping hope dekh dekho sun suno listen look was were been has had matlab yani phir zara thoda alright alrighty lunch dinner breakfast meal meals snack evening morning afternoon help bet arrange possible chance fine okayy bahut ye yeh woh wo abhi usme isme unme inme usmein ismein uh huh dearie list err real sakte sakti sakta lagana lagwa lagwao lagade laga kind kindness favour favor pleased lemme gimme gonna gotta wanna rn fr ngl tbh lowkey highkey fam bruh bestie bruv omg tysm ty asap honestly basically literally
+    going think guess maybe just simply really also too then phir if possible let's lets let sounds good great perfect still existing current already pack packs hoping hope dekh dekho sun suno listen look was were been has had matlab yani phir zara thoda alright alrighty lunch dinner breakfast meal meals snack evening morning afternoon help bet arrange possible chance fine okayy bahut ye yeh woh wo abhi usme isme unme inme usmein ismein uh huh dearie list err real sakte sakti sakta lagana lagwa lagwao lagade laga kind kindness favour mil milega milegi milao favor pleased lemme gimme gonna gotta wanna rn fr ngl tbh lowkey highkey fam bruh bestie bruv omg tysm ty asap honestly basically literally
     kinda craving hungry starving wondering quite bit little moment pray grab hook whip sort shall may might could've total's yo sup fella mate pal buddy arre arey accha acha achha haan yes yep yeah yup sure""".split()) - {"if", "maybe"}
 
 _SIGNS = [(sign, re.compile(rf"(?<![\w@#])(?:{rx})(?![\w@#])")) for sign, rx in [
@@ -39,16 +39,16 @@ _SIGNS = [(sign, re.compile(rf"(?<![\w@#])(?:{rx})(?![\w@#])")) for sign, rx in 
     ("TOTAL", r"(?:in total|total|altogether|overall|kul|make (?:it|that|them|this)|make|set|change (?:it|that)? ?to|change|update|adjust|bump(?: up)?|bump(?: it)?(?: up)? to|increase(?: it)? to|to be|total mein)"),
     ("LESS", r"(?:less|fewer|kam)(?: kar (?:do|dena|dijiye)| karo)?|reduced?(?: (?:it|that|this))? by|(?:cut|reduce) (?:it )?(?:down )?by"),
     ("MORE", r"more|another|extra|additional|aur|badha (?:do|dena|dijiye)|badhao|increase(?: it)? by"),
-    ("ADD", r"add(?:ing)?|include|throw in|put(?: in)?|daal(?: do| dena| dijiye)?|jod do|along with|plus"),
+    ("ADD", r"mila (?:do|dena|dijiye)|add(?:ing|ed)?|include|throw in|put(?: in)?|daal(?: do| dena| dijiye)?|jod do|along with|plus"),
     ("SAMEDISH", r"(?:of )?(?:the |that )?(?:very )?same(?: (?:dish|thing|one|item|order|cheez|wala))?|(?:of )?(?:it|that|this|them|those|these)(?: (?:one|dish|thing|item))?|(?:isko|ise|usko|use|isse|isme|yeh?|woh?|wahi|wohi|yahi|vahi)"),
 ]]
 # Whole phrases that change nothing either. Taken out before the words are looked at.
 _ASIDE = re.compile(r"\b(?:(?:i(?:'ve| have)? )?(?:just )?changed my mind|never ?mind|nvm|would it be (?:alright|all right|ok|okay|possible|fine)(?: if (?:we|you|i))?|change of plans?(?: after [a-z ]{3,30}(?= *[,.—–-]))?|on second thoughts?|you know what|my bad|oops|sorry(?: about that)?|no worries|thank you(?: so much| very much)?|thanks(?: a lot| so much)?|by the way|btw|"
                     r"(?:can|could|will) you (?:please )?(?:help me(?: out)?(?: with (?:that|this|it))?|do that|arrange (?:that|this|it)|manage (?:that|it))(?: for me)? *(?:\?|(?=[.!]|$))|(?:ek )?(?:saath|sath)(?: (?:mein|me|hi))?|"
-                    r"if (?:that'?s |it'?s |it is |that is )?(?:ok|okay|fine|possible|alright|not (?:too much|a) (?:trouble|bother|problem))(?: with you)?|if you (?:can|could|may|don'?t mind|please)|if i (?:may|could|can)|for now|as soon as possible|"
+                    r"if (?:that'?s |it'?s |it is |that is )?(?:ok|okay|fine|possible|alright|not (?:too much|a) (?:trouble|bother|problem))(?: with you)?|if you (?:can|could|may|don'?t mind|please)|if you(?: guys)? (?:have|got) (?:it|that|them|any)|(?:i )?hope (?:this|it|you|the)(?: \w+)? (?:deliver\w*|comes?|gets? here|arrives?) (?:fast|quick|quickly|soon)|if i (?:may|could|can)|for now|as soon as possible|"
                     r"(?:and )?bas (?:yeh?i|yahi|itna)(?: hi)?(?: (?:final|sab|chahiye|hai))*|(?:and )?(?:that'?s|that is|that will be|that'll be) (?:it|all|final|everything)|nothing else|(?:to|at) my (?:add?ress|home|house|place|usual address|saved address)|(?:thodi |ek )?galti (?:ho gayi|ho gyi|se)|(?:i )?made a mistake|agar (?:ho sake|possible ho|aap)(?: toh?)?|ho sake toh?|would you mind|do you mind|be so kind(?: as)?|when you (?:can|get a chance)|"
                     r"let'?s (?:do|go with|have|get)|i (?:think|guess|suppose|feel like)|i was (?:thinking|wondering)|dil (?:kar|badal) (?:raha|gaya) (?:hai)?)\b")
-_ADDRESSED = re.compile(r"^(?:[\w']+[ ,.!]+){0,4}?(?:(?:can|could|would|will|may) (?:you|u|i|we|it be)\b|is it possible|any chance|possible to|(?:kya )?(?:aap|tum)\b).*\?")
+_ADDRESSED = re.compile(r"^(?:[^?.!]{3,50}[,.!] )?(?:[\w']+[ ,.!]+){0,4}?(?:(?:can|could|would|will|may) (?:you|u|i|we|it be)\b|is it possible|any chance|possible to|(?:kya )?(?:aap|tum)\b).*\?")
 _LEAD = re.compile(r"^(?:(?:nah|na|nope|no|wait|oh wait|hold on|arre|arey)[ ,.!]+)+(?=\S)")
 
 
@@ -126,7 +126,7 @@ def _kinds(t: str, items: list[dict]) -> str:
 def _signs(text: str, items: list[dict]) -> str | None:
     """Every word as what it stands for, or None if one of them stands for nothing we know."""
     t = _kinds(mark(text, items), items)
-    if "?" not in t:
+    if "?" not in t or _ADDRESSED.match(t):
         t = _without_chatter(t)
     t = re.sub(r"\bdo (?=(?:plates?|packets?|portions?) |[@#])", "2 ", t) if re.search(r"(?:^|, )(?:\w+ ){0,2}do (?:plate|packet|portion|[@#])", t) else t
     for sign, rx in _SIGNS:
@@ -141,7 +141,8 @@ def _signs(text: str, items: list[dict]) -> str | None:
             out.append(str(_NUMBERS.get(w, w)))
         elif w not in _FRIENDLY:
             return None
-    return re.sub(r"\s*\|[\s|]*", " | ", " ".join(_apart(out))).strip(" |?")
+    signs = re.sub(r"\s*\|[\s|]*", " | ", " ".join(_apart(out))).strip(" |?")
+    return re.sub(r"(^|\| )(@\d+) SAMEDISH(?= \||$)", r"\1\2 ASIS", signs) if "|" in signs else signs  # "make the rice 3, medu vada same"
 
 
 def _apart(words: list[str]) -> list[str]:
@@ -199,8 +200,30 @@ def _swap(t: str, items: list[dict]) -> Change | None:
     return Change(text=f"replace {base(line['name'])} with {new}")
 
 
+def _by_their_name(text: str, items: list[dict]) -> str | None:
+    """They asked for a Masala Dosa and the cart holds a Mysore Masala Dosa: "take the masala dosa out" means that one."""
+    t = normalize(text)
+    if not re.search(r"\b(?:take|remove|without|drop|delete|cancel|keep|make|cut|leave|hata\w*|nikal\w*|rakh\w*|kar do|kar de)\b", t) or re.search(r"\b(?:add|another|extra|more|also|swap|replace)\b", t):
+        return None
+    out = t
+    for name in {n.replace("_", " ") for n in re.findall(r"#(\S+)", mark(t, items))}:
+        close = [i for i in items if {*name.split()} < {*base(i["name"]).split()}]
+        if len(close) != 1 or not re.search(rf"\b{re.escape(name)}\b", out):
+            return None
+        out = re.sub(rf"\b{re.escape(name)}\b", base(close[0]["name"]), out)
+    return out if out != t else None
+
+
 def change(text: str, items: list[dict]) -> Change | None:
     """What a message does to a cart, if all of it is understood."""
+    if found := _change(text, items):
+        return found
+    theirs = _by_their_name(text, items) if items else None
+    found = _change(theirs, items) if theirs else None
+    return found if found and not found.text else None
+
+
+def _change(text: str, items: list[dict]) -> Change | None:
     t = _LEAD.sub("", re.sub(r"\s+", " ", _ASIDE.sub(" ", normalize(text))).strip(" ,.;-"))
     if not items or len(t.split()) > 45 or "?" in t and not (_ADDRESSED.match(t) or _ADDRESSED.match(normalize(text))):
         return None
@@ -208,11 +231,21 @@ def change(text: str, items: list[dict]) -> Change | None:
     t = re.sub(r"\b\d+ (?:ki|ke) (?:jagah|badle|bajaye) (?:sirf |bas )?(\d+|ek|one|two|teen|three|four|char)\b(?! kam)", r"\1 total", t)  # "2 ki jagah 3"
     t = re.sub(r"[ ,]*\b\d+ (?:ki|ke) (?:jagah|badle|bajaye)(?= *(?:[.,!]|$))", " total", t)  # "4 kar de, 2 ki jagah"
     t = re.sub(r"\b(?:instead of|rather than|not) (?:the )?(?:just |only )?(?:\d+|one|two|three|four|five)\b(?! [@#a-z])", " total ", t)
+    t = re.sub(r"(^|[,.] |\b(?:bhai|haan|yaar|ok|okay|please) )do aur\b", r"\g<1>2 more", t)  # "do aur rogan josh add kar do"
+    number = r"(\d+|one|two|three|four|five|six|ek|do|teen|char)"
+    if m := re.search(rf"\b{number} (less|fewer|more|kam)\b[ ,]*(?:so|which is|matlab|yaani)(?: (?:just|only|that'?s|it'?s|total))* {number}\b", t):  # "one less, so 2": if that adds up
+        by, end = number_of(m[1]), number_of(m[3])
+        if any(i["quantity"] + (by if m[2] == "more" else -by) == end for i in items):
+            t = f"{t[:m.start()]}{m[3]} total{t[m.end():]}"
+    if len(items) == 1:  # "five portions in total instead of four egg biryani"
+        t = re.sub(rf"\b(?:instead of|rather than) {number} (?={re.escape(base(items[0]['name']))}\W*$)", " total ", t)
     marked = re.sub(r"(@\d+) (?:nahi|mat|hatao|hata do|rehne do)(?: chahiye)?[ ,]*(?:aur |balki )?(?:uski|iski|us ki|is ki) jagah", r"\1 ki jagah", _kinds(mark(t, items), items))
     if swapped := _swap(_without_chatter(marked), items):
         return swapped
     if not (signs := _signs(re.sub(r"\binstead\b", " ", t) if not re.search(r"\binstead of\b", t) else t, items)):
         return None
+    if (m := re.fullmatch(r"(?:ONLY )?(\d+) @(\d+)", signs)) and re.search(r"\b(?:now|only|just)\b", t) and 0 < int(m[1]) < items[int(m[2])]["quantity"]:
+        return Change(counts={i["dish_id"]: int(m[1]) if n == int(m[2]) else i["quantity"] for n, i in enumerate(items)})  # "one pani puri now", with two in the cart
     now, only, verb, added, kept, did, last = [i["quantity"] for i in items], False, "", [], set(), False, 0 if len(items) == 1 else None
     then = now[:]
     for clause in signs.split("|"):
@@ -307,9 +340,9 @@ def change(text: str, items: list[dict]) -> Change | None:
 
 _PRICE = re.compile(r"\b(?:how much|price|prices|priced|cost|costs|costing|rate|charges?|kitn[aei] (?:ka|ki|ke|me|mein|hai|ho\w*|pad\w*|lag\w*|rupa\w*|paise)|kitn[ei]|daam|kya (?:rate|bhaav|bhav))\b")
 _CHEAPER_OF = re.compile(r"\b(?:cheaper|cheapest|sasta|sasti|saste|less expensive|costs? less|lower price|lower in price|easier on (?:the|my) (?:wallet|pocket)|kam (?:daam|price|paise)|(?:more )?affordable|budget[- ]friendly)\b")
-_ASKING = re.compile(r"\?|\b(?:which|what|tell me|let me know|wondering|check|know|kaun\w*|batao|bata\w*|between|compare|curious|konsa|konsi)\b")
-_WITHOUT_ORDERING = re.compile(r"(?:,| but| and)? *\b(?:(?:i'm |i am |main )?(?:not|don't|do not|no need to|without)\b[^.,!?]{0,25}\b(?:order\w*|buy\w*|mangwa\w*|manga\w*)|(?:abhi )?order (?:nahi|mat|not)\b[^.,!?]*|just (?:asking|curious|checking|wondering)|(?:just|sirf) (?:pooch|puch)\w*[^.,!?]*)(?: (?:it|anything|yet|now|right|just|abhi|kuch|karna|hai))*")
-_FOR_THEM = "wife husband mother mom mum mummy maa dad father papa brother sister friend dost flatmate roommate partner patni pati girlfriend boyfriend colleague cousin son daughter gf bf biwi bestie buddy mummy papa bhabhi didi aunty uncle nani dadi granny grandma grandpa".split()
+_ASKING = re.compile(r"\?|\b(?:which|what|tell me|let me know|wondering|check|know|kaun\w*|batao|bata\w*|between|compare|curious|konsa|konsi|kya (?:rate|bhaav|bhav|price|daam))\b")
+_WITHOUT_ORDERING = re.compile(r"(?:,| but| and)? *\b(?:(?:i'm |i am |main )?(?:not|don't|do not|no need to|without)\b[^.,!?]{0,25}\b(?:order\w*|buy\w*|mangwa\w*|manga\w*)|(?:abhi )?order (?:nahi|mat|not)\b[^.,!?]*|just (?:asking|curious|checking|wondering)|(?:just|sirf|bas) (?:pooch|puch)\w*[^.,!?]*)(?: (?:it|anything|yet|now|right|just|abhi|kuch|karna|hai))*")
+_FOR_THEM = "wife husband mother mom mum mummy maa dad father papa brother sister friend dost doston flatmate roommate roomie roomy ma mata mataji pitaji partner patni pati girlfriend boyfriend colleague cousin son daughter gf bf biwi bestie buddy mummy papa bhabhi didi aunty uncle nani dadi granny grandma grandpa".split()
 
 
 def asks_price(text: str) -> str | None:
@@ -319,7 +352,7 @@ def asks_price(text: str) -> str | None:
     names = [n.replace("_", " ") for n in names]
     if len(names) == 2 and _CHEAPER_OF.search(t) and _ASKING.search(t):
         return f"which is cheaper, {names[0]} or {names[1]}?"
-    if len(names) == 1 and _PRICE.search(t) and (_ASKING.search(t) or re.search(r"\bhow much\b|\bcosts?\b|\bkitn", t)) and not re.search(r"\b(?:lowest|best|cheapest|good|reasonable|under|below|within|less than|max|budget|upto|up to|if)\b|\d", t):
+    if len(names) == 1 and _PRICE.search(t) and (_ASKING.search(t) or re.search(r"\bhow much\b|\bcosts?\b|\bkitn", t)) and not re.search(r"\b(?:lowest|best|cheapest|good(?! (?:morning|afternoon|evening|day|night))|reasonable|under|below|within|less than|max|budget|upto|up to|if)\b|\d", t):
         return f"how much is {names[0]}?"
     return None
 
@@ -337,6 +370,8 @@ def asks_about_it(text: str) -> str | None:
     t = _WITHOUT_ORDERING.sub(" ", _LEAVE_REST.sub(" ", _ASIDE.sub(" ", normalize(text))))
     if len(foods := {w for w in re.findall(r"[a-z]+", re.sub(r"\bspicy\b", " ", t)) if is_food_word(stem(w))}) == 1 and "#" not in mark(t, []):
         t = re.sub(rf"\b(?:this|that|the|my) {foods.pop()}\b", "it", t)  # "how spicy this dosa is"
+    if _SUM.search(t):  # "what does the total come to for the two dal makhani": they are in the cart
+        t = re.sub(r"\b(?:for|of) (?:the|my|these|those) (?:(?:\d+|one|two|three|four|five|six) )?#\S+(?: (?:and|aur) (?:(?:\d+|one|two|three|four|five|six) )?#\S+)*", " ", mark(t, []))
     if len(t.split()) > 30 or _CHANGES.search(t) or re.search(r"\bhow (?:much|spicy|hot)\b", t) is None and not (_ASKING.search(t) or re.search(r"\bkitn", t)):
         return None
     names = [n.replace("_", " ") for n in dict.fromkeys(re.findall(r"#(\S+)", mark(t, [])))]
@@ -374,14 +409,15 @@ _A_WISH = re.compile(r"[?]|\b(?:can|could|will|would|please|you|u|we|us|our|they
                      r"kar|karo|kardo|do|dena|dijiye|chahiye|bhej\w*|usual|last|same|surprise|anything|something|whatever|cheers?|coupon|discount|offer|tip|cash|card|upi)\b")
 
 
-_A_STORY = re.compile(r"\b(?:getting|late|tired|exhausted|change of plans?|i'm|i am|i've|i have|i just|it's|it is|is|was|are|were|been|had|has|got home|feeling|hoon|hun|hu|raha|rahi|hai|tha|thi|gaya|gayi)\b")
+_A_STORY = re.compile(r"\b(?:coming up|ahead of me|(?:busy|hectic|long|rough|crazy) (?:day|morning|evening|night|week)|getting|late|tired|exhausted|change of plans?|i'm|i am|i've|i have|i just|it's|it is|is|was|are|were|been|had|has|got home|feeling|hoon|hun|hu|raha|rahi|hai|tha|thi|gaya|gayi)\b")
 
 
 def _without_chatter(t: str) -> str:
     """Without what they say about their day: a part with no dish, food, number or limit in it, nothing that rules anything out, and nothing asked of anybody."""
     parts = re.split(r"((?<=[.!?])\s+|\s*,\s+|\s*[—–]\s*|\s+(?:so|but|because|since)\s+)", t)
-    keep = [p for p in parts[::2] if not _A_STORY.search(p) or re.search(r"[@#\d]", p) or _ILL.search(p) or _A_WISH.search(p) or _somebody(p) or any(rx.search(p) for sign, rx in _SIGNS if sign not in ("SAMEDISH", "OUT", "ONLY", "MORE")) or any(
-        is_food_word(stem(w)) or sounds_like_food(stem(w)) for w in re.findall(r"[a-z]+", p) if w not in _FRIENDLY and not w.endswith("ing"))]
+    parts[::2] = [re.sub(r"\bjust (?=(?:got|reached|came|finished|woke) )", "", p) for p in parts[::2]]
+    keep = [p for p in parts[::2] if not re.fullmatch(r"(?:i |hey |so )*(?:got|reached|came|back)(?: back)? (?:home |back )?(?:from|to|at)? ?(?:college|work|office|school|the gym|gym|class|tuition|home|a trip)", p.strip()) and (not _A_STORY.search(p) or re.search(r"[@#\d]|\b(?:ek|one) (?:aur|more)\b", p) or _ILL.search(p) or _A_WISH.search(p) or _somebody(p) or any(rx.search(p) for sign, rx in _SIGNS if sign not in ("SAMEDISH", "OUT", "ONLY", "MORE")) or any(
+        is_food_word(stem(w)) or sounds_like_food(stem(w)) for w in re.findall(r"[a-z]+", p) if w not in _FRIENDLY and not w.endswith("ing")))]
     return " , ".join(p.strip() for p in keep if p.strip())
 
 
@@ -424,6 +460,10 @@ def opening(text: str) -> str | None:
     t = _MEANT.sub(lambda m: m[1] if {*map(meant, m[2].split())} - {"the", "a"} <= {*map(meant, m[1][1:].split("_"))} else m[0], mark(_ASIDE.sub(" ", _second_go(mark(normalize(text), []))), []))
     if t.count("#") < 1 or len(t.split()) > 60:
         return None
+    t = re.sub(r"(^|[,.] |\b(?:bhai|haan|yaar|ok|okay|please) )do aur (?=#)", r"\g<1>2 also ", t)
+    if re.fullmatch(r"(?:just |only )?(?:\d+|one|two|three|ek) #\S+ now(?: (?:thanks|please|yaar|bro))*[ .!]*", t):
+        return None  # "one pani puri now", with three in the cart, is one: not to be cut down to "1 pani puri"
+    t = re.sub(r"\bplace (?:an?|my) (?:new |fresh )?order (?:for|of)\b", "order", t)
     if _OTHERS_VEG.search(t) and (theirs := _for_two(t)):
         return theirs
     mild = ""
@@ -436,7 +476,7 @@ def opening(text: str) -> str | None:
     if _somebody(t):
         return None
     if re.search(r"\d", t):  # "the same order as last time, 1 aloo paratha and 1 jeera rice": they say what it was
-        t = re.sub(r"\b(?:wahi|wohi|purana|pehle|pichhl\w*|dobara|same|again|as|previous|last|time|jaisa|before|earlier)\b", " ", t)
+        t = re.sub(r"\b(?:wahi|wohi|purana|pehle|pichhl\w*|dobara|same|again|as|previous|last|time|baar|jaisa|jaise|before|earlier)\b", " ", t)
     said, n, got = [], None, []
     for w in re.findall(r"#\S+|[\w'-]+|[^\w\s]", t):
         if w[0] == "#":
@@ -461,7 +501,7 @@ def opening(text: str) -> str | None:
     return more + " and ".join(f"{k} {name}" for k, name in got) + mild
 
 
-_OTHERS_VEG = re.compile(r"\b(?:veg|vegetarian|vegetarians|shakahari|pure veg|strict veg|eats? only veg|(?:does ?n[o']t|don'?t|do not|never) (?:eat |have |touch )(?:any )?(?:meat|non[ -]?veg)|meat[- ]free)\b")
+_OTHERS_VEG = re.compile(r"\b(?:veg|vegetarian|veggie|vegetarians|shakahari|pure veg|strict veg|eats? only veg|(?:does ?n[o']t|don'?t|do not|never) (?:eat |have |touch )(?:any )?(?:meat|non[ -]?veg)|meat[- ]free)\b")
 
 
 def _somebody(t: str) -> bool:
@@ -488,12 +528,19 @@ def _for_two(t: str) -> str | None:
     return f"one {names[0]} for me and something veg for my wife"
 
 
+def number_of(word: str) -> int:
+    return int(word) if word.isdigit() else 2 if word == "do" else _NUMBERS[word]
+
+
 _EATS_VEG, _EATS_MEAT = {"veg", "vegetarian", "vegetarians", "veggie", "shakahari", "paneer"}, {"nonveg", "meat", "chicken", "mutton", "meaty", "carnivores"}
 
 
 def veg_and_meat(text: str) -> tuple[int, int] | None:
     """"4 biryani, 2 veg and the other 2 chicken": how many of each. The number of a kind stands before it, or is what is left of all."""
     t = re.sub(r"\bnon[ -]?veg\w*", "nonveg", normalize(text))
+    if m := re.fullmatch(r"(?:\w+ ){0,4}?(1|one|ek|2|two|do|3|three|teen) (?:plates? (?:of )?)?(?:biryanis?|fried rice) (?:each|of each|har ek)[ ,:-]*(?:of |for )?(?:veg|nonveg|meat|chicken|mutton) (?:and|aur|&) (?:veg|nonveg|meat|chicken|mutton)(?: please| ones?)?[ .!]*", t):
+        kinds = {("veg" if w == "veg" else "meat") for w in re.findall(r"\b(?:veg|nonveg|meat|chicken|mutton)\b", t)}  # "one biryani each, veg and meat"
+        return (number_of(m[1]),) * 2 if len(kinds) == 2 else None
     words = re.findall(r"[a-z']+|\d+|[,.;]", re.sub(r"\b(?:eats?|eating|does ?n[o']t eat|don'?t eat|do not eat) (?=meat)", lambda m: "nonveg " if "n" not in m[0] else "veg ", t))
     number = lambda w: int(w) if w.isdigit() else _NUMBERS.get(w)  # noqa: E731
     total, near, found = None, None, {}

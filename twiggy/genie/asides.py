@@ -628,7 +628,7 @@ def without_drink(text: str) -> str | None:
     """"Noodles and something to drink": the noodles."""
     t = normalize(text)
     rest = _AND_DRINK.sub(" ", t).strip(" ,.")
-    return rest if rest != t.strip(" ,.") and not _NO_DRINK.search(t) and _names_food(u.read(rest)) else None
+    return rest if rest != t.strip(" ,.") and not _NO_DRINK.search(t) and (_names_food(u.read(rest)) or u.is_yes(rest)) else None
 
 
 def ranked_food(text: str) -> list[str] | None:
@@ -740,7 +740,7 @@ _BEYOND = [(key, re.compile(rf"\b(?:{rx})", re.I)) for key, rx in [
     ("only_now", r"(?:(?:and |but |make (?:that|it) |have (?:it|them) |please |i want |can you |could you ){0,3})(?<!schedule a )(?<!schedule my )(?<!schedule the )(?:deliver\w*|send|sent|bring|delivery|bhej\w*)(?: (?:it|that|them|this|karna|do|dena))?(?: scheduled| set)?(?: (?:for|at|around|after|exactly))+ \d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)\b(?: (?:tonight|today|instead(?: of (?:right )?now)?|not (?:right )?now|please|tak))*|\d{1,2} ?(?:pm|am|baje) (?:ko |tak |pe )?(?:bhej\w*|deliver\w*|chahiye)(?: (?:do|dena|dijiye|karna|abhi nahi))*"),
     ("only_now", r"[a-z ]{2,30}? (?:tomorrow|kal)(?= (?:and|aur)\b.{1,40}\b(?:now|abhi)\b)|(?<=now )(?:and|aur) [a-z ]{2,30} (?:tomorrow|kal)\b|(?:the )?(?:(?:half|one|some|\d|a few) (?:right )?now(?: and|,)? (?:the )?)?(?:half|rest|other(?: half| one)?|remaining|one|\d) (?:later|at \d{1,2}(?::\d\d)?(?: ?(?:am|pm))?(?! (?:rs|rupees))|after \d+ (?:hours?|hrs?)|tomorrow|tonight at \d+)\b"),
     ("no_reminder", rf"(?:remind (?:me|us)(?! (?:what|which|how|of|again))|set (?:a |an |me a )?(?:reminder|alarm)|(?:mujhe )?yaad (?:dila|kara)\w*)\b{_REST}"),
-    ("no_rider", rf"(?:tell|ask|message|call|text|inform|contact) (?:the |my |your )?{_RIDER}\b{_REST}|(?:give me |what is |share )?(?:the |my )?{_RIDER}(?:'?s)? (?:ka |ki )?(?:phone |mobile |contact )?(?:number|details)\b{_REST}|(?:(?:can|could) you )?(?:please )?(?:make sure |see that )?(?:(?:it is|it's|its|i get|there is|send|with|get|want) )?(?:a |an )?(?:different|another|other|new|better|same|female|lady) {_RIDER}{_REST}|(?:can|could|will|would) (?:the |my |your )?{_RIDER} (?!still\b|be\b|reach|arrive|come$){_REST}|{_RIDER} ko (?:bol|bata|call|phone|msg|keh)\w*{_REST}"),
+    ("no_rider", rf"(?:please )?(?:call|ring|phone|text|message|msg|ping) me (?:when|once|before|after|as soon as|if)\b{_REST}|(?:tell|ask|message|call|text|inform|contact) (?:the |my |your )?{_RIDER}\b{_REST}|(?:give me |what is |share )?(?:the |my )?{_RIDER}(?:'?s)? (?:ka |ki )?(?:phone |mobile |contact )?(?:number|details)\b{_REST}|(?:(?:can|could) you )?(?:please )?(?:make sure |see that )?(?:(?:it is|it's|its|i get|there is|send|with|get|want) )?(?:a |an )?(?:different|another|other|new|better|same|female|lady) {_RIDER}{_REST}|(?:can|could|will|would) (?:the |my |your )?{_RIDER} (?!still\b|be\b|reach|arrive|come$){_REST}|{_RIDER} ko (?:bol|bata|call|phone|msg|keh)\w*{_REST}"),
     ("only_yours", rf"(?:to|for) (?:my |our |the |a )?(?:(?:next[ -]door|upstairs|downstairs) )?neighbou?r(?:s|'s)?\b|as a (?:surprise|gift)\b|anonymously|(?:but )?(?:don'?t|do not|without) tell(?:ing)? (?:them|him|her|anyone)\b{_REST}|(?:with a (?:note|card) saying)\b{_REST}"),
 ]]
 

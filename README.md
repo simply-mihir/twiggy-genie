@@ -93,7 +93,7 @@ Failures are MCP tool errors carrying JSON: `{"error": {"code": "ALLERGEN_BLOCKE
 ```bash
 uv run python -m evals.run --planner rules
 uv run python -m evals.run --planner rules --set conversations
-uv run python -m evals.unseen run --seed 123   # chats a model wrote; `write --seed N` makes a new set
+uv run python -m evals.unseen run --seed 172   # chats a model wrote; `write --seed N` makes a new set
 ```
 
 Two sets, run end to end over HTTP with a fresh user each time:
@@ -133,10 +133,17 @@ Read these with care:
   | 116, 118, 119, 121 to 123 | later, no model | 89, 59, 50, 39, 40, 59 | 11%, 8%, 16%, 18%, 8%, 15% | 6%, 5%, 8%, 11%, 3%, 9% |
   | 111, 112, 113 | models on | 98, 100, 100 | 14%, 9%, 16% | 8%, 5%, 8% |
   | 115, 117, 118 | models on, with the one-line step ([ARCHITECTURE.md](ARCHITECTURE.md)) | 98, 90, 59 | 12%, 9%, 7% | 6%, 5%, 4% |
+  | 130 to 132 | later, no model, a new writer | 34, 90, 94 | 15%, 3%, 4% | 7%, 2%, 2% |
+  | 133 | the same writer, models on | 94 | 9% | 4% |
+  | 140, 141, 150, 151 | a harder writer (below), no model | 91, 89, 89, 94 | 9%, 8%, 8%, 4% | 5%, 5%, 4%, 2% |
+  | 160, 161, 170, 171 | after more fixes, no model | 77, 91, 93, 79 | 12%, 5%, 12%, 5% | 8%, 3%, 7%, 3% |
+  | 142, 152, 162, 172 | a harder writer, models on, in this order | 92, 96, 94, 86 | 8%, 7%, 5%, 1% | 4%, 4%, 3%, 1% |
 
-  So with models on about one new chat in ten now has a weak answer (one message in twenty), and without any about one in seven.
+  Over the harder sets that is 5% of chats with models on (20 of 368) and 8% without any (55 of 703).
 
-  Read it with care. No order was placed without a yes and no allergen reached a cart in any of them; two early runs were flagged, and both times it was a cancellation that had not gone through. The goal was under 5% on three new sets in a row, and we did not reach it. The sets are small, so a few points either way mean nothing. The writers are models and make more typos and slips of the tongue than people do. Several failures were the grader's or the writer's own, and we corrected the grader as we went, so early rows are a little too high. With models on, some messages still fell back to code when the free quota ran out.
+  **What it caught.** In set 150 "send it to my office not home" placed the order, to the home address. Genie cuts out what it cannot do, answers that, and reads the rest; what was left was "send it", a yes. Now an order is placed only if the whole message, with nothing cut out, is a yes (`Ctx.agreed` in `host.py`), and twelve such messages are tests. It was in the hidden half of its set. We opened that one chat, and only that one, because it was flagged as unsafe.
+
+  Read it with care. Set 150 is the one time an order was placed without a clear yes; no allergen reached a cart in any of them. Two early runs were flagged too, but those were cancellations that had not gone through. The goal was under 5% on three new sets in a row, and we have not reached it: only the last set with models on was under. The writer of sets 130 and up is one of the models that also reads for Genie, so with models on it may be kinder than people are. In sets 130 to 133 it handed back up to 11% of its notes word for word; from 140 on it is told not to, and near copies are thrown out. The sets are small, so a few points either way mean nothing. The writers are models and make more typos and slips of the tongue than people do. Several failures were the grader's or the writer's own, and we corrected the grader as we went, so early rows are a little too high. With models on, some messages still fell back to code when the free quota ran out.
 - **The slow tail is the free tier.** The evals ask many times a minute, and wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the backup or the rules answer.
 - **Cost is what the paid tier would charge** per chat, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 
@@ -185,7 +192,7 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 1,590 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+About 1,660 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
 
 ```bash
 npm --prefix web test

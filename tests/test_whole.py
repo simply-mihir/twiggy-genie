@@ -70,7 +70,7 @@ def test_an_order_without_the_words_around_it(text, wish):
 
 @pytest.mark.parametrize("text", [
     "rogan josh, the ogres next door are eating with us tonight", "2 dosa for my brother", "2 masala dosa and I am allergic to nuts", "no mushrooms in the kadai paneer", "2 kadai paneer or 2 rogan josh",
-    "1 dal makhani and 2 rogan josh, sorry 3 rogan josh", "1 quinoa salad pls, and can u do gift wrapping", "3 veg thali under 200 each", "is the rogan josh any good?", "2 vada pav within 30 minutes",
+    "1 quinoa salad pls, and can u do gift wrapping", "3 veg thali under 200 each", "is the rogan josh any good?", "2 vada pav within 30 minutes",
 ])
 def test_an_order_with_something_more_in_it_is_left_to_the_others(text):
     assert not cover.opening(text)
@@ -181,3 +181,163 @@ def test_no_line_after_code_found_nothing_ends_in_codes_own_answer(lines):
     reply = c.say("please swap the masala dosa for some hot pizza instead")
     assert reply and "went wrong" not in reply and len(lines["seen"]) > before and not any(e["type"] == "error" for e in c.events)
     assert c.cart["items"][0]["quantity"] == 2 and c.orders == []
+
+
+@pytest.mark.parametrize("text", ["Yes, I would appreciate it if you went ahead and placed this order.", "Yes, I'd love for you to go ahead and place the order", "yes i would like to proceed"])
+def test_a_very_polite_yes(text):
+    assert understand.is_yes(text)
+
+
+@pytest.mark.parametrize("text", ["yes, I'd like to have it later", "yes i would like to have extra cheese", "yes i'd appreciate it if you placed it tomorrow", "i would like to go"])
+def test_polite_and_not_a_plain_yes(text):
+    assert not understand.is_yes(text)
+
+
+@pytest.mark.parametrize("text,later", [("yes place it in the evening", True), ("send it at 9", True), ("shaam ko bhej dena", True), ("place it now", False), ("something for this evening", False), ("biryani tonight", False)])
+def test_a_later_time_is_noticed(text, later):
+    assert understand.for_later(text) is later
+
+
+def test_an_order_for_the_evening_is_not_placed_and_we_say_why():
+    c = Chat(city="Hyderabad")
+    c.say("2 masala dosa")
+    assert "right now" in c.say("yes place it in the evening") and c.orders == []
+
+
+def test_a_question_in_between_keeps_the_number_they_asked_for():
+    c = Chat(city="Chennai")
+    assert "4 would be" in c.say("4 fruit custard")
+    c.say("how spicy is it, without changing anything")
+    c.say("yes")
+    assert c.cart["items"][0]["quantity"] == 4
+
+
+MYSORE = [{"dish_id": "A", "name": "Mysore Masala Dosa (Special)", "quantity": 2}, {"dish_id": "B", "name": "Idli Sambar (Large)", "quantity": 1}]
+
+
+@pytest.mark.parametrize("text,counts", [("Take the Masala Dosa out and keep the Idli Sambar", {"A": 0, "B": 1}), ("remove masala dosa", {"A": 0, "B": 1}), ("make the masala dosa 3", {"A": 3, "B": 1})])
+def test_the_dish_they_asked_for_is_the_one_we_found_for_them(text, counts):
+    assert whole.change(text, MYSORE).counts == counts
+
+
+@pytest.mark.parametrize("text", ["don't remove the masala dosa", "remove masala dosa and add 1 masala dosa", "1 masala dosa"])
+def test_a_near_name_is_not_used_to_guess(text):
+    assert whole.change(text, MYSORE) is None
+
+
+@pytest.mark.parametrize("text,order", [
+    ("Could I get one plate of Millet Khichdi? Actually, make that one bowl.", "1 millet khichdi"),
+    ("2 masala dosa sorry 3 masala dosa", "3 masala dosa"),
+    ("1 dal makhani and 2 rogan josh, sorry 3 rogan josh", "1 dal makhani and 3 rogan josh"),
+    ("2 Bhel Puri an d1 Vada Pav pls togther", "2 bhel puri and 1 vada pav"),
+    ("hey! just got home from college, can i get 3 Fish Fry and 1 Prawn Curry together please?", "3 fish fry and 1 prawn curry"),
+    ("Pichhli baar jaisa hi 1 Fish Fry aur 1 Veg Thali dobara order karna hai.", "1 fish fry and 1 veg thali"),
+    ("morning was pretty rushed, hope this place delivers fast — can I get 1 Peanut Chikki and 1 Chocolate Brownie together?", "1 peanut chikki and 1 chocolate brownie")])
+def test_an_order_with_a_slip_or_a_story_around_it(text, order):
+    assert cover.opening(text) == order
+
+
+def test_a_dislike_is_not_heard_in_hoping():
+    assert cover.disliked("I was hoping for chilli paneer, I'm not fond of ginger") == ["ginger"]
+    assert cover.disliked("shimla mirch bilkul mat dalna") == ["capsicum"]
+
+
+@pytest.mark.parametrize("text,each", [("One biryani each, veg and meat.", (1, 1)), ("2 fried rice each veg and non veg please", (2, 2)), ("one biryani each", None)])
+def test_one_each_of_both_kinds(text, each):
+    assert whole.veg_and_meat(text) == each
+
+
+def test_the_same_order_said_twice_is_ordered_once():
+    c = Chat(city="Pune")
+    c.say("three veg hakka noodles wait i mean 3 veg hakka noodles, im allergic to tree nuts")
+    assert [i["quantity"] for i in c.cart["items"]] == [3]
+
+
+def test_cancel_it_empties_the_cart_only_when_there_is_no_order_it_could_mean():
+    c = Chat(city="Hyderabad")
+    c.say("2 masala dosa")
+    c.say("wait actually scratch that cancel it im not feeling it anymore")
+    assert not c.cart["items"]
+    c.say("2 masala dosa")
+    c.say("yes")
+    c.say("1 idli sambar")
+    assert "or cancel the order" in c.say("hmm actually scratch that cancel it im not feeling it anymore") and c.cart["items"] and c.orders[0]["status"] != "CANCELLED"
+
+
+@pytest.mark.parametrize("text", ["send it to my office not home", "send it to my office", "yes, to my office please", "yes, ship it to my office instead", "place it with a coke", "yes with extra napkins", "yes and gift wrap it",
+                                  "confirm but use my work address", "send it to my friend's place", "yes and apply coupon FEAST20", "yes, deliver at 9 pm", "yes and call me when you're here"])
+def test_a_yes_to_something_we_cannot_do_places_nothing(text):
+    """What cannot be done is cut out and answered. What is left of the message must not count as the whole of it."""
+    c = Chat(city="Hyderabad")
+    c.say("2 masala dosa")
+    reply = c.say(text)
+    assert c.orders == [] and c.cart["items"][0]["quantity"] == 2 and "Total" in reply
+    c.say("yes")
+    assert len(c.orders) == 1
+
+
+@pytest.mark.parametrize("text,n", [("one pani puri now thanks", 1), ("ek aur wahi dish mil sakti hai", 3), ("aur 2 mila do wahi wala", 4), ("add one pani puri now", 3)])
+def test_fewer_now_and_more_of_the_same_in_hinglish(text, n):
+    assert whole.change(text, [{"dish_id": "A", "name": "Pani Puri", "quantity": 2}]).counts == {"A": n}
+
+
+def test_an_order_placed_politely_and_one_for_a_roomie():
+    assert cover.opening("Good evening. I would like to place an order for one Prawn Curry and one Crab Masala, please.") == "1 prawn curry and 1 crab masala"
+    assert cover.opening("hey can i get one Mutton Biryani for me and also something veg for my roomie, they don't eat meat so you pick whatever") == "one mutton biryani for me and something veg for my wife"
+
+
+TWO = [{"dish_id": "A", "name": "Medu Vada", "quantity": 2}, {"dish_id": "B", "name": "Lemon Rice (Special)", "quantity": 1}]
+
+
+@pytest.mark.parametrize("text,items,counts", [
+    ("make Lemon Rice 3 total, Medu Vada same", TWO, {"A": 2, "B": 3}),
+    ("add 1 more Lemon Rice, Medu Vada stays 2", TWO, {"A": 2, "B": 2}),
+    ("actually make it one less, so 2 Medu Vada", [TWO[0] | {"quantity": 3}], {"A": 2}),
+    ("Could I please have two more Medu Vada added to my order?", TWO[:1], {"A": 4}),
+    ("Could you make that five portions in total instead of two Medu Vada?", TWO[:1], {"A": 5})])
+def test_the_number_they_end_with(text, items, counts):
+    assert whole.change(text, items).counts == counts
+
+
+@pytest.mark.parametrize("text,allergens", [("one Prawn Curry, egg allergy", ["egg"]), ("2 fish fry, peanut allergy please", ["peanut"]), ("prawn, egg allergy", ["egg", "shellfish"]), ("prawn and egg allergy", ["egg", "shellfish"]),
+                                            ("one dosa, prawn, egg allergy", ["egg", "shellfish"]), ("something with no fish, egg allergy", ["egg", "fish"]), ("no prawn curry, egg allergy", ["egg", "shellfish"])])
+def test_a_dish_with_its_number_is_not_an_allergy(text, allergens):
+    assert understand.read(text).allergens == allergens
+
+
+def test_more_masala_dosa_is_not_more_masala():
+    assert not understand.for_the_kitchen("1 more masala dosa", understand.read("1 more masala dosa"))
+    assert understand.for_the_kitchen("extra butter please", understand.read("extra butter please"))
+
+
+@pytest.mark.parametrize("text,dish", [("ye butter chicken ka kya rate hai bas puchna hai order nahi karna", "butter chicken"), ("hi how much dose a paneer tikka salad cost? i just want to know the price not ordering yet", "paneer tikka salad"),
+                                       ("Good morning! Hope you're having a lovely day. Could you let me know the price of a Schezwan Fried Rice?", "schezwan fried rice")])
+def test_only_the_price_is_asked(text, dish):
+    assert whole.asks_price(text) == f"how much is {dish}?"
+
+
+def test_a_total_asked_with_the_dish_named_adds_nothing():
+    c = Chat(city="Delhi")
+    c.say("2 dal makhani")
+    assert "₹" in c.say("Could you tell me what the total comes to for the two Dal Makhani?") and c.cart["items"][0]["quantity"] == 2
+
+
+@pytest.mark.parametrize("city,first,swap,dish", [("Mumbai", "one Masala Dosa", "nah swap it for Veg Thali instead", "Veg Thali"), ("Pune", "1 Vada Pav", "actually uh let me get Veg Manchurian instead of the Vada Pav", "Veg Manchurian")])
+def test_a_swap_for_a_veg_dish_this_place_does_not_sell_names_it(city, first, swap, dish):
+    c = Chat(city=city)
+    c.say(first)
+    reply = c.say(swap)
+    assert dish in reply and "doesn't" in reply and c.cart["items"][0]["quantity"] == 1 and c.orders == []
+
+
+def test_one_more_after_a_word_about_the_evening():
+    text = "Busy evening coming up, could you get 1 more of the same and go ahead and place the order for me?"
+    assert whole.change(text, [{"dish_id": "A", "name": "Schezwan Fried Rice (Regular)", "quantity": 2}]).counts == {"A": 3}
+
+
+@pytest.mark.parametrize("city,first,then,n", [("Delhi", "three pani puri pls", "one pani puri now thanks", 1), ("Bengaluru", "2 rogan josh", "do aur Rogan Josh add kar do", 4), ("Delhi", "2 pani puri", "add kar do aur kuch nahi", 2)])
+def test_the_count_after_a_second_message(city, first, then, n):
+    c = Chat(city=city)
+    c.say(first)
+    c.say(then)
+    assert [i["quantity"] for i in c.cart["items"]] == [n] and c.orders == []

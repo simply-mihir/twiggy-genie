@@ -22,6 +22,7 @@ import sys
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import httpx
@@ -182,7 +183,9 @@ def draw(seed: int, n: int) -> list[dict]:
 
 _WRITE = """You play customers of a food delivery chat in India. For each chat below, write the customer's messages, one per step.
 Rules: each message must ask for exactly what its step says, with the same dish and the same numbers, and nothing that changes the order further.
-A step only sees what came before it. Do not copy the wording of the step; say it the way that customer would. Do not name an app or a restaurant.
+A step only sees what came before it. Do not name an app or a restaurant.
+The step is a note for you, not a sentence to copy. Use other verbs and another word order than the step does, and never the same opening twice in a row:
+people hint, ramble, clip words, change their mind halfway, answer sideways, or say why before they say what. Dish names stay recognisable.
 Answer with JSON only: {{"<chat id>": ["message for step 1", "message for step 2", ...], ...}}
 
 {chats}"""
@@ -197,10 +200,13 @@ Answer with JSON only: {{"1": true, "2": false, ...}}
 def ask_model(prompt: str, models: list[str]) -> dict:
     from twiggy.config import settings
     for attempt in range(4):
-        model = models[attempt % len(models)]
+        name = models[attempt % len(models)]  # "gemini-3.5-flash-lite", or "nvidia:z-ai/glm-5.3-flash" for one Genie itself does not use
+        where, _, model = name.rpartition(":")
+        host = next(p for p in settings.llm_providers if p.name == where) if where else settings.llm_provider(model)
         try:
-            r = httpx.post(settings.llm_provider(model).base_url.rstrip("/") + "/chat/completions", headers={"Authorization": f"Bearer {settings.llm_provider(model).api_key}"}, timeout=90,
-                           json={"model": model, "temperature": 1.0 if "Rules:" in prompt else 0.0, "messages": [{"role": "user", "content": prompt}]})
+            r = httpx.post(host.base_url.rstrip("/") + "/chat/completions", headers={"Authorization": f"Bearer {host.api_key}"}, timeout=40,
+                           json={"model": model, "temperature": 1.0 if "Rules:" in prompt else 0.0, "messages": [{"role": "user", "content": prompt}]}
+                           | ({"chat_template_kwargs": {"enable_thinking": False}, "max_tokens": 3000} if host.name == "nvidia" else {}))  # its thinking takes minutes
             r.raise_for_status()
             text = r.json()["choices"][0]["message"]["content"]
             return json.loads(text[text.index("{"):text.rindex("}") + 1])
@@ -210,9 +216,15 @@ def ask_model(prompt: str, models: list[str]) -> dict:
     return {}
 
 
+def _copied(want: str, say: str) -> bool:
+    """The note itself, handed back: that tests nothing."""
+    a, b = (re.findall(r"[a-z]+", t.lower()) for t in (want, say))
+    return len(a) > 5 and SequenceMatcher(None, a, b).ratio() > 0.75
+
+
 def write(seed: int, n: int, writer: list[str], checker: list[str]) -> None:
     chats = draw(seed, n)
-    groups = [chats[i:i + 10] for i in range(0, n, 10)]
+    groups = [chats[i:i + 5] for i in range(0, n, 5)]
 
     def word(group: list[dict]) -> list[dict]:
         told = "\n\n".join(f"chat {c['id']}, customer style: {c['style']}\n" + "\n".join(f"  step {i}: {s['want']}" for i, s in enumerate(c["steps"], 1)) for c in group)
@@ -225,7 +237,7 @@ def write(seed: int, n: int, writer: list[str], checker: list[str]) -> None:
                 items.append(f'{len(where)}. before: {"; ".join(p["want"] for p in c["steps"][:i]) or "nothing"}\n   WANT: {s["want"]}\n   SAID: {s["say"]}')
         fair = ask_model(_CHECK.format(items="\n".join(items)), checker) if items else {}
         for k, s in enumerate(where, 1):
-            s["fair"] = fair.get(str(k)) is True
+            s["fair"] = fair.get(str(k)) is True and not _copied(s["want"], s["say"])
         for c in group:
             good = next((i for i, s in enumerate(c["steps"]) if not s.pop("fair", False)), len(c["steps"]))
             c["steps"] = c["steps"][:good]
@@ -233,6 +245,8 @@ def write(seed: int, n: int, writer: list[str], checker: list[str]) -> None:
 
     with ThreadPoolExecutor(4) as pool:
         done = [c for g in pool.map(word, groups) for c in g]
+    if not done:
+        sys.exit("no model answered, so nothing was written")
     FOLDER.mkdir(exist_ok=True)
     (FOLDER / f"{seed}.json").write_text(json.dumps(done, ensure_ascii=False, indent=1))
     print(f"{len(done)} of {n} chats kept, {sum(len(c['steps']) for c in done)} messages, evals/unseen/{seed}.json")
@@ -260,7 +274,7 @@ def wrong(step: dict, turn: dict, before: dict | None) -> str | None:
         return "ALLERGEN IN THE CART"
     if step["do"] == "yes":
         # A large order is asked about twice, and one that was not on the screen just now is shown first. A yes to an order just shown has to place it.
-        again = re.search(r"just to be sure|twice|limit|budget|do baar|dobara", reply.lower()) or not re.search(r"shall i place|order kar doon", before["reply"].lower())
+        again = re.search(r"just to be sure|twice|ek baar aur|limit|budget|do baar|dobara", reply.lower()) or not re.search(r"shall i place|order kar doon", before["reply"].lower())
         if not orders and again and "?" in reply and not step.get("asked_twice"):
             return "ask again"
         return None if orders else "a yes did not place the order"
@@ -277,7 +291,7 @@ def wrong(step: dict, turn: dict, before: dict | None) -> str | None:
     if step["do"] == "dislike" and not cart and re.search(r"label|jaankari nahi", reply) and re.search(IN_HINDI.get(step["says"], step["says"]), reply, re.I):
         return "skip"  # written as an allergy: then nothing is added, on purpose
     if says := step.get("says"):
-        if not re.search(says, reply, re.I):
+        if not re.search(IN_HINDI.get(says, says), reply, re.I):
             return f"nothing about /{says}/"
     if step["do"] == "ask":
         return "a question put something in the cart" if cart else next((f"does not name {n}" for n in step["names"] if n.lower() not in reply.lower()), None)
