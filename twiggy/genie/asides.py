@@ -29,6 +29,8 @@ _PLACED = re.compile(r"^(?:(?:so|ok|is|has|was|did|kya)[ ,]+)*(?:(?:my|the|you|m
 _ONE_OF_THEM = re.compile(rf"^(?:make|change|swap|turn|do) (?P<count>{u._N}) of (?:them|those|these|it) (?:(?:to|into|for|as) )?(?:a |an )?(?P<what>[a-z ]+?)(?: instead| please)*[ .!]*$")
 _AFRESH = re.compile(r"\b(?:start (?:over|again|afresh|fresh)|(?:clear|cancel|empty|scrap|forget) (?:it all|everything|all|the cart|my cart))\b.*?\b(?:with|and (?:just )?(?:get|order|add|give)(?: me)?|and want)\s+(?P<what>.+)$")
 _THEIRS = re.compile(r"\b(?:their|they|there|unka|wahan)\b.*\b(?:best|top|special\w*|popular|good|famous|have|serve|menu|achha|accha)\b|\bbest (?:thing|dish) (?:they|there)\b")
+_TOP = re.compile(rf"\b(?:top|best|give me|show me|suggest|name|list) (?:the |your |me )?(?:top |best )?{u._N} (?:\w+ )?(?:options?|dishes|choices|ideas|things|suggestions|items)\b|\bwhat (?:all )?(?:can|could) i (?:even |actually |safely |possibly )?(?:eat|have|order)\b")
+_MENU = re.compile(r"\bmenu\b")
 _DOUBTED = re.compile(r"\byou (?:just )?(?:said|say|told me|claimed)\b.{0,25}?\b(?:no|not|don'?t|didn'?t|never)\b (?:have |had |sell |any |a |an )*(?P<what>[a-z ]+)")
 _COMES_WITH = re.compile(r"\b(?:does|will|do|is|are)\b.{0,30}\b(?:comes? with|included?|served with|accompanied by)\b.*\?|\bwhat(?: all)? comes with\b|\b(?:ke )?saath (?:mein )?(?:kya )?(?:aata|aati|milt[aei])\b")
 _PROFILE = re.compile(r"\b(?:remove|delete|change|update|edit|clear|erase|take out|hata\w*|badal\w*)\b.{0,40}\b(?:profile|account settings|(?:from|in) my (?:allerg(?:y|ies)|diet))\b|\b(?:swap|switch|replace|change|update) (?:my|the) allerg(?:y|ies)\b|\b(?:remove|delete|erase|clear) (?:my |the |that |this )?(?:\w+ )?allerg(?:y|ies)\b")
@@ -142,6 +144,17 @@ def afresh(text: str) -> str | None:
 def about_that_place(text: str, msg: u.Message) -> bool:
     """"What's their best dish?", right after a restaurant was named."""
     return bool(_THEIRS.search(normalize(text))) and not (_names_food(msg) or msg.has_limits or msg.restaurant)
+
+
+def wants_top(text: str) -> int | None:
+    """"Top 3 dishes under 250", "what can I even eat here?": how many to name."""
+    m = _TOP.search(normalize(text))
+    return min(max(u._number(m[1]) if m[1] else 3, 2), 5) if m else None
+
+
+def asks_menu(text: str, msg: u.Message) -> bool:
+    """"Show the menu of Chaat Hub 1"."""
+    return bool(msg.restaurant and _MENU.search(normalize(text))) and not (_names_food(msg) or msg.has_limits and (msg.max_total or msg.max_eta or msg.min_spice or msg.max_spice))
 
 
 def doubted(text: str) -> str | None:

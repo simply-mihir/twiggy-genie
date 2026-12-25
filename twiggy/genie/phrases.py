@@ -133,6 +133,8 @@ _PHRASES = {
     "compare_line": ("{what} from {place} is rated {rating}, spice {spice}/5, ₹{price}, {eta} min", "{place} ka {what}: rating {rating}, spice {spice}/5, ₹{price}, {eta} min"),
     "compare": ("{facts}. By rating, {what} is better. Shall I add it?", "{facts}. Rating ke hisaab se {what} behtar hai. Add kar doon?"),
     "compare_mild": ("{facts}. {what} is the milder one. Shall I add it?", "{facts}. {what} kam teekha hai. Add kar doon?"),
+    "compare_cheap": ("{facts}. {what} is the cheaper one. Shall I add it?", "{facts}. {what} sasta hai. Add kar doon?"),
+    "compare_fast": ("{facts}. {what} is the faster one. Shall I add it?", "{facts}. {what} jaldi aayega. Add kar doon?"),
     "compare_hot": ("{facts}. {what} is the spicier one. Shall I add it?", "{facts}. {what} zyada teekha hai. Add kar doon?"),
     "compare_even": ("{facts}. They are rated the same and {what} is not dearer. Shall I add it?", "{facts}. Rating barabar hai aur {what} mehnga nahi. Add kar doon?"),
     "top_rated": ("I can't see how often a dish is ordered, only how it is rated. The best rated for you right now: {what}. Shall I add the first one?",

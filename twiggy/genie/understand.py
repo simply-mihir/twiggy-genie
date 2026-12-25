@@ -222,6 +222,7 @@ _AT_LEAST = re.compile(r"\brated (?=\d(?:\.\d)? (?:or|and) (?:more|above|higher|
                        r"\b(?:above|over|at least|minimum|more than)\s*(\d(?:\.\d)?)\s*(?:stars?|rat\w+)\b|"
                        r"\b(\d(?:\.\d)?)\s*(?:\+\s*(?:stars?|rat\w+)|stars?\s*(?:and|or) (?:above|up|more|higher))")
 # Someone unwell wants something gentle. This is about them, not about a dish.
+_HEAT_LEVEL = re.compile(r"\b(?:spic\w*|heat)(?: level| rating)?(?: of| at least| is| =)? (?P<n>[0-5])(?!\d|\.\d)(?: ?/ ?5)?(?:(?P<more> ?(?:or (?:more|above|higher|up)|and above|plus|\+))|(?P<less> (?:or (?:less|below|lower|under)|max(?:imum)?)))?(?! (?:plates?|portions?|people|of|x|[a-z]+s\b))")
 _LEAST_HOT = re.compile(r"\b(?:least (?:spicy|hot)|mildest|lowest spice|sabse kam (?:teekh\w*|spicy|mirch\w*)|sabse (?:mild|feek[aei]))\b")
 _MILD_ALLERGY = re.compile(r"\b(?:mild|slight|small)(?:ly)? (?=(?:\w+ )?(?:allerg|intoleran|reaction))|(?<=allergy )(?:is|was|isn't)(?: \w+)? (?:mild|slight|small)\b")
 _MEAT_IS_FINE = re.compile(r"\b(?:fish|eggs?|chicken|mutton|prawns?|meat|non[ -]?veg)\b[^,.;]{0,12}\b(?:ok|okay|fine|allowed|chalega|chalegi|chalta|works)\b")
@@ -306,7 +307,7 @@ _QTY = [
     re.compile(rf"\b{_N} of (?:those|these|them|that|it)\b{_ABOUT_THEM}"),
     re.compile(rf"\bfor\s+{_N}(?:\s+(?:people|persons?|of us|friends))?\b(?!\s*(?:rs|rupees|min))"),
     re.compile(rf"\b(?:family|group|party|team|table|gang) of\s+{_N}\b"),
-    re.compile(rf"\b{_N}\s+(?:plates?|portions?|servings?|log|logon?|bande|bandon|jan[ae]|people|persons|friends|kids|guests|(?<!one )(?<!1 )(?<!ek )of (?:us|them))\b"),
+    re.compile(rf"\b{_N}\s+(?:plates?|portions?|servings?|log|logon?|bande|bandon|jan[ae]|people|persons|friends|kids|guests|mehmaan|mehman|(?<!one )(?<!1 )(?<!ek )of (?:us|them))\b"),
     re.compile(rf"\bx\s*{_N}\b"),
     re.compile(rf"^(?:please\s+)?(?:order|get me|get|i want|send|add|want|mujhe|bring)\s+(?:me\s+)?{_N}\s+(?=[a-z])"),
     re.compile(rf"^{_N}\s+(?!min|hour|rs|rupee|is|ke\b|se\b)(?=[a-z])"),
@@ -644,6 +645,8 @@ _TWO_TASTES = re.compile(rf"\b{_SOMEONE}\b[^.!?]{{0,25}}\b(?:spicy|hot|teekh\w*|
 def read(text: str) -> Message:
     msg = Message(text=text)
     rest = _MILD_ALLERGY.sub(" ", normalize(text))  # this is about the allergy, not about the food
+    if level := _HEAT_LEVEL.search(rest):
+        rest = _cut(rest, level)
     least_hot = _LEAST_HOT.search(rest)
     if least_hot:
         rest = _cut(rest, least_hot)
@@ -850,6 +853,9 @@ def read(text: str) -> Message:
         msg.min_spice, msg.max_spice = None, 1
     if least_hot:
         msg.min_spice, msg.max_spice = None, 2
+    if level:
+        n = int(level["n"])
+        msg.min_spice, msg.max_spice = (None, n) if level["less"] else (n, None if level["more"] else n)
     return msg
 
 
@@ -1267,14 +1273,14 @@ def asks_aspects(text: str, msg: Message) -> tuple[list[str], list[str], list[st
     return [k for k in ("spice", "veg") if _ASPECTS[k].search(t)] + (["labels"] if asked else []), asked, food
 
 
-HEAT_OF_TWO = re.compile(r"\bwhich (?:one )?(?:is|of them is|has) (?:the )?(?:(?P<less>less|least|milder|mildest)|(?P<more>more|most|spicier|spiciest|hotter|hottest))\b(?: spic[ey]\w*| hot)?")
+WHICH_OF_TWO = re.compile(r"\b(?:which|what)(?:'s| (?:one )?(?:is|of them is|has|will be|comes)) (?:the )?(?:(?P<price>cheaper|cheapest|less expensive)|(?P<eta>faster|fastest|quicker|quickest)|(?P<less>less|least|milder|mildest)|(?P<more>more|most|spicier|spiciest|hotter|hottest))\b(?: spic[ey]\w*| hot)?")
 
 
 def compared(text: str, msg: Message) -> list[list[str]]:
     """"Which is better, pav bhaji or vada pav?": the food words of each side. One side alone means the best two of it."""
     t = normalize(text)
     differ = re.search(r"\bdifferences? between\b|\b(?:different|differ) from\b", t)
-    if not differ and not HEAT_OF_TWO.search(t) and not re.search(r"\bcompare\b|\bbetter\b|\bversus\b|\bvs\b|\bbest\b.*\bor\b", t) or re.search(r"\bhealth|\bget\b|\badd\b|\border\b", t) or msg.restaurant and not differ or msg.maybe:
+    if not differ and not WHICH_OF_TWO.search(t) and not re.search(r"\bcompare\b|\bbetter\b|\bversus\b|\bvs\b|\bbest\b.*\bor\b", t) or re.search(r"\bhealth|\bget\b|\badd\b|\border\b", t) or msg.restaurant and not differ or msg.maybe:
         return []
     sides = [[w for w in read(p).words if is_food_word(w)] for p in re.split(r"\b(?:or|vs|versus|and|with|ya|from)\b|,", t)]
     sides = [s for s in sides if s]

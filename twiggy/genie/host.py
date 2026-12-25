@@ -349,6 +349,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.run(understand.read(what))
     if len(named := {d["restaurant"] for d in c.asked}) == 1 and empty and asides.about_that_place(text, msg):
         return await planner.facts(understand.read(f"what does {named.pop()} have?"))
+    if asides.asks_menu(text, msg):
+        return await planner.facts(understand.read(f"what does {msg.restaurant} have?"))
     if asides.asks_hours(text) and not any(map(understand.is_food_word, msg.words)):
         return await (planner.facts(understand.read(f"is {msg.restaurant} open?")) if msg.restaurant else planner.hours())
     if empty and (dish := asides.doubted(text)):
@@ -373,6 +375,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.again()
     if msg.maybe or msg.unlabelled or msg.restaurant:
         return None
+    if n := asides.wants_top(text):
+        return await planner.top(msg, n)
     if n := asides.nth(text):
         return await planner.nth(msg, *n, add=not understand.is_question(text))
     if (counts := asides.veg_and_not(text, msg)) and guardrails.stricter_diet(turn.user.diet, turn.limits.diet) == "nonveg":

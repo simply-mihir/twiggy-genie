@@ -378,3 +378,44 @@ def test_small_readings():
     assert asides.corrected("3 dal makhani, oh wait one less") == "2 makhani"
     assert understand.read("do you have paneer 65").maybe == [] and understand.read("something without tomatoes").uncheckable
     assert understand.read("a light dinner").meal and not understand.read("a light bite").meal
+
+
+@pytest.mark.parametrize("text", ["show the menu of Masala Junction 18", "Masala Junction 18 menu please"])
+def test_the_menu_of_a_place(auto, text):
+    """"Nothing safe for you there", it said: it had looked for a dish called menu."""
+    c = Chat("auto", city="Chennai", diet="nonveg")
+    assert c.say(text).startswith("Masala Junction 18 is open now") and not auto["seen"]
+
+
+def test_top_three(auto):
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    reply = c.say("top 3 dishes under 250")
+    prices = [int(p.split(",")[0]) for p in reply.split("₹")[1:]]
+    assert len(prices) == 3 and max(prices) <= 250 and c.cart["items"] == [] and not auto["seen"]
+
+
+def test_what_can_i_eat_keeps_to_the_allergies(auto):
+    c = Chat("auto", allergens=["dairy", "gluten"])
+    assert c.say("what can I even eat here").count("₹") == 3
+    c.say("yes")
+    assert not {"dairy", "gluten"} & set(DISHES[c.cart["items"][0]["dish_id"]]["allergens"])
+
+
+@pytest.mark.parametrize("text,said", [("paneer or chicken, what's cheaper?", "cheaper one"), ("which is faster, dosa or biryani?", "faster one")])
+def test_cheaper_or_faster_of_two(auto, text, said):
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    reply = c.say(text)
+    assert said in reply and c.cart["items"] == [] and not auto["seen"]
+
+
+def test_a_spice_level_is_a_number():
+    m = understand.read("noodles, spicy level 4 or more")
+    assert (m.min_spice, m.max_spice, m.quantity) == (4, None, None)
+    m = understand.read("curry with spice 2 or less")
+    assert (m.min_spice, m.max_spice) == (None, 2)
+    assert understand.read("spicy 2 dosas").quantity == 2
+
+
+def test_guests_are_counted():
+    msg = understand.read("ghar pe 5 mehmaan aa rahe hain, veg khana chahiye, 1500 tak")
+    assert msg.quantity == 5 and msg.meal and msg.max_total == 1500
