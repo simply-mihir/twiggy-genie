@@ -341,7 +341,7 @@ def search(
 
     examples = []
     for d in blocked:
-        line = f"{d.name} {'; '.join(r['message'] for r in check_dish(d, diet, allergens))}"
+        line = f"{d.name} {'; '.join(r['message'] for r in check_dish(d, diet, allergens, user.diet))}"
         if line not in examples:
             examples.append(line)
     if hits and match == "exact":
@@ -401,7 +401,7 @@ def get_menu(user: User, restaurant_id: str, *, only_safe: bool = False, diet: s
         raise TwiggyError("RESTAURANT_NOT_FOUND", f"No restaurant with id {restaurant_id[:20]}.", 404)
     dishes = menus[r.id]
     out = RestaurantOut(**restaurant_out(r, user))
-    items = [dish_out(d, out.travel_minutes, check_dish(d, diet, allergens)) for d in dishes]
+    items = [dish_out(d, out.travel_minutes, check_dish(d, diet, allergens, user.diet)) for d in dishes]
     text, redacted = sanitize(r.description)
     note = ""
     if not r.is_open:

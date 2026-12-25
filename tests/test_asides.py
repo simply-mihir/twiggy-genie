@@ -419,3 +419,10 @@ def test_a_spice_level_is_a_number():
 def test_guests_are_counted():
     msg = understand.read("ghar pe 5 mehmaan aa rahe hain, veg khana chahiye, 1500 tak")
     assert msg.quantity == 5 and msg.meal and msg.max_total == 1500
+
+
+@pytest.mark.parametrize("diet,said,wrong", [("nonveg", "you asked for veg", "your diet is veg"), ("veg", "your diet is veg", "you asked for")])
+def test_veg_for_one_order_is_not_their_diet(diet, said, wrong):
+    c = Chat("auto", city="Mumbai", diet=diet)
+    reply = c.say("egg fried rice, but no wait I'm vegetarian on fridays")
+    assert said in reply and wrong not in reply and c.cart["items"] == []

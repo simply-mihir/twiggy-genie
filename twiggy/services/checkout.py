@@ -40,7 +40,7 @@ def _cart_out(items: list[CartItem], user: User) -> CartOut:
 
 def _assert_orderable(dish: Dish, user: User, diet: str, allergens: set[str]) -> None:
     """The guardrail gate. Runs on add, again on preview and again on place."""
-    reasons = check_dish(dish, diet, allergens)
+    reasons = check_dish(dish, diet, allergens, user.diet)
     if reasons:
         code = "ALLERGEN_BLOCKED" if reasons[0]["rule"] == "allergen" else "DIET_BLOCKED"
         raise TwiggyError(code, f"{dish.name} {'; '.join(r['message'] for r in reasons)}. It cannot be ordered.",

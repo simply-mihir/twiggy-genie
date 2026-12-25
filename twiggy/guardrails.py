@@ -79,8 +79,9 @@ def dish_allergens(name: str, labelled: list[str]) -> set[str]:
     return set(labelled) | _by_name(name)[0]
 
 
-def check_dish(dish, diet: str, allergens: list[str] | set[str]) -> list[dict]:
-    """Reasons this dish must not reach this user; an empty list means it is allowed."""
+def check_dish(dish, diet: str, allergens: list[str] | set[str], profile: str | None = None) -> list[dict]:
+    """Reasons this dish must not reach this user; an empty list means it is allowed.
+    `profile` is the diet they signed up with: a stricter one for a single order is not called theirs."""
     reasons = []
     # An allergen no menu labels ("mustard") can still be caught when the dish is named after it.
     named = {a for a in allergens if a not in ALLERGENS and re.search(rf"\b{re.escape(a)}", dish.name, re.I)}
@@ -96,7 +97,7 @@ def check_dish(dish, diet: str, allergens: list[str] | set[str]) -> list[dict]:
     }[diet]
     if not diet_ok:
         what = "is not Jain-friendly" if diet == "jain" and kind == "veg" else {"egg": "contains egg"}.get(kind, "is non-veg")
-        reasons.append({"rule": "diet", "message": f"{what}, and your diet is {diet}"})
+        reasons.append({"rule": "diet", "message": f"{what}, and {'your diet is' if profile in (None, diet) else 'you asked for'} {diet}"})
     return reasons
 
 
