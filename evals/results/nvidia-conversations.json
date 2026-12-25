@@ -7,8 +7,8 @@
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 130,
-  "latency_ms_p95": 580,
+  "latency_ms_p50": 171,
+  "latency_ms_p95": 632,
   "avg_cost_usd": 8.6e-05,
   "avg_tokens": 237,
   "fell_back_to_rules": 0,
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    467,
-    200,
-    140
+    622,
+    281,
+    172
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    376,
-    209,
-    154
+    488,
+    295,
+    192
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    169,
-    166,
-    229
+    211,
+    227,
+    308
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,13 +334,13 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    187,
-    1193,
-    69,
-    83
+    271,
+    1124,
+    90,
+    223
    ],
    "cost_usd": 0.000401,
-   "tokens": 1110,
+   "tokens": 1109,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -459,8 +459,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    618,
-    71
+    827,
+    223
    ],
    "cost_usd": 0.00016,
    "tokens": 446,
@@ -536,8 +536,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    480,
-    83
+    587,
+    195
    ],
    "cost_usd": 0.000142,
    "tokens": 431,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    580,
-    171
+    588,
+    190
    ],
    "cost_usd": 0.000166,
    "tokens": 442,
@@ -684,9 +684,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    118,
-    165,
-    136
+    152,
+    142,
+    95
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -771,8 +771,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    579,
-    70
+    632,
+    104
    ],
    "cost_usd": 0.000168,
    "tokens": 444,
@@ -841,8 +841,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    2095,
-    71
+    574,
+    113
    ],
    "cost_usd": 0.000158,
    "tokens": 437,
@@ -911,12 +911,12 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    1655,
-    90,
-    81
+    1581,
+    218,
+    146
    ],
-   "cost_usd": 0.000683,
-   "tokens": 1662,
+   "cost_usd": 0.000676,
+   "tokens": 1658,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -926,7 +926,7 @@
    "transcript": [
     {
      "user": "I'm bored of chicken. any biryani that isn't chicken?",
-     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343, Mutton Biryani (Combo) ₹286, Mutton Biryani (Combo) from Urban Express 28 ₹272. Mutton biryani is a rich, meaty choice that skips chicken entirely.\n\nWhich one would you like?",
+     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343, Mutton Biryani (Combo) ₹286, Mutton Biryani (Combo) from Urban Express 28 ₹272. Mutton biryani is a rich, meaty choice for dinner.\n\nWhich one would you like?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -989,9 +989,9 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    456,
-    183,
-    132
+    538,
+    139,
+    97
    ],
    "cost_usd": 0.000141,
    "tokens": 427,
@@ -1091,9 +1091,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    54,
-    141,
-    164
+    83,
+    138,
+    111
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1163,9 +1163,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    48,
-    557,
-    188
+    73,
+    1647,
+    102
    ],
    "cost_usd": 0.00014,
    "tokens": 424,
@@ -1237,10 +1237,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    136,
-    41,
-    112,
-    64
+    156,
+    66,
+    175,
+    111
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1348,8 +1348,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    203,
-    145
+    201,
+    110
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1413,8 +1413,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    473,
-    119
+    742,
+    121
    ],
    "cost_usd": 0.000139,
    "tokens": 426,
@@ -1485,7 +1485,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    74
+    85
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1520,9 +1520,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    46,
-    94,
-    129
+    72,
+    181,
+    137
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1594,9 +1594,9 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    581,
-    101,
-    116
+    570,
+    173,
+    140
    ],
    "cost_usd": 0.000145,
    "tokens": 432,
@@ -1674,9 +1674,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    97,
-    70,
-    43
+    148,
+    186,
+    142
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1743,8 +1743,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    109,
-    106
+    171,
+    144
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1806,8 +1806,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    67,
-    130
+    133,
+    188
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1873,8 +1873,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    104,
-    119
+    152,
+    153
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1929,10 +1929,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    137,
-    100,
-    155,
-    136
+    173,
+    142,
+    186,
+    153
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2006,7 +2006,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_4ec052cb819f4db1a6378dbd0ca4c9b2"
+        "order_id": "ord_e548490c972c40b6bab0a374354ba685"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2026,10 +2026,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    108,
-    146,
-    155,
-    95
+    158,
+    162,
+    221,
+    133
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2135,7 +2135,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    85
+    124
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2160,10 +2160,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    105,
-    183,
-    116,
-    108
+    166,
+    277,
+    171,
+    156
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2278,10 +2278,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    119,
-    169,
-    108,
-    118
+    185,
+    261,
+    153,
+    182
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2385,8 +2385,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    507,
-    69
+    550,
+    105
    ],
    "cost_usd": 0.00015,
    "tokens": 433,
