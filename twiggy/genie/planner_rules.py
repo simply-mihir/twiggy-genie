@@ -36,6 +36,8 @@ def wanted(msg: Message, d: dict, cuisine: str = "") -> bool:
             and (msg.min_spice is None or d["spice_level"] >= msg.min_spice))
 
 
+_COMPARED_ON = {"price": re.compile(r"\b(?:on|by|in|for) (?:the )?(?:price|cost|rate)s?\b|\bprice wise\b"), "eta": re.compile(r"\b(?:on|by|in) (?:the )?(?:time|speed|delivery time)\b"),
+                "less": re.compile(r"\b(?:on|by) (?:the )?(?:spice|heat|spiciness)\b")}
 _CHANGE = re.compile(r"\b(?:change|switch|swap|replace|exchange|convert|turn|badal\w*)\b (?P<old>.+?) (?:to|for|with|into) (?P<new>.+)")
 _IN_PLACE = re.compile(r"(?P<old>.+?) (?:ki|ke) (?:jagah|badle) (?P<new>.+)")
 
@@ -205,7 +207,7 @@ class RulePlanner:
         """Which of two is better: by rating, then by price. That is what the menu can tell."""
         sides, picks = u.compared(msg.text, msg), []
         which = u.WHICH_OF_TWO.search(normalize(msg.text))
-        by = which.lastgroup if which else None
+        by = which.lastgroup if which else next((k for k, rx in _COMPARED_ON.items() if rx.search(normalize(msg.text))), None)
         if by in ("less", "more"):
             msg = replace(msg, min_spice=None, max_spice=None)  # "which is less spicy?" asks, it does not ask for mild
         for words in sides if not self.cart["items"] else []:
@@ -568,6 +570,9 @@ class RulePlanner:
         old = self.cart["items"][0]
         if n >= old["quantity"]:
             return None
+        kin = f"{food} {normalize(old['name'].split(' (')[0]).split()[-1]}"  # two egg biryanis, "replace one with chicken": a chicken biryani
+        menu = (await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})).data
+        food = kin if any(wanted(u.read(kin), d) for d in menu.get("dishes", [])) else food
         said = await self.run(u.read(f"add {n} {food}"))
         now = (await self.act("view_cart", {})).data["items"]
         if len(now) == 2:
@@ -587,14 +592,26 @@ class RulePlanner:
                 await self.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": i["quantity"]})
         return self.say("trimmed", limit=limit, what=", ".join(f"{i['quantity']} × {i['name']}" for i in lines))
 
-    async def places(self, rated: float | None = None) -> str | None:
-        """"Restaurants near me": the nearest that are open and have something for them."""
-        found = (await self.act("search_restaurants", {"sort": "eta", "limit": 20, "min_rating": rated})).data
-        near = sorted(found.get("restaurants", []), key=lambda h: (h["travel_minutes"], -h["rating"]))[:5]
+    async def cheaper_place(self) -> str:
+        """"Is there a cheaper restaurant for the same?": the same dish, wherever it costs least."""
+        line = self.cart["items"][0]
+        dish = line["name"].split(" (")[0]
+        found = await self.search(Message(text=dish, words=[*tokens(dish)]), 1, sort="price", limit=20, max_price=line["unit_price"] - 1)
+        hits = [(d, h["name"]) for h in found.get("restaurants", []) for d in h["dishes"] if d["name"].split(" (")[0] == dish] if found.get("match") == "exact" else []
+        if not hits:
+            return self.say("cheapest_already", dish=dish, old=line["name"], price=line["unit_price"])
+        d, place = min(hits, key=lambda x: (x[0]["price"], -x[0]["rating"]))
+        self.state["offer"] = {"dish_id": d["id"], "quantity": line["quantity"], "replace_cart": True}
+        return self.say("cheaper_place", dish=dish, what=_say_dish(d, place), old=line["name"])
+
+    async def places(self, rated: float | None = None, best: bool = False) -> str | None:
+        """"Restaurants near me": the nearest that are open and have something for them. Or the best rated of them."""
+        found = (await self.act("search_restaurants", {"sort": "rating" if best else "eta", "limit": 20, "min_rating": rated})).data
+        near = sorted(found.get("restaurants", []), key=lambda h: (-h["rating"], h["travel_minutes"]) if best else (h["travel_minutes"], -h["rating"]))[:5]
         if not near:
             return None
         self.state["places"] = [h["name"] for h in near]
-        return self.say("places", what="; ".join(f"{h['name']} ({h['cuisine']}, rated {h['rating']}, {h['travel_minutes']} min away)" for h in near))
+        return self.say("best_places" if best else "places", what="; ".join(f"{h['name']} ({h['cuisine']}, rated {h['rating']}, {h['travel_minutes']} min away)" for h in near))
 
     async def smaller(self) -> str | None:
         """"Can I get a smaller portion?" Only "(Large)" and "(Regular)" say anything about size."""

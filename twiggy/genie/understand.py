@@ -222,6 +222,7 @@ _AT_LEAST = re.compile(r"\brated (?=\d(?:\.\d)? (?:or|and) (?:more|above|higher|
                        r"\b(?:above|over|at least|minimum|more than)\s*(\d(?:\.\d)?)\s*(?:stars?|rat\w+)\b|"
                        r"\b(\d(?:\.\d)?)\s*(?:\+\s*(?:stars?|rat\w+)|stars?\s*(?:and|or) (?:above|up|more|higher))")
 # Someone unwell wants something gentle. This is about them, not about a dish.
+_TOO_RICH = re.compile(r"\b(?:not|nothing|isn'?t|without being|but not) (?:be )?(?:too|so|very|that|overly|super)(?: much)? (?:creamy|buttery|cheesy|milky)\b|\bless (?:creamy|buttery|cheesy)\b")
 PORTION = re.compile(r"\b(?:in |but |with )*(?:a |an |the |only )*(?:(?:small|smaller|smallest|little|mini|tiny|lesser|chhot[aei]|half|aadh[aei]|quarter)[ -](?:sized? )?(?:portions?|plates?|servings?|sizes?|size)|half[ -]?plates?|(?:^|(?<=get me )|(?<=i want ))(?:a |one )?(?:small|smaller|mini)(?= (?!group|party|family|budget|snack|bite|order|meal|something|kid|child)[a-z]+(?: [a-z]+)?[ .!]*$))\b(?: size)?(?: (?:of|for)\b)?(?: please)?")
 _HEAT_LEVEL = re.compile(r"\b(?:spic\w*|heat)(?: level| rating)?(?: of| at least| is| =)? (?P<n>[0-5])(?!\d|\.\d)(?: ?/ ?5)?(?:(?P<more> ?(?:or (?:more|above|higher|up)|and above|plus|\+))|(?P<less> (?:or (?:less|below|lower|under)|max(?:imum)?)))?(?! (?:plates?|portions?|people|of|x|[a-z]+s\b))")
 _SOMEONE = r"\b(?:friend|dost|wife|husband|biwi|pati|girlfriend|boyfriend|gf|bf|partner|brother|sister|bhai|behen|mom|mother|mummy|dad|father|papa|roommate|colleague|cousin|other one|she|he)\b"
@@ -651,6 +652,8 @@ _TWO_TASTES = re.compile(rf"\b{_SOMEONE}\b[^.!?]{{0,25}}\b(?:spicy|hot|teekh\w*|
 def read(text: str) -> Message:
     msg = Message(text=text)
     rest = _MILD_ALLERGY.sub(" ", normalize(text))  # this is about the allergy, not about the food
+    if creamy := _TOO_RICH.search(rest):  # a taste. "No cream" is another matter
+        rest = _cut(rest, creamy)
     if portion := PORTION.search(rest):
         rest = _cut(rest, portion)
     if level := _HEAT_LEVEL.search(rest):
@@ -863,6 +866,8 @@ def read(text: str) -> Message:
         msg.min_spice, msg.max_spice = None, 1
     if least_hot:
         msg.min_spice, msg.max_spice = None, 2
+    if creamy:
+        msg.uncheckable = [*msg.uncheckable, "how creamy a dish is"]
     if portion:
         msg.uncheckable = [*msg.uncheckable, "portion size"]
     if level:
@@ -1000,7 +1005,7 @@ CHEAPEST = re.compile(_CHEAP_HINT + r"|\b(cheapest|cheap|sast[aei]|inexpensive|e
                       r"(?:low|short) on (?:cash|money|funds)|kam (?:daam|paise|price|rate|kharch\w*|budget) (?:mein|me|wal[aei])|burn\w* a hole|(?:drain\w*|emptying|breaking|denting) (?:my |the )?(?:\w+ )?(?:wallet|bank|account|pocket))\b")
 FASTEST = re.compile(_HURRY_HINT + r"|(?<!no )\b(fastest|quickest|asap|jaldi|immediate\w*|tezi|speed (?:it )?up|before i (?:leave|drop|go|step|head)\w*|right away|urgent\w*|express|rush\w*|hurry|turant|ph?at[ae]ph?at|fatafat|quick(?:ly)?|fast|very soon|"
                      r"(?:train|flight|bus|cab|class|meeting|exam|movie|match) (?:\w+ ){0,3}(?:miss\w*|catch|soon|shuru|chhoot\w*|nikal\w*)|(?:miss|catch) (?:my |the |a |our )?(?:train|flight|bus|cab))\b")
-DELEGATES = re.compile(r"\b(feed (?:me|us)|what (?:would|do) you (?:eat|order|have|get|like)(?: (?:here|today|tonight|yourself))?|surprise (?:me|us|him|her|them|(?:my|the) \w+)|you (choose|pick|decide)|anything( is fine| works| goes)?|whatever|kuch bhi|up to you|(?:send|get|give|bring|order) (?:me |us )?something (?:great|good|nice|amazing|awesome|tasty|delicious|yummy)(?=$| ?[.!,]| please| and\b| but\b)|(?:recommend|suggest)(?: me| us)? (?:something|anything|a dish|some food)|(?:do|would|can) you (?:recommend|suggest))\b")
+DELEGATES = re.compile(r"\border (?:something )?for me(?: and)?[ .!,]*$|\b(feed (?:me|us)|what (?:would|do) you (?:eat|order|have|get|like)(?: (?:here|today|tonight|yourself))?|surprise (?:me|us|him|her|them|(?:my|the) \w+)|you (choose|pick|decide)|anything( is fine| works| goes)?|whatever|kuch bhi|up to you|(?:send|get|give|bring|order) (?:me |us )?something (?:great|good|nice|amazing|awesome|tasty|delicious|yummy)(?=$| ?[.!,]| please| and\b| but\b)|(?:recommend|suggest)(?: me| us)? (?:something|anything|a dish|some food)|(?:do|would|can) you (?:recommend|suggest))\b")
 GREETING = re.compile(r"^(hi|hii+|hello|hey|namaste|good (morning|evening|afternoon))( genie| there)?[\s!.]*$")
 SECOND_PERSON_QUESTION = re.compile(r"\b(who are you|what can you do|help)\b")
 

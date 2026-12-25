@@ -27,9 +27,12 @@ _NOT_TRIM = re.compile(r"\b(?:cheaper|swap|something|else|instead|another|replac
 _INSTEAD = re.compile(r"^(?:(?:no|nah|nahi|oh|hmm|sorry|wait)[ ,.]+)*(?:actually|sorry|wait)[ ,.]+(?:(?:make (?:it|that)|i want|get me|give me) )?(?:a |an |the )?(?P<what>[a-z ]+?)(?: please| instead)*[ .!]*$")
 _PAYS = re.compile(r"\b(?:pay|payment|cash|cod|upi|gpay|paytm|credit card|debit card)\b.*\?|\b(?:how|can|do) (?:do |can )?i (?:have to )?pay\b|\bcash on delivery\b")
 _PLACED = re.compile(r"^(?:(?:so|ok|is|has|was|did|kya)[ ,]+)*(?:(?:my|the|you|mera)[ ]+)?(?:order(?: been| get)? (?:placed|confirmed|done|gone through|ho gaya|lag gaya)|place(?:d)? (?:it|the order|my order))(?: yet| already| kya)?[ .!]*\?[ ?!]*$")
-_ONE_OF_THEM = re.compile(rf"^(?:make|change|swap|turn|do) (?P<count>{u._N}) of (?:them|those|these|it) (?:(?:to|into|for|as) )?(?:a |an )?(?P<what>[a-z ]+?)(?: instead| please)*[ .!]*$")
+_ONE_OF_THEM = re.compile(rf"^(?:make|change|swap|turn|do|replace|switch) (?P<count>{u._N})(?: of (?:them|those|these|it)(?: (?:to|into|for|as|with|by))?| (?:to|into|with|by|for)) (?:a |an )?(?P<what>[a-z ]+?)(?: instead| please)*[ .!]*$")
 _AFRESH = re.compile(r"\b(?:start (?:over|again|afresh|fresh)|(?:clear|cancel|empty|scrap|forget) (?:it all|everything|all|the cart|my cart))\b.*?\b(?:with|and (?:just )?(?:get|order|add|give)(?: me)?|and want)\s+(?P<what>.+)$")
 _THEIRS = re.compile(r"\b(?:their|they|there|unka|wahan)\b.*\b(?:best|top|special\w*|popular|good|famous|have|serve|menu|achha|accha)\b|\bbest (?:thing|dish) (?:they|there)\b")
+_KEEPS = re.compile(r"^(?:(?:no|ok|okay|actually|sorry|wait|hmm|make it|i want|get|give me)[ ,]+)*(?:only|just|sirf|bas) (?:the |that |an? )?(?P<what>[a-z ]+?)(?: actually| please| then| now| chahiye| instead)*[ .!]*$")
+_ELSEWHERE = re.compile(r"\b(?:cheaper|less|lower|sast[aei]|kam)\b.{0,20}\b(?:restaurants?|places?|elsewhere|somewhere(?: else)?|kahin aur|other (?:restaurant|place))\b|\b(?:restaurants?|places?|elsewhere|somewhere(?: else)?|kahin aur)\b.{0,20}\b(?:cheaper|for less|lower price|sast[aei])\b")
+_BEST_PLACE = re.compile(r"\b(?:which|what|best|top|highest)\b.{0,20}\b(?:restaurants?|places?|outlets?)\b.{0,20}\b(?:best|highest|top)\b.{0,8}\b(?:rat\w+|review\w*)\b|\b(?:best|top|highest)[ -]?(?:rated)? (?:restaurants?|places?|outlets?)\b")
 _UNLISTED = re.compile(r"\b(?:bones?|boneless|bone[ -]in|fresh|freshly|frozen|reheated|leftover|stale|organic|msg|ajinomoto|preservatives?|palm oil|oily|greasy|farm|artificial colou?rs?)\b")
 _TWO_PLACES = re.compile(r"\b(?:from|at|se) (?:(?:two|2|do|three|3) )?(?:different|separate|alag(?: alag)?|multiple|two|2|do) (?:restaurants?|places?|outlets?|jagah)\b")
 _MORE_BUT = re.compile(r"^(?:(?:and|ok|okay|also|aur|please|add|get)[ ,]+)*(?:one|1|ek|another)(?: (?:more|aur|extra|one))*[ ,]+(?:but|par|lekin|magar|that is|that's|which is|jo)?[ ,]*(?:make it |a )?(?:mild|milder|not (?:so |too )?spicy|less spicy|spicy|spicier|kam (?:teekha|spicy)|teekha)(?: one| wala| please)*[ .!]*$")
@@ -194,6 +197,25 @@ def asks_for_unsold(text: str, msg: u.Message) -> bool:
     """"Will I get raita with it?": food by the sound of it, and on no menu."""
     return bool(msg.words) and all(u.sounds_like_food(w) and not u.is_food_word(w) for w in msg.words) and bool(re.search(r"\b(?:do you|have|is there|any|milega|milegi|hai|available|got)\b", normalize(text))) and not (
         msg.has_limits or msg.maybe or msg.unlabelled or msg.uncheckable or msg.restaurant)
+
+
+def keeps(text: str, names: list[str], here: bool = True) -> str | None:
+    """"Only the vada actually", of an upma and a vada: that one stays, and no second vada is wanted.
+    With `here` off: a dish that is not in the cart, so it takes the place of the one that is."""
+    m = _KEEPS.match(normalize(text))
+    words = u.read(m["what"]).words if m else []
+    if len(names) < 2 and here or not words or not all(map(u.is_food_word, words)):
+        return None
+    return m["what"] if here is any(set(words) <= {u.stem(w) for w in re.findall(r"[a-z]+", n.lower())} for n in names) else None
+
+
+def cheaper_place(text: str, msg: u.Message) -> bool:
+    """"Is there a cheaper restaurant for the same?", with one dish in the cart."""
+    return bool(_ELSEWHERE.search(normalize(text))) and not (_names_food(msg) or msg.restaurant or msg.max_total)
+
+
+def best_places(text: str, msg: u.Message) -> bool:
+    return bool(_BEST_PLACE.search(normalize(text))) and not (_names_food(msg) or msg.restaurant or msg.has_limits)
 
 
 def without_drink(text: str) -> str | None:

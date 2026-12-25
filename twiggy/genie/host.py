@@ -372,6 +372,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     if empty and (dish := asides.doubted(text)):
         turn.limits.dish["without"] = []
         return await planner.facts(understand.read(dish))
+    if asides.best_places(text, msg):
+        return await planner.places(best=True)
     if asides.asks_places(text, msg):
         return await planner.places(msg.min_rating)
     if asides.asks_what_comes_with(text) and not msg.has_limits:
@@ -381,6 +383,10 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
             return await planner.trim(msg.max_total)
         if asides.more_but(text) and len(turn.cart["items"]) == 1:
             return await planner.one_more_but(msg)
+        if what := asides.keeps(text, [i["name"] for i in turn.cart["items"]]):
+            return await planner._keep_only(understand.read(what))
+        if len(turn.cart["items"]) == 1 and asides.cheaper_place(text, msg):
+            return await planner.cheaper_place()
         if asides.drops_sweet(text):
             return await planner.drop_sweet()
         if len(turn.cart["items"]) == 1 and (by := asides.next_by(text, msg)):
@@ -391,7 +397,7 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
                 return await planner.split_off(*part)
             if n := asides.bare_count(text):
                 return await planner.run(understand.read(f"make it {n}"))
-            if new := asides.instead(text):
+            if new := asides.instead(text) or asides.keeps(text, [turn.cart["items"][0]["name"]], here=False):
                 return await planner.run(understand.read(f"change {turn.cart['items'][0]['name'].split(' (')[0]} to {new}"))
         return None
     if asides.wants_again(text, msg):

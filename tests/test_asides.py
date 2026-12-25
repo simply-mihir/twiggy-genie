@@ -617,3 +617,58 @@ def test_small_is_about_the_portion():
     assert understand.read("small biryani").uncheckable == ["portion size"]
     for text in ("small group of 3, biryani", "a small snack", "small kid, something mild"):
         assert "portion size" not in understand.read(text).uncheckable
+
+
+# --- and the last 20 ---
+
+def test_replace_one_of_two(auto):
+    """Both were replaced."""
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    c.say("2 egg biryani")
+    c.say("replace one with chicken")
+    assert [(i["quantity"], i["name"].split(" (")[0]) for i in c.cart["items"]] == [(1, "Egg Biryani"), (1, "Hyderabadi Chicken Biryani")] and not auto["seen"]
+
+
+@pytest.mark.parametrize("text,left", [("only the vada actually", "Medu Vada"), ("just the upma please", "Rava Upma"), ("only one vada", "Medu Vada")])
+def test_only_that_one(auto, text, left):
+    """It added a second vada."""
+    c = Chat("auto")
+    c.say("upma and vada")
+    c.say(text)
+    assert [(i["quantity"], i["name"].split(" (")[0]) for i in c.cart["items"]] == [(1, left)] and not auto["seen"]
+
+
+def test_only_something_else(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    c.say("only a vada")
+    assert [i["name"].split(" (")[0] for i in c.cart["items"]] == ["Medu Vada"]
+
+
+def test_the_same_dish_for_less_elsewhere(auto):
+    """"I only see Tiffin Express 76 here", said a model that had not looked."""
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    c.say("mutton biryani")
+    before = c.cart["items"][0]
+    assert "in place of" in c.say("is there a cheaper restaurant for the same") and c.cart["items"][0]["dish_id"] == before["dish_id"]
+    c.say("yes")
+    [now] = c.cart["items"]
+    assert "Mutton Biryani" in now["name"] and now["unit_price"] < before["unit_price"] and c.orders == [] and not auto["seen"]
+
+
+def test_not_too_creamy_is_no_dairy_allergy():
+    m = understand.read("paneer dish not too creamy")
+    assert m.allergens == [] and m.uncheckable == ["how creamy a dish is"]
+    for text in ("no cream please", "something without cream", "I'm allergic to cream", "not too creamy, I am allergic to milk"):
+        assert "dairy" in understand.read(text).allergens
+
+
+def test_the_best_rated_places(auto):
+    c = Chat("auto", city="Pune")
+    rated = [float(x.split(",")[0]) for x in c.say("which place has the best rating").split("rated ")[2:]]
+    assert len(rated) > 2 and rated == sorted(rated, reverse=True) and not auto["seen"]
+
+
+def test_compared_on_price(auto):
+    c = Chat("auto", city="Mumbai")
+    assert "cheaper one" in c.say("compare pav bhaji and vada pav on price") and not auto["seen"]
