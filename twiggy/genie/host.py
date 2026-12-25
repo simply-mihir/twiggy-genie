@@ -714,7 +714,7 @@ async def decide(_: State, runtime: Run) -> dict:
             return long_way("not to be done")
     c.engine = "llm"
     named = turn.named or turn.offered()
-    if decision.say and c.had_cart and "?" not in turn.reply and turn.offered() and any(d["id"] not in {i["dish_id"] for i in c.before} for d in named):
+    if decision.say and c.had_cart and "?" not in turn.reply and any(d["id"] not in {i["dish_id"] for i in c.before} and d["name"].split(" (")[0].lower() in turn.reply.lower() for d in named):
         turn.say(turn.phrase("pick"))
         if len(c.before) == 1 and re.search(r"\b(?:instead|rather than|ki jagah|ke bajaye)\b", decision.say, re.I):
             turn.state["instead"] = c.before[0]["dish_id"]

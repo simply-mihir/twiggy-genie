@@ -936,9 +936,10 @@ def test_how_long_with_an_order_waiting(auto, text):
 def test_which_one_of_what(auto):
     c = Chat("auto")
     c.say("masala dosa")
-    auto["script"] = ["SAY I don't have cleanliness details for this place. Which one would you like?"]
-    reply = c.say("is this place clean?")
-    assert "cleanliness" in reply and "Which one" not in reply
+    for said in ("I don't have cleanliness details for this place. Which one would you like?", f"I don't have cleanliness details for {c.cart['restaurant_name']}."):
+        auto["script"] = [f"SAY {said}"]
+        reply = c.say("is this place clean?")
+        assert "cleanliness" in reply and "Which one" not in reply
 
 
 @pytest.mark.parametrize("text", ["can you make that with extra butter and no onions?", "make it less oily", "isme tel kam dalna"])
