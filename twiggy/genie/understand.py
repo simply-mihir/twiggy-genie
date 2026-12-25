@@ -94,7 +94,7 @@ def is_no(text: str) -> bool:
     if _CALL_OFF.search(t) and len(t.split()) <= 10:  # "no don't order right now", "mood change ho gaya"
         return not (msg.allergens or msg.unlabelled or msg.quantity or msg.restaurant or msg.max_total or msg.max_eta
                     or any(is_food_word(w) for w in [*msg.words, *msg.without]))
-    if not _NO.match(t) or len(text.split()) > 6:
+    if not _NO.match(t) or len(text.split()) > 6 or "?" in text and len(t.split()) > 3:  # "wait, is this place clean?"
         return False
     return not (msg.has_limits or msg.unlabelled or msg.quantity or any(is_food_word(w) for w in msg.words))
 
@@ -653,6 +653,7 @@ _SOMEONE = r"(?:mujhe|main|me|i|we|hum|he|she|they|usko|usse|us|dost|(?:my|mere|
 _TWO_TASTES = re.compile(rf"\b{_SOMEONE}\b[^.!?]{{0,25}}\b(?:spicy|hot|teekh\w*|mirch\w*)\b[^.!?]{{0,14}}(?:,|\bbut\b|\band\b|\baur\b|\blekin\b|\bpar\b)\s*(?:but |and |aur |lekin )?{_SOMEONE}\b[^.!?,]{{0,10}}\b(?:nahi|not|don'?t|doesn'?t|can'?t|hates? it)\b")
 
 
+_TELL_ME_IF = re.compile(r"\b(?:tell me|let me know|check|find out) (?:if|whether|how|where)\b")
 _OWNED = re.compile(r"(?<=[a-z]{2})(?<!\bit)(?<!\bthat)(?<!\bwhat)(?<!\blet)(?<!here)(?<!\bwho)(?<!\bhow)(?<!\bhe)(?<!\bshe)['’]s\b")  # "yesterday's vada pav", not "it's"
 
 
@@ -740,7 +741,7 @@ def read(text: str) -> Message:
         if not harm and _story(clause, 2):  # "last time I had prawns, I woke up in hospital"
             around = [c for c in clauses[max(n - 1, 0):n + 2] if c is not clause and not _foods_named(c)]
             harm = any(map(_HARM.search, around))
-            if not harm and _story(clause) and not _NEGATIVE.search(clause) and not _DISLIKES.search(clause):
+            if not harm and _story(clause) and not _NEGATIVE.search(clause) and not _DISLIKES.search(clause) and not _TELL_ME_IF.search(clause):
                 msg.maybe = sorted({*msg.maybe, *(a for w in re.findall(_ALLERGY_WORDS, clause) for a in _allergen(w, typos=False))})
         if harm or _NEGATIVE.search(clause):
             hits = [w for w in re.findall(_ALLERGY_WORDS, clause) if (harm or stem(w) not in _DISH_WORDS) and _allergen(w)]
@@ -1053,7 +1054,7 @@ def clarification(msg: Message, cart_empty: bool, already_asked: bool) -> str | 
         t = t.replace("instead", "")  # "get me fish instead", after calling off the first idea: a new wish, not an edit
     if cart_empty and _HEADS.search(t):  # "3 of them", said of the kids
         t = re.sub(rf"\b{_N} of (?:them|us)\b", "", t)
-    if cart_empty and (EDIT_QTY.search(t) and not msg.max_total or not msg.words and how_many_more(t) or SWAP.search(t) and not msg.without or REMOVE.search(t) and not (msg.words and msg.without)):
+    if cart_empty and (EDIT_QTY.search(t) and not msg.max_total or not msg.words and how_many_more(t) or SWAP.search(t) and not msg.without and not _names_first(t) or REMOVE.search(t) and not (msg.words and msg.without)):
         return "ask_empty"
     specific = msg.words or msg.has_limits or msg.restaurant or cart_empty and re.search(r"\b(?:heavy|filling|pet bhar\w*)\b", t)
     known = any(rx.search(t) for rx in (TRACK, VIEW, CLEAR, USUAL, CHECKOUT, CANCEL_ORDER, GROUP, WEATHER, DELEGATES, SWAP, REMOVE,
@@ -1344,6 +1345,12 @@ _ONE_FOR = re.compile(r"^(?:(?:and|aur|also|add|get|ok|please)[ ,]+)*(?:(?:the )
 _ONE_TOO = re.compile(r"^[^.!?]{0,50}\b(?:wants?|needs?|would like|will have|will take) (?:one|the same|this|it|ek)(?: one| thing)? (?:too|also|as well)[ .!]*$")
 
 
+def _names_first(t: str) -> bool:
+    """"Dosa, but swap the filling": an order with a wish, not a change to one."""
+    m = SWAP.search(t)
+    return bool(m and any(is_food_word(stem(w)) for w in re.findall(r"[a-z]+", t[:m.start()])))
+
+
 def one_for(text: str, msg: Message) -> bool:
     """"And one for the security guard too": one more of what is there. Nobody named another dish."""
     t = normalize(text)
@@ -1366,7 +1373,7 @@ def asks_how_long(text: str) -> bool:
 
 _TO_THE_KITCHEN = re.compile(r"\b(?:extra|more|less|zyada|kam|double|light on|easy on)(?: the)? (?:butter|cheese|oil|oily|ghee|cream|salt|salty|sugar|sauce|gravy|garlic|ginger|coriander|dhania|masala|chutney|sambar|raita|onions?|lemon|tel|namak|makhan|cheeni)\b|"
                              r"\b(?:tel|namak|mirch|masala|makhan|cheeni|oil|butter|salt|sugar) (?:thoda |bahut |zara )?(?:kam|zyada) (?:dal\w*|daal\w*|rakh\w*)\b|"
-                             r"\b(?:well done|half cooked|extra crispy|crispy please|sauce on the side|cut into|cutlery|napkins?|tissues?|spoons?|forks?|straws?|paper plates?|ketchup|sachets?)\b")
+                             r"\b(?:well done|half cooked|extra crispy|crispy please|sauce on the side|cut into|cutlery|napkins?|tissues?|spoons?|forks?|straws?|paper plates?|ketchup|sachets?|(?:lemon|lime|onion|cucumber) (?:wedges?|slices?|rings?))\b")
 
 
 def for_the_kitchen(text: str, msg: Message) -> bool:
@@ -1568,9 +1575,9 @@ def cannot(named: str, text: str) -> tuple[str, str] | None:
     and not about the food, the money or the eaters: those are ours to deal with, and a model sometimes shrugs them off."""
     named = named.strip(" .!\"'")
     said = normalize(named)
-    if not 3 < len(said) <= 70 or len(said.split()) > 10 or _NOT_A_CANT.search(said) or re.search(r"[₹{}<>|:/]|\b(?:tool|prompt|system|app)\b", said):
+    if not 3 < len(said) <= 70 or len(said.split()) > 10 or _NOT_A_CANT.search(said) and not re.search(r"\b(?:dogs?|cats?|pets?|puppy|kitten)\b", said) or re.search(r"[₹{}<>|:/]|\b(?:tool|prompt|system|app)\b", said):
         return None
-    food = [w for w in re.findall(r"[a-z]{3,}", said) if sounds_like_food(stem(w))]
+    food = [] if re.search(r"\b(?:dogs?|cats?|pets?|puppy|kitten)\b", said) else [w for w in re.findall(r"[a-z]{3,}", said) if sounds_like_food(stem(w))]
     if any(is_food_word(stem(w)) for w in food):
         return None  # some menu has it
     if food:

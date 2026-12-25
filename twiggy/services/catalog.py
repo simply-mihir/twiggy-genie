@@ -44,7 +44,8 @@ _KIND = {w: kind for kind, words in {
 # What some words leave out besides the dishes named after them: a biryani is rice, and a vada is fried.
 MADE_OF = {k: frozenset(v.split()) for k, v in {
     "rice": "biryani dosa idli thali bhel", "bread": "paratha bhature roll pav dabeli naan roti kulcha puri",
-    "fried": "fry vada manchurian bhature puri jamun pakora samosa", "dessert": "brownie custard jamun chikki rasmalai"}.items()}
+    "fried": "fry vada manchurian bhature puri jamun pakora samosa", "dessert": "brownie custard jamun chikki rasmalai",
+    "street": "puri pav dabeli bhel kathi chaat samosa pakora"}.items()}
 
 
 _BREADS = frozenset("paratha bhature naan roti kulcha chapati".split())

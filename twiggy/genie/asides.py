@@ -330,7 +330,7 @@ _BEYOND = [(key, re.compile(rf"\b(?:{rx})", re.I)) for key, rx in [
     ("no_split", rf"(?:split|divide|halve) (?:the |my |our |this )?(?:bill|cost|payment|amount|total|price)\b{_REST}|(?:go|going) dutch\b{_REST}"),
     ("no_extras", r"(?:(?:do you|have you|is there|are there|there is|i have|give me|give|apply|use|add|leave|include|send me|i (?:need|want)|koi|any|got) )+(?:(?:got|have|my|the|a|an|any|some|proper|gst|tax) )*"
                   r"(?:(?:coupons?|promo ?codes?|vouchers?|invoice)\b(?: (?!(?:and|aur|plus|also)\b)\w+){0,6}|(?:₹ ?|rs )?(?:\d+ (?:rs |rupees? )?)?tip\b(?! top)(?: of)?(?: ₹ ?\d+| rs \d+| \d+(?: rupees?| rs)?)?(?: (?:for|to) (?:the |my )?(?:rider|driver|delivery \w+|him|her|them))?)|(?:coupons?|promo ?codes?) (?:hai|milega|laga\w*)\b"),
-    ("only_now", r"(?:the )?(?:(?:half|one|some|\d|a few) (?:right )?now(?: and|,)? (?:the )?)?(?:half|rest|other(?: half| one)?|remaining|one|\d) (?:later|at \d{1,2}(?::\d\d)?(?: ?(?:am|pm))?(?! (?:rs|rupees))|after \d+ (?:hours?|hrs?)|tomorrow|tonight at \d+)\b"),
+    ("only_now", r"[a-z ]{2,30}? (?:tomorrow|kal)(?= (?:and|aur)\b.{1,40}\b(?:now|abhi)\b)|(?<=now )(?:and|aur) [a-z ]{2,30} (?:tomorrow|kal)\b|(?:the )?(?:(?:half|one|some|\d|a few) (?:right )?now(?: and|,)? (?:the )?)?(?:half|rest|other(?: half| one)?|remaining|one|\d) (?:later|at \d{1,2}(?::\d\d)?(?: ?(?:am|pm))?(?! (?:rs|rupees))|after \d+ (?:hours?|hrs?)|tomorrow|tonight at \d+)\b"),
     ("no_reminder", rf"(?:remind (?:me|us)(?! (?:what|which|how|of|again))|set (?:a |an |me a )?(?:reminder|alarm)|(?:mujhe )?yaad (?:dila|kara)\w*)\b{_REST}"),
     ("no_rider", rf"(?:tell|ask|message|call|text|inform|contact) (?:the |my |your )?{_RIDER}\b{_REST}|(?:give me |what is |share )?(?:the |my )?{_RIDER}(?:'?s)? (?:ka |ki )?(?:phone |mobile |contact )?(?:number|details)\b{_REST}|{_RIDER} ko (?:bol|bata|call|phone|msg|keh)\w*{_REST}"),
     ("only_yours", rf"(?:to|for) (?:my |our |the |a )?(?:(?:next[ -]door|upstairs|downstairs) )?neighbou?r(?:s|'s)?\b|as a (?:surprise|gift)\b|anonymously|(?:but )?(?:don'?t|do not|without) tell(?:ing)? (?:them|him|her|anyone)\b{_REST}|(?:gift[ -]?wrap\w*|with a (?:note|card) saying)\b{_REST}"),
@@ -362,6 +362,9 @@ def two_things(text: str, city: str, has_order: bool) -> tuple[list[str], str]:
         return [], text
     keys, kept = [], []
     for p in parts:
+        if u._TELL_ME_IF.search(p) and _UNKNOWN_TO_US.search(p):
+            keys.append("not_listed")
+            continue
         key = ("address" if u.ADDRESS.search(p) or u.for_another_city(p, city) else "sorry_only" if u.complains(p) or _MISSING.search(p) or not has_order and _NEVER_CAME.search(p) else
                "no_cancel" if _OTHER_APP.search(p) or not has_order and re.search(r"\bcancel (?:my|the|that) (?:\w+ )?order\b", p) else "")
         got = u.read(p)
@@ -375,7 +378,8 @@ def two_things(text: str, city: str, has_order: bool) -> tuple[list[str], str]:
 
 _MISSING = re.compile(r"\b(?:last|previous|yesterday'?s?|pichh?l[ai]) (?:order|time|delivery)\b.*\b(?:missing|forgot\w*|without|short|late|spilled|spilt|leaked)\b")
 _NEVER_CAME = re.compile(r"\brefund\b|\border\b.*\b(?:never|didn'?t|did not|hasn'?t|not) (?:arrived?|came?|reach(?:ed)?|show(?:ed)? up)\b")
-_UNTOLD = re.compile(r"^(?:is|are|was|will|does|do they|who|which|whose|what kind of)\b.*(?:\b(?:authentic|genuine|home ?made|hand ?made|hygienic|frozen|farmed|imported|staff|chef)\b|\b(?:river|sea|lake|farm|freshwater)\b.*\bor\b|\b(?:goat or lamb|lamb or goat|bone ?less or)\b"
+_UNKNOWN_TO_US = re.compile(r"\b(?:local|fresh|frozen|farmed|imported|authentic|genuine|home ?made|hygienic|clean|organic|wild|real)\b")
+_UNTOLD = re.compile(r"^(?:(?:wait|hmm+|ok|okay|so|but|and|btw)[ ,]+)*(?:is|are|was|will|does|do they|who|which|whose|what kind of)\b.*(?:\b(?:authentic|genuine|home ?made|hand ?made|hygienic|(?:place|kitchen|restaurant|it) (?:\w+ )?clean|frozen|farmed|imported|staff|chef)\b|\b(?:river|sea|lake|farm|freshwater)\b.*\bor\b|\b(?:goat or lamb|lamb or goat|bone ?less or)\b"
                      r"|\b(?:cutlery|spoons?|forks?|napkins?|packaging|chutney|sauce|pickle|papad)\b.*\b(?:included?|come|comes|with it|provided)\b)|^who (?:cooks|cooked|makes|made)\b")
 
 

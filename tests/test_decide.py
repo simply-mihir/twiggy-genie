@@ -936,10 +936,10 @@ def test_how_long_with_an_order_waiting(auto, text):
 def test_which_one_of_what(auto):
     c = Chat("auto")
     c.say("masala dosa")
-    for said in ("I don't have cleanliness details for this place. Which one would you like?", f"I don't have cleanliness details for {c.cart['restaurant_name']}."):
+    for said in ("I don't have details on the owner for this place. Which one would you like?", f"I don't have details on the owner for {c.cart['restaurant_name']}."):
         auto["script"] = [f"SAY {said}"]
-        reply = c.say("is this place clean?")
-        assert "cleanliness" in reply and "Which one" not in reply
+        reply = c.say("is the owner of this place friendly?")
+        assert "the owner" in reply and "Which one" not in reply
 
 
 @pytest.mark.parametrize("text", ["can you make that with extra butter and no onions?", "make it less oily", "isme tel kam dalna"])
@@ -1051,3 +1051,11 @@ def test_a_model_cannot_take_out_what_they_did_not_name(auto):
     auto["script"] = [f"PICK {', '.join(f'{i} x0' for i in ids.values())} | gone"]
     c.say("ugh, my uncle says we should lose the dabeli")
     assert [i["name"].split(" (")[0] for i in c.cart["items"]] == ["Vada Pav"]
+
+
+def test_a_peanut_free_version_reads_well(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    auto["script"] = [f"SAY {c.cart['items'][0]['dish_id']} may come as a peanut-free version."]
+    reply = c.say("could the owner make it some other way for my aunt?")
+    assert "a version with no peanut on the label" in reply or "peanut-free" not in reply

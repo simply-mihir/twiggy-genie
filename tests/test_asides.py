@@ -1031,3 +1031,39 @@ def test_quick_and_under_a_limit_is_the_quickest(auto):
     c.say("under 150, quick")
     fastest = c.mcp.call("search_restaurants", sort="eta", max_price=150)["restaurants"][0]["dishes"][0]
     assert c.cart["eta_minutes"] <= fastest["eta_minutes"] and c.cart["total"] <= 150
+
+
+@pytest.mark.parametrize("text,rest", [("idli for breakfast tomorrow and dosa now", "dosa now"), ("biryani now and idli for tomorrow", "biryani now")])
+def test_what_is_for_tomorrow_is_not_ordered_today(text, rest):
+    assert asides.beyond(text) == (["only_now"], rest) and asides.beyond("kal party hai, biryani")[0] == []
+
+
+def test_wait_and_a_question_is_not_a_no(auto):
+    c = Chat("auto", city="Pune")
+    c.say("bhel puri")
+    reply = c.say("wait is this place clean?")
+    assert "menu doesn't say" in reply and "Shall I place this order?" in reply and understand.is_no("wait") and understand.is_no("no wait")
+
+
+def test_whether_the_prawns_are_local_is_no_allergy(auto):
+    keys, rest = asides.two_things("prawn curry with rice, and tell me if the prawns are local", "Chennai", False)
+    assert keys == ["not_listed"] and rest == "prawn curry with rice"
+    assert understand.read("prawns once sent me to hospital").allergens == ["shellfish"]
+    assert asides.two_things("dosa, and tell me if it has nuts", "Chennai", False)[0] == []
+
+
+def test_a_wish_after_the_dish_is_not_a_change_to_an_empty_cart():
+    assert understand.clarification(understand.read("dosa but swap the potato filling for paneer"), True, False) is None
+    assert understand.clarification(understand.read("swap the dosa for idli"), True, False) == "ask_empty"
+
+
+def test_lemon_wedges_are_not_lemon_rice(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("fish fry")
+    c.say("add some lemon wedges")
+    assert [i["name"].split(" (")[0] for i in c.cart["items"]] == ["Fish Fry"] and not auto["seen"]
+
+
+def test_no_street_food_takes_out_all_of_it():
+    from twiggy.services.catalog import left_out
+    assert all(left_out(d, ["street"]) for d in ("Vada Pav", "Pani Puri (Large)", "Chicken Kathi Roll", "Dabeli")) and not left_out("Masala Dosa", ["street"])

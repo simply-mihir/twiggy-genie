@@ -903,6 +903,7 @@ async def decide(_: State, runtime: Run) -> dict:
     return {"next": "check", "retried": True}
 
 
+_A_FREE_ONE = re.compile(r"\ban? (gluten|dairy|egg|peanut|nut|soy|shellfish|fish)[ -]free (\w+)", re.I)  # "a peanut-free version"
 _FREE_OF = re.compile(r"\b(it'?s |it is |is |are (?:all |both )?)?(gluten|dairy|egg|peanut|nut|soy|shellfish|fish)[ -]free\b", re.I)
 _FOOD_THAT_HARMS = "|".join(sorted({*guardrails.ALLERGENS, *guardrails.ALLERGEN_ALIASES} - {"butter"}, key=len, reverse=True)).replace("_", "[ _]")
 _LEAVES_OUT = re.compile(rf"\b(?:no|without|free (?:of|from)|(?:does|do|is|are)(?: not|n['’]?t) (?:contain|include|use|have|made with))\s+(?:any\s+|\w+ (?:or|and) )?(?:{_FOOD_THAT_HARMS})\b"
@@ -996,7 +997,7 @@ async def _tell(c: Ctx, text: str) -> bool:
         text = rx.sub(lambda m, f=full, n=d["name"]: f"{n} ", rx.sub(lambda m, f=full: f"{f} ", text, count=1))
     text = re.sub(r"\s+([,.;:!?)])", r"\1", re.sub(r" {2,}", " ", text)).strip()
     # Labels are all we have, and a label is not a promise.
-    text = " ".join(s if _NO_PROMISE.search(s) else _FREE_OF.sub(lambda m: f"{'have' if m[1] and m[1].lower().startswith('are ') else 'has' if m[1] else 'with'} no {m[2]} on the label", s)
+    text = " ".join(s if _NO_PROMISE.search(s) else _FREE_OF.sub(lambda m: f"{'have' if m[1] and m[1].lower().startswith('are ') else 'has' if m[1] else 'with'} no {m[2]} on the label", _A_FREE_ONE.sub(r"a \2 with no \1 on the label", s))
                     for s in re.split(r"(?<=[.!?;])\s+", text))
     if c.had_cart and {*ids} <= {i["dish_id"] for i in c.before}:  # "I have no cleanliness details. Which one would you like?": which what?
         text = re.sub(r"(?<=[.!])\s*(?:which one would you like|inmein se kaunsa chahiye)\?$", "", text, flags=re.I)
@@ -1354,7 +1355,7 @@ _CLAIM = re.compile(r"\b(\w+)[ -]free\b|\b(?:no|without(?: any)?|free (?:of|from
 _INVENTED = re.compile(r"\b(?:boneless|bone[ -]in|organic|free[ -]range|locally sourced|preservatives?)\b", re.I)  # nothing on a menu says so
 # "A lighter option": a menu has a price, a rating, a spice level and labels. How light, oily or fresh a dish is, nobody told us.
 _FEEL = (r"(?:(?:much |far |slightly |a bit |a little )?(?:lighter|healthier|fresher|crispier|softer|juicier|creamier|heavier)|(?:less|not (?:too |so |very |as )?|non[ -]?|low[ -])(?:oily|greasy|creamy|heavy|oil|fatty|salty)"
-         r"|(?:prepared|cooked|made|fried) (?:with|in|using) [^.!?,]{0,15}\b(?:oil|ghee)|made (?:with|of|from|using) (?![^.!?]*\b(?:dairy|gluten|eggs?|peanuts?|nuts?|soy|shellfish|fish)\b)|authentic|home-?made|hygienic|zyada halk[aei]|kam (?:tel|oily)\w*)")
+         r"|(?:prepared|cooked|made|fried) (?:with|in|using) [^.!?,]{0,15}\b(?:oil|ghee)|made (?:with|of|from|using) (?![^.!?]*\b(?:dairy|gluten|eggs?|peanuts?|nuts?|soy|shellfish|fish)\b)|authentic|home-?made|hygienic|popular(?: choice)?|(?:crowd|customer|local|all-time) favou?rite|best[- ]?sell(?:er|ing)|zyada halk[aei]|kam (?:tel|oily)\w*)")
 _A_LIGHTER = re.compile(rf"\ban? {_FEEL}(?:,| and)? (?=[a-z])", re.I)
 _LIGHTER = re.compile(rf"\b{_FEEL}\b", re.I)
 _LIGHT = re.compile(r"\b(?:light|halk[aei]|(?:easy|easier|gentle|gentler) (?:on|to|for) (?:the |your )?(?:stomach|tummy|digest\w*))\b", re.I)  # fair of a mild dish
