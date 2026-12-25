@@ -290,6 +290,35 @@ def no_feel(text: str) -> str:
     return re.sub(r"\s+", " ", _LAST_TIME.sub(" ", plain)).strip(" ,.")
 
 
+_FELT = (r"(?:lighter|heavier|oilier|greasier|creamier|cheesier|crispier|crunchier|softer|juicier|fresher|(?:less|more|not (?:so |too |as )?) ?(?:light|heavy|oily|greasy|creamy|buttery|cheesy|crispy|juicy|fresh)"
+         r"|(?:zyada |kam )?(?:halk[aei]|bhaari|oily))")
+_WHICH_FEELS = re.compile(rf"^(?:so |and |ok(?:ay)? |tell me )*(?:(?:which|what|kaun\w*)\b.{{0,25}}?\b{_FELT}\b[ ,:?-]*(?P<two>.*\b(?:or|ya|vs|versus|and|aur)\b.*)|(?:is|are) (?P<a>.+?) {_FELT} than (?P<b>.+)|(?P<front>.+\b(?:or|ya|vs|versus|aur)\b.+?)[ ,:-]+(?:which|kaun\w*)\b.*\b{_FELT}\b.*)$")
+
+
+def which_feels(text: str) -> str | None:
+    """"Which is lighter, dal makhani or rogan josh?": no menu tells, but it does tell the rest of the two."""
+    m = _WHICH_FEELS.match(normalize(text).strip(" ?.!"))
+    if not m:
+        return None
+    asked = f"compare {m['two'] or m['front'] or m['a'] + ' or ' + m['b']}"
+    return asked if _names_food(u.read(asked)) else None
+
+
+_ELSE = re.compile(r"^(?:so |then |please |pls |can you |could you |now )*(?:(?:suggest|recommend|get|give|show|find|try|pick|order|want|i want|i need|i would like|i'?d like)(?: me| us)? )?(?:something|anything) (?:else|different|new|other)(?: please| today| instead| this time| now)*$"
+                   r"|^(?:to |ab |please )*(?:kuch|koi) (?:aur|alag|naya|dusra)(?: cheez)?(?: (?:batao|bata do|dikhao|dikha do|suggest karo|do|de do|chahiye))?(?: please)?$")
+_SAT_BADLY = re.compile(r"\b(?:was|were|is|felt|feels|sat|tasted|tha|thi|laga|lagi)\b.*?\b(heavy|oily|greasy|creamy)\b|\b(bhaari|heavy|oily)\b (?:tha|thi|laga|lagi)\b")
+
+
+def something_else(text: str, msg: u.Message) -> tuple[list[str], str] | None:
+    """"My last biryani felt heavy, suggest something else": what they have had enough of, and what about it no menu tells."""
+    parts = [p for p in re.split(r"[.,;!?]+\s*|\s+(?:so|but|to)\s+", normalize(text)) if p.strip()]
+    if len(parts) < 2 or not _ELSE.match(parts[-1].strip()) or msg.restaurant or msg.maybe or msg.quantity:
+        return None
+    had = [w for w in [*msg.words, *msg.without] if u.is_food_word(w)]
+    felt = _SAT_BADLY.search(" ".join(parts[:-1]))
+    return (list(dict.fromkeys(had)), {"greasy": "oily", "bhaari": "heavy"}.get(w := felt[1] or felt[2], w) if felt else "") if had or msg.allergens else None
+
+
 def beside(text: str) -> tuple[str, str] | None:
     """"When does the kitchen close, and send a dabeli": the question beside the order, and the order."""
     parts = [p.strip() for p in re.split(r"[.?!;]+\s+|\s*,\s*(?:and|aur|also)\s+|\s+(?:and|aur|also)\s+", text.strip()) if p.strip(" .?!")]

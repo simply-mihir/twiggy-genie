@@ -730,3 +730,47 @@ def test_oily_and_creamy_are_answered_by_code(auto, city, text, dish, qty):
 def test_how_it_is_cooked_is_not_known():
     from twiggy.genie.host import _only_known
     assert _only_known("Since all biryanis are prepared with some oil, try a dosa. It is ₹92.") == "It is ₹92."
+
+
+# --- "suggest something else", and "which is lighter?" ---
+
+@pytest.mark.parametrize("text,tells", [
+    ("my last biryani here felt heavy, suggest something else", "how heavy a dish is"), ("the biryani was too greasy last time so suggest something else", "how oily a dish is"),
+    ("biryani bhaari thi, kuch aur batao", "heaviness"), ("I'm bored of biryani, suggest something else", "")])
+def test_enough_of_that_dish(auto, text, tells):
+    """It said that the cart is empty, so there is nothing to change."""
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    reply = c.say(text)
+    assert "Biryani" not in reply and reply.count("₹") == 3 and tells in reply and not c.cart["items"] and not auto["seen"]
+    c.say("yes")
+    assert len(c.cart["items"]) == 1 and c.orders == []
+
+
+def test_what_made_them_ill_is_left_out_of_something_else(auto):
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    reply = c.say("prawns made me sick, suggest something else")
+    assert reply.count("₹") == 3 and "Crab" not in reply and "Prawn" not in reply and not auto["seen"]
+    c.say("yes")
+    menu = c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"]
+    assert "shellfish" not in next(d for d in menu if d["id"] == c.cart["items"][0]["dish_id"])["allergens"]
+
+
+@pytest.mark.parametrize("text", ["which is lighter, dal makhani or rogan josh?", "is dal makhani lighter than rogan josh?", "dal makhani or rogan josh, which one is less oily?"])
+def test_which_is_lighter(auto, text):
+    """It listed one of the two, and never said that no menu tells."""
+    c = Chat("auto", city="Delhi", diet="nonveg")
+    reply = c.say(text)
+    assert "menu doesn't say" in reply and "Dal Makhani" in reply and "Rogan Josh" in reply and "By rating" in reply and "lighter" not in reply and not auto["seen"]
+
+
+def test_which_is_lighter_leaves_the_order_alone(auto):
+    c = Chat("auto", city="Delhi", diet="nonveg")
+    c.say("dal makhani")
+    before = c.cart["items"]
+    assert "menu doesn't say" in c.say("which is lighter, dal makhani or rogan josh?") and c.cart["items"] == before
+
+
+@pytest.mark.parametrize("text", ["something lighter, dal makhani or paneer", "which is spicier, dal makhani or rogan josh?", "which is cheaper, dal makhani or rogan josh?", "I want something light"])
+def test_what_is_no_such_question(text):
+    from twiggy.genie import asides
+    assert asides.which_feels(text) is None

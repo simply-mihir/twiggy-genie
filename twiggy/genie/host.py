@@ -349,10 +349,18 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.run(understand.read(what))
     if len(named := {d["restaurant"] for d in c.asked}) == 1 and empty and asides.about_that_place(text, msg):
         return await planner.facts(understand.read(f"what does {named.pop()} have?"))
+    if two := asides.which_feels(text):
+        found = await planner._compare(understand.read(two)) if empty else None
+        return f"{turn.phrase('not_listed')} {found}" if found else turn.phrase("not_listed")
     if asides.asks_unlisted(text, msg):
         food = " ".join(w for w in msg.words if understand.is_food_word(w))
         found = await planner.top(understand.read(food), 3, least=1) if empty and food else None
         return f"{turn.phrase('not_listed')} {found}" if found else turn.phrase("not_listed")
+    if empty and (had := asides.something_else(text, msg)):
+        rest = replace(msg, text="", words=[], odd=[], uncheckable=[], without=list(dict.fromkeys([*msg.without, *had[0]])))
+        if found := await planner.top(rest, 3, "something_else", least=1):
+            what = {"heavy": "heaviness", "oily": "oil", "creamy": "cream"}[had[1]] if had[1] and turn.hinglish else f"how {had[1]} a dish is"
+            return f"{turn.phrase('unlabelled', what=what)} {found}" if had[1] else found
     if empty and asides.two_places(text):
         return turn.phrase("two_places")
     if empty and asides.asks_for_unsold(text, msg):

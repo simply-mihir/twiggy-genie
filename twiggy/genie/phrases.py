@@ -221,6 +221,7 @@ _PHRASES = {
     "cheapest_already": ("No open restaurant has {dish} for less than {old} at ₹{price}.", "{old} ₹{price} se saste mein {dish} kahin nahi hai."),
     "best_places": ("Best rated and open now: {what}. Which one shall I look at?", "Sabse achhi rating wale, abhi khule: {what}. Kaunsa dekhoon?"),
     "no_drinks": ("No restaurant here lists any drinks, only food.", "Yahan kisi restaurant ke menu mein drinks nahi hain, sirf khana hai."),
+    "something_else": ("Something different, then: {what}. Shall I go with the first one?", "To kuch alag: {what}. Pehla wala kar doon?"),
     "pricey": ("Restaurants set their own prices, and I can't change them. These cost the least right now: {what}. Shall I go with the first one?", "Daam restaurant tay karte hain, main badal nahi sakta. Abhi sabse saste yeh hain: {what}. Pehla wala kar doon?"),
     "nearest": ("No single dish costs exactly ₹{limit}. The closest below it is {what} from {restaurant}.", "Koi ek dish theek ₹{limit} ki nahi hai. Sabse kareeb {restaurant} se {what} hai."),
     "both_ends": ("The cheapest is {low}; the most expensive is {high}. Shall I add the cheapest?", "Sabse sasta {low}; sabse mehenga {high}. Sabse sasta wala add kar doon?"),
