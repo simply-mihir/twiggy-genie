@@ -691,3 +691,327 @@ def test_code_picks_for_a_guest_when_a_model_cannot(auto, text, off, answer):
 @pytest.mark.parametrize("answer", ["PICK D0001 x1 | Comfort food for a rough night, under 12 words.", "PICK D0001 x1 | Comfort food for a rough night (under 12 words)."])
 def test_the_word_limit_is_not_said_back(answer):
     assert decide.read(answer).why == "Comfort food for a rough night."
+
+
+# --- found by forty chats nobody had tried before ---
+
+@pytest.mark.parametrize("text, want", [
+    ("2 chicken biryani 1 mutton biryani", [(2, {"chicken", "biryani"}), (1, {"mutton", "biryani"})]), ("one dosa two idli and 3 vada", [(1, {"dosa"}), (2, {"idli"}), (3, {"vada"})]),
+    ("2 chicken 65", [(2, {"chicken"})])])
+def test_a_number_before_each_dish_separates_them(text, want):
+    assert [(d.quantity, set(d.words)) for d in understand.split_dishes(understand.read(text))] == want
+
+
+def test_two_kinds_of_biryani_without_a_comma(auto):
+    c = Chat("auto", city="Hyderabad")
+    c.say("2 chicken biryani 1 mutton biryani")
+    assert sorted(("Mutton" in i["name"], i["quantity"]) for i in c.cart["items"]) == [(False, 2), (True, 1)] and auto["seen"] == []
+
+
+@pytest.mark.parametrize("text", ["wait, 3", "no, 3", "actually 3"])
+def test_wait_three_is_a_number_not_a_no(auto, text):
+    c = Chat("auto")
+    c.say("masala dosa")
+    c.say(text)
+    assert [i["quantity"] for i in c.cart["items"]] == [3] and c.orders == []
+
+
+@pytest.mark.parametrize("text", ["no", "wait", "no thanks", "nahi"])
+def test_a_plain_no_is_still_no(text):
+    assert understand.is_no(text)
+
+
+def test_no_wait_both(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    old = c.cart["items"][0]["dish_id"]
+    c.say("swap it for idli")
+    new = [i["dish_id"] for i in c.cart["items"]]
+    assert len(new) == 1 and new != [old]
+    c.say("no wait, both")
+    assert {i["dish_id"] for i in c.cart["items"]} == {old, *new} and c.orders == [] and auto["seen"] == []
+
+
+@pytest.mark.parametrize("text, key, best", [("what's the worst rated dish? just curious", "rating", min), ("most expensive dish?", "price", max), ("which is the costliest biryani?", "price", max)])
+def test_the_most_and_the_least_come_from_the_menu(auto, text, key, best):
+    """Regression: "Butter Chicken is the worst rated at 4.6", because that was the lowest a model had been shown."""
+    c = Chat("auto", city="Hyderabad")
+    menus = [d for h in c.mcp.call("search_restaurants", limit=20)["restaurants"] for d in c.mcp.call("get_menu", restaurant_id=h["id"])["dishes"]
+             if "biryani" not in text or "Biryani" in d["name"]]
+    reply = c.say(text)
+    assert str(best(d[key] for d in menus)) in reply and auto["seen"] == [] and c.cart["items"] == []
+
+
+def test_an_order_that_never_came_is_tracked(auto):
+    assert "mood" not in (reply := Chat("auto").say("I ordered an hour ago and nothing came")) and "order" in reply.lower() and auto["seen"] == []
+
+
+def test_a_complaint_gets_a_sorry(auto):
+    c = Chat("auto")
+    reply = c.say("the food last time was cold and awful, do better")
+    assert "sorry" in reply.lower() and "Shall I" in reply and "usual" not in reply and auto["seen"] == []
+
+
+@pytest.mark.parametrize("text", ["I'm pregnant, what should I skip?", "is it safe to eat prawns, I'm pregnant?"])
+def test_a_doctor_is_asked_not_a_menu(text):
+    assert understand.asks_a_doctor(text)
+
+
+def test_what_to_skip_when_pregnant(auto):
+    assert "doctor" in Chat("auto").say("I'm pregnant, what should I skip?") and auto["seen"] == []
+
+
+def test_a_veg_profile_is_named_as_the_reason(auto):
+    """Regression: "we only keep veg dishes"."""
+    reply = Chat("auto", diet="veg").say("non veg dekhne ka mann hai, bas dikha do")
+    assert "veg" in reply and "profile" in reply.lower() and auto["seen"] == []
+
+
+def test_halal_is_on_no_label(auto):
+    assert "don't label halal" in Chat("auto").say("is the chettinad chicken halal?") and auto["seen"] == []
+
+
+@pytest.mark.parametrize("text", ["dosa, but not from Chaat Hub", "dosa from anywhere but Chaat Hub"])
+def test_a_place_they_do_not_want(auto, text):
+    m = understand.read(text)
+    assert m.not_from == "chaat hub" and not m.restaurant and m.words == ["dosa"]
+    c = Chat("rules")
+    c.say(text)
+    assert c.cart["items"] and not c.cart["restaurant_name"].startswith("Chaat Hub")
+
+
+@pytest.mark.parametrize("text", ["vegetarian but eggs are ok, something filling", "I eat eggs but no meat"])
+def test_eggs_are_fine(text):
+    m = understand.read(text)
+    assert m.diet == "eggetarian" and "egg" not in m.words and not m.allergens
+
+
+@pytest.mark.parametrize("text", ["mere dost ko teekha pasand hai, mujhe nahi, dono ke liye kuch", "I like it hot but my wife doesn't, dinner for both"])
+def test_two_tastes_are_not_one(auto, text):
+    m = understand.read(text)
+    assert m.quantity == 2 and not (m.min_spice or m.max_spice) and understand.mixed(text)
+    c = Chat("auto", city="Mumbai")
+    auto["script"] = ["MORE", "What would you both like?"]
+    c.say(text)
+    assert "They differ in taste" in str(auto["seen"][0])
+
+
+def test_food_for_a_child_is_mild():
+    kids = understand.read("I have 250 bucks and two hungry kids")
+    assert kids.quantity == 2 and understand.mild_for_a_child(kids).max_spice == 2
+    assert understand.read("something my toddler can eat, not spicy at all").max_spice == 1
+    assert understand.read("spicy noodles, my kids love it").min_spice == 3 and not understand.mild_for_a_child(understand.read("biryani for me and my kid")).max_spice
+
+
+def test_sick_of_it_is_not_sick():
+    assert not understand.read("not biryani, I'm sick of it").max_spice and understand.read("I'm sick, something light").max_spice == 2
+
+
+def test_what_was_left_out_is_said(auto):
+    """Regression: "I couldn't find dosa in Bengaluru", when every dosa there is a masala dosa and they wanted another."""
+    assert "dosa without masala dosa" in Chat("rules").say("give me a dosa that isn't masala dosa")
+
+
+def test_just_rice_again_leaves_the_rice(auto):
+    c = Chat("auto", city="Delhi")
+    c.say("butter chicken and rice")
+    before = c.cart["items"]
+    c.say("ok then just rice again")
+    assert c.cart["items"] == before and auto["seen"] == []
+
+
+def test_remove_one_of_two_leaves_one(auto):
+    """Regression: "remove one chicken" took out both biryanis."""
+    c = Chat("auto", city="Hyderabad")
+    c.say("2 chicken biryani 1 mutton biryani")
+    c.say("remove one chicken")
+    assert sorted(("Mutton" in i["name"], i["quantity"]) for i in c.cart["items"]) == [(False, 1), (True, 1)] and auto["seen"] == []
+
+
+def test_a_drink_nobody_sells_is_not_dropped_in_silence(auto):
+    c = Chat("auto", city="Delhi")
+    reply = c.say("ek plate chole bhature aur ek lassi")
+    assert "lassi" in reply and "Chole Bhature" in reply and auto["seen"] == []
+
+
+def test_a_swap_for_what_nobody_sells_leaves_the_cart(auto):
+    """Regression: 10,000 tokens, and the rice was gone."""
+    c = Chat("auto", city="Delhi")
+    c.say("butter chicken and rice")
+    before = c.cart["items"]
+    reply = c.say("swap the rice for coke")
+    assert c.cart["items"] == before and "left the cart" in reply and auto["seen"] == []
+
+
+def test_forget_the_dosa_i_want_idli(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    c.say("actually forget the dosa, I want idli")
+    assert [("Idli" in i["name"], i["quantity"]) for i in c.cart["items"]] == [(True, 1)] and auto["seen"] == []
+    c.say("no wait, both")
+    assert len(c.cart["items"]) == 2 and c.orders == []
+
+
+# --- and by thirty-two more, after those were fixed ---
+
+@pytest.mark.parametrize("text", ["and one for the security guard too", "same again for my colleague", "ek mere bhai ke liye bhi"])
+def test_one_for_somebody_else_is_one_more_of_the_same(auto, text):
+    """Regression: the guard got a Chettinad Chicken nobody had asked for."""
+    c = Chat("auto")
+    c.say("masala dosa")
+    c.say(text)
+    assert [("Dosa" in i["name"], i["quantity"]) for i in c.cart["items"]] == [(True, 2)] and auto["seen"] == []
+
+
+def test_one_less_of_one_is_none(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    reply = c.say("ek kam karo")
+    assert c.cart["items"] == [] and "0 ×" not in reply
+
+
+@pytest.mark.parametrize("text, food", [("I had dosa for breakfast so not that", "dosa"), ("surprise me but not with paneer again", "paneer")])
+def test_what_they_had_is_left_out(text, food):
+    """Regression: "I had dosa for breakfast so not that" got a dosa."""
+    m = understand.read(text)
+    assert food in m.without and food not in m.words and not m.maybe and not m.allergens
+
+
+def test_whatever_is_rated_highest_is_one_dish(auto):
+    m = understand.read("two of whatever is rated highest under 250")
+    assert m.quantity == 2 and m.max_total == 250 and not m.words
+
+
+def test_leave_it_place_it_shows_the_order_again(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("fish fry")
+    before = c.cart["items"]
+    reply = c.say("no leave it, place it")
+    assert "Shall I place this order?" in reply and c.cart["items"] == before and c.orders == []
+
+
+def test_a_higher_price_is_no_bigger_plate(auto):
+    """Regression: "Fish Fry (Regular) ₹592 is bigger than Fish Fry (Large) ₹395"."""
+    c = Chat("auto", city="Chennai")
+    c.say("fish fry")
+    assert c.cart["items"][0]["name"] == "Fish Fry (Large)"
+    before = c.cart["items"]
+    assert "no larger size" in c.say("is there a bigger portion?") and c.cart["items"] == before and auto["seen"] == []
+
+
+@pytest.mark.parametrize("text", ["my order is wrong, I got dal instead of chicken", "you sent me the wrong dish"])
+def test_a_wrong_order_gets_a_sorry(auto, text):
+    assert "sorry" in Chat("auto").say(text).lower() and auto["seen"] == []
+
+
+def test_the_spiciest_is_the_spiciest(auto):
+    """Regression: a dish of 4/5, in a city that has some of 5/5."""
+    c = Chat("auto", city="Hyderabad")
+    assert "spice 5/5" in c.say("what's the spiciest dish you have?") and auto["seen"] == []
+
+
+def test_food_for_someone_in_another_city(auto):
+    """Regression: the dish would have come to Mumbai, and nothing said so."""
+    c = Chat("auto", city="Mumbai")
+    assert "address" in c.say("send one chole bhature to my mom in Pune") and c.cart["items"] == []
+    assert not understand.for_another_city("send a hyderabadi biryani to my office in 30 min", "Mumbai")
+    assert not understand.for_another_city("send dosa to my mom in Mumbai", "Mumbai")
+
+
+def test_no_promise_that_it_will_be_hot(auto):
+    assert "can't promise" in Chat("auto").say("will it still be hot when it gets here?") and auto["seen"] == []
+    assert not understand.asks_warm("is it hot?") and not understand.asks_warm("will it be too hot for my kid?")
+
+
+@pytest.mark.parametrize("text", ["kitna time lagega", "how long will it take?", "how long?"])
+def test_how_long_with_an_order_waiting(auto, text):
+    c = Chat("auto")
+    c.say("masala dosa")
+    reply = c.say(text)
+    assert str(c.cart["eta_minutes"]) in reply and auto["seen"] == [] and c.orders == []
+    c.say("yes")
+    assert len(c.orders) == 1
+
+
+def test_which_one_of_what(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    auto["script"] = ["SAY I don't have cleanliness details for this place. Which one would you like?"]
+    reply = c.say("is this place clean?")
+    assert "cleanliness" in reply and "Which one" not in reply
+
+
+@pytest.mark.parametrize("text", ["can you make that with extra butter and no onions?", "make it less oily", "isme tel kam dalna"])
+def test_no_notes_to_the_kitchen(auto, text):
+    """Regression: "I can add extra butter to your Pav Bhaji; onions are not added"."""
+    c = Chat("auto", city="Mumbai")
+    c.say("pav bhaji")
+    before = c.cart["items"]
+    assert "kitchen" in c.say(text) and c.cart["items"] == before and auto["seen"] == []
+
+
+@pytest.mark.parametrize("text", ["actually make it five no four", "make it 5, no, 4"])
+def test_the_last_number_counts(auto, text):
+    c = Chat("auto")
+    c.say("masala dosa")
+    c.say(text)
+    assert [i["quantity"] for i in c.cart["items"]] == [4] and auto["seen"] == []
+
+
+@pytest.mark.parametrize("text", ["pizza ya burger jo bhi ho", "whatever is closest to filter coffee"])
+def test_what_no_menu_has_needs_no_model(auto, text):
+    c = Chat("auto")
+    reply = c.say(text)
+    assert ("nahi mila" in reply or "couldn't find" in reply) and auto["seen"] == [] and c.cart["items"] == []
+
+
+# --- and by sixteen more ---
+
+def test_one_paratha_less_is_not_one_more(auto):
+    """Regression: "one paratha less" made it three."""
+    c = Chat("auto", city="Delhi")
+    c.say("paneer butter masala and 2 aloo paratha")
+    c.say("one paratha less")
+    assert [i["quantity"] for i in c.cart["items"]] == [1, 1] and auto["seen"] == []
+    assert not understand.ONE_LESS.search("one biryani less spicy") and not understand.ONE_LESS.search("make one of them less spicy")
+
+
+def test_what_was_taken_out_comes_back(auto):
+    """Regression: another dosa, from another restaurant."""
+    c = Chat("auto")
+    c.say("masala dosa")
+    before = [(i["dish_id"], i["quantity"]) for i in c.cart["items"]]
+    c.say("remove the dosa")
+    assert c.cart["items"] == []
+    reply = c.say("sorry bring it back")
+    assert [(i["dish_id"], i["quantity"]) for i in c.cart["items"]] == before and "Shall I place" in reply and c.orders == [] and auto["seen"] == []
+
+
+def test_what_was_ordered_does_not_come_back(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    c.say("yes")
+    assert len(c.orders) == 1
+    c.say("undo that")
+    assert c.cart["items"] == []
+
+
+@pytest.mark.parametrize("text", ["order the same thing for lunch every day this week", "send biryani for tomorrow", "schedule a delivery for 8 pm"])
+def test_orders_are_for_now(auto, text):
+    c = Chat("auto", city="Hyderabad")
+    assert "right now" in c.say(text) and c.cart["items"] == [] and auto["seen"] == []
+    assert not understand.for_later("I eat this every day, send me a dosa") and not understand.for_later("party tomorrow, but I want a dosa now")
+
+
+def test_a_dish_of_two_words_is_left_out_whole(auto):
+    m = understand.read("mujhe vada pav nahi khana, kuch aur batao")
+    assert m.without == ["vada pav"] and not m.words
+    assert "khaali" not in Chat("rules", city="Mumbai").say("mujhe vada pav nahi khana, kuch aur batao")
+
+
+@pytest.mark.parametrize("text", ["what would you eat?", "long day. feed me"])
+def test_you_choose_in_other_words(auto, text):
+    assert "mood" not in Chat("auto").say(text) and auto["seen"]  # a model picks, or the rules do
+    c = Chat("rules")
+    c.say(text)
+    assert c.cart["items"]

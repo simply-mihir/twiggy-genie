@@ -1,18 +1,18 @@
 {
  "summary": {
   "engine": "llm",
-  "model": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b",
   "set": "conversations",
   "intents": 30,
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 69,
-  "latency_ms_p95": 651,
-  "avg_cost_usd": 0.000121,
-  "avg_tokens": 335,
+  "latency_ms_p50": 143,
+  "latency_ms_p95": 684,
+  "avg_cost_usd": 0.000108,
+  "avg_tokens": 295,
   "fell_back_to_rules": 0,
-  "chats_a_model_took_part_in": 14
+  "chats_a_model_took_part_in": 13
  },
  "intents": [
   {
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    290,
-    100,
-    75
+    271,
+    109,
+    137
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    232,
-    118,
-    77
+    330,
+    128,
+    119
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    85,
-    88,
-    143
+    232,
+    170,
+    249
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,10 +334,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    90,
-    1061,
-    38,
-    43
+    255,
+    1150,
+    123,
+    98
    ],
    "cost_usd": 0.000401,
    "tokens": 1110,
@@ -459,8 +459,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    651,
-    41
+    681,
+    62
    ],
    "cost_usd": 0.00016,
    "tokens": 446,
@@ -536,8 +536,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    630,
-    53
+    562,
+    232
    ],
    "cost_usd": 0.000142,
    "tokens": 431,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    513,
-    74
+    892,
+    236
    ],
    "cost_usd": 0.000166,
    "tokens": 442,
@@ -682,17 +682,15 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 10,
+   "tool_calls": 9,
    "latency_ms": [
-    57,
-    838,
-    43
+    211,
+    184,
+    95
    ],
-   "cost_usd": 0.000418,
-   "tokens": 1202,
-   "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
-   ],
+   "cost_usd": 0.0,
+   "tokens": 0,
+   "models": [],
    "ordered": [
     "3 x Hyderabadi Chicken Biryani"
    ],
@@ -731,15 +729,6 @@
      "user": "ek aur badha do, teen kar do",
      "genie": "Ho gaya, 3 × Hyderabadi Chicken Biryani.\n\nMasala Cafe 68\n• 3 × Hyderabadi Chicken Biryani: ₹693\nTotal ₹693, lagbhag 43 min, City centre, Mumbai par.\nDhyan dein: yeh aapke usual ₹500 budget se zyada hai.\nOrder kar doon? (haan / nahi)",
      "tools": [
-      {
-       "name": "get_menu",
-       "args": {
-        "restaurant_id": "R068",
-        "only_safe": true
-       },
-       "ok": true,
-       "summary": "Masala Cafe 68: 25 dishes"
-      },
       {
        "name": "update_cart_item",
        "args": {
@@ -782,13 +771,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    570,
-    40
+    2186,
+    86
    ],
    "cost_usd": 0.000168,
    "tokens": 444,
    "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
    "ordered": [
     "6 x Hyderabadi Chicken Biryani (Special)"
@@ -852,8 +841,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    505,
-    44
+    462,
+    55
    ],
    "cost_usd": 0.000158,
    "tokens": 437,
@@ -922,12 +911,12 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    1517,
-    55,
-    37
+    2418,
+    147,
+    100
    ],
-   "cost_usd": 0.000666,
-   "tokens": 1655,
+   "cost_usd": 0.000696,
+   "tokens": 1667,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -937,7 +926,7 @@
    "transcript": [
     {
      "user": "I'm bored of chicken. any biryani that isn't chicken?",
-     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343, Mutton Biryani (Combo) ₹286, Mutton Biryani (Combo) from Urban Express 28 ₹272 — all non-chicken biryanis. Which one?",
+     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343, Egg Biryani (Regular) from Royal Corner 4 ₹286, Veg Dum Biryani (Combo) from Masala Point 100 ₹286 — all non-chicken biryanis; mutton is the best fit for lunch. Which one would you like?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1000,9 +989,9 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    512,
-    56,
-    44
+    684,
+    117,
+    63
    ],
    "cost_usd": 0.000141,
    "tokens": 427,
@@ -1102,22 +1091,22 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    1492,
-    77,
-    45
+    1449,
+    212,
+    143
    ],
-   "cost_usd": 0.000646,
-   "tokens": 1741,
+   "cost_usd": 0.000628,
+   "tokens": 1734,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
    "ordered": [
-    "1 x Kung Pao Chicken (Special)"
+    "1 x Butter Chicken (Large)"
    ],
    "transcript": [
     {
      "user": "got any sushi?",
-     "genie": "We don't have sushi. Try Egg Fried Rice (Large) ₹286 or Kung Pao Chicken (Special) ₹286 from Royal Co 19. Which one?",
+     "genie": "We don't have sushi. Try Kung Pao Chicken (Special) from Royal Co 19 ₹286 or Butter Chicken (Large) from Chaat House 49 ₹231. Which one?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1133,34 +1122,34 @@
     },
     {
      "user": "ok the second one then",
-     "genie": "I picked 1 × Kung Pao Chicken (Special) from Royal Co 19.\n\nRoyal Co 19\n• 1 × Kung Pao Chicken (Special): ₹286\nTotal ₹286, about 40 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "I picked 1 × Butter Chicken (Large) from Chaat House 49.\n\nChaat House 49\n• 1 × Butter Chicken (Large): ₹231\nTotal ₹231, about 39 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D0473",
+        "dish_id": "D1212",
         "quantity": 1
        },
        "ok": true,
-       "summary": "1 items, ₹286"
+       "summary": "1 items, ₹231"
       },
       {
        "name": "preview_order",
        "args": {},
        "ok": true,
-       "summary": "1 items, ₹286"
+       "summary": "1 items, ₹231"
       }
      ]
     },
     {
      "user": "yup",
-     "genie": "Order placed with Royal Co 19! ₹286, about 40 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Chaat House 49! ₹231, about 39 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
        "args": {},
        "ok": true,
-       "summary": "placed, ₹286"
+       "summary": "placed, ₹231"
       }
      ]
     }
@@ -1177,9 +1166,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    20,
-    449,
-    40
+    38,
+    530,
+    80
    ],
    "cost_usd": 0.00014,
    "tokens": 424,
@@ -1251,10 +1240,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
+    114,
     49,
-    23,
-    67,
-    40
+    176,
+    109
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1362,8 +1351,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    74,
-    37
+    164,
+    132
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1427,8 +1416,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    1032,
-    49
+    638,
+    90
    ],
    "cost_usd": 0.000139,
    "tokens": 426,
@@ -1499,7 +1488,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    32
+    72
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1534,9 +1523,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    26,
-    44,
-    36
+    40,
+    97,
+    84
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1608,9 +1597,9 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    643,
-    72,
-    63
+    541,
+    85,
+    197
    ],
    "cost_usd": 0.000145,
    "tokens": 432,
@@ -1688,9 +1677,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    51,
-    72,
-    42
+    105,
+    70,
+    86
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1757,8 +1746,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    70,
-    55
+    147,
+    142
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1820,8 +1809,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    36,
-    82
+    55,
+    199
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1887,8 +1876,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    69,
-    53
+    119,
+    105
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1943,10 +1932,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    53,
-    90,
-    53,
-    78
+    122,
+    179,
+    146,
+    162
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2020,7 +2009,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_f089aa3a81e44b09a06737fc823b36fc"
+        "order_id": "ord_5cd0b381efd04095964855e5998b1fbb"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2040,10 +2029,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    84,
-    68,
-    75,
-    64
+    205,
+    167,
+    157,
+    165
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2149,7 +2138,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    23
+    60
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2174,10 +2163,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    56,
-    141,
-    71,
-    62
+    97,
+    228,
+    123,
+    104
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2292,10 +2281,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    95,
-    123,
-    58,
-    65
+    165,
+    206,
+    99,
+    123
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2399,8 +2388,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    479,
-    78
+    478,
+    68
    ],
    "cost_usd": 0.00015,
    "tokens": 433,

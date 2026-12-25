@@ -7,7 +7,7 @@
   },
   "unseen": {
    "phrases": 133,
-   "all_right": 122,
+   "all_right": 123,
    "limits_right": 131
   }
  },
@@ -57,6 +57,42 @@
    "phrases": 152,
    "all_right": 118,
    "limits_right": 135
+  }
+ },
+ "daily": {
+  "seen": {
+   "phrases": 61,
+   "all_right": 32,
+   "limits_right": 32
+  },
+  "unseen": {
+   "phrases": 67,
+   "all_right": 47,
+   "limits_right": 47
+  }
+ },
+ "restated": {
+  "gemini-3.6-flash": {
+   "daily, seen": {
+    "phrases": 61,
+    "code_alone": 32,
+    "restated": 53
+   },
+   "daily, unseen": {
+    "phrases": 67,
+    "code_alone": 47,
+    "restated": 59
+   },
+   "indirect, seen": {
+    "phrases": 49,
+    "code_alone": 48,
+    "restated": 47
+   },
+   "indirect, unseen": {
+    "phrases": 51,
+    "code_alone": 33,
+    "restated": 42
+   }
   }
  }
 }

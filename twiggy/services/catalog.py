@@ -188,9 +188,13 @@ def known_food(word: str) -> bool:
     return is_food_word(word) or word in _KIND
 
 
+# Drinks and sides people ask for along with a dish. Kept out of the typo list: they are short, and look like other words.
+_NOT_HERE = frozenset("lassi coke pepsi coffee raita papad momo shawarma milkshake buttermilk chaas juice lemonade".split())
+
+
 def sounds_like_food(word: str) -> bool:
     """A word on some menu here, one we know from elsewhere (pizza), or a typo of either."""
-    return is_food_word(word) or word in _KIND or bool(fix_typos([word])[1])
+    return is_food_word(word) or word in _KIND or word in _NOT_HERE or bool(fix_typos([word])[1])
 
 
 @functools.lru_cache(2048)
@@ -306,14 +310,14 @@ def search(
         if like:
             return (-likeness[d.id], -d.rating, d.price)
         eta = d.prep_minutes + travel[d.restaurant_id]
-        return {"price": (d.price, -d.rating), "eta": (eta, -d.rating)}.get(sort, (-d.rating, d.price))
+        return {"price": (d.price, -d.rating), "price_high": (-d.price, -d.rating), "rating_low": (d.rating, d.price), "eta": (eta, -d.rating)}.get(sort, (-d.rating, d.price))
 
     def group_key(ds: list[_MenuItem]):
         r = ds[0].restaurant
         if like:
             return (-likeness[ds[0].id], -(r.rating + ds[0].rating), r.id)
         return {
-            "price": (ds[0].price,), "eta": (ds[0].prep_minutes + travel[r.id],), "rating": (-r.rating,),
+            "price": (ds[0].price,), "price_high": (-ds[0].price,), "rating_low": (ds[0].rating,), "eta": (ds[0].prep_minutes + travel[r.id],), "rating": (-r.rating,),
         }.get(sort, (-(r.rating + ds[0].rating),)) + (r.id,)
 
     ranked = sorted((sorted(ds, key=dish_key) for ds in groups.values()), key=group_key)

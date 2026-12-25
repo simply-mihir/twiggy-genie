@@ -186,6 +186,19 @@ class RulePlanner:
         self.state["offer"] = {"dish_id": fit[0]["id"], "quantity": msg.quantity or 1, "replace_cart": False}
         return f"{text} {self.say('shall_i_add', what=_say_dish(*fit))}"
 
+    async def bigger(self) -> str | None:
+        """"Is there a bigger portion?" The size is in the name, "(Large)", and nowhere else: a higher price is no bigger plate."""
+        if len(self.cart["items"]) != 1:
+            return None
+        line = self.cart["items"][0]
+        menu = (await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})).data
+        base = line["name"].split(" (")[0]
+        large = next((d for d in menu.get("dishes", []) if d["name"] == f"{base} (Large)" and d["id"] != line["dish_id"]), None)
+        if not large or line["name"].endswith("(Large)"):
+            return self.say("no_bigger", what=line["name"], restaurant=self.cart["restaurant_name"])
+        self.state["offer"] = {"dish_id": large["id"], "quantity": line["quantity"], "replace_cart": True}
+        return self.say("bigger", what=large["name"], price=large["price"], old=line["name"])
+
     async def _compare(self, msg: Message) -> str | None:
         """Which of two is better: by rating, then by price. That is what the menu can tell."""
         sides, picks = u.compared(msg.text, msg), []
@@ -202,6 +215,23 @@ class RulePlanner:
 
     async def facts(self, msg: Message) -> str:
         """What it costs, how long it takes, what a place has. Nothing is added; a yes then takes the first one."""
+        if u.complains(msg.text):
+            found = await self.search(replace(msg, words=[], quantity=None), 1, limit=3)
+            return f"{self.say('sorry_past')} {self._offer(found['restaurants'], 1) if found.get('restaurants') else self.say('ask_dish')}"
+        if sort := u.extreme(msg.text):
+            food = [w for w in msg.words if u.is_food_word(w)]
+            for heat in (5, 4, 3) if sort == "spice_high" else (None,):
+                wish = replace(msg, words=food, unknown=[], quantity=None, min_spice=heat)
+                found = await self.search(wish, 1, sort="rating" if heat else sort, limit=1 if sort == "rating_low" else 3)
+                if found.get("restaurants") and found["match"] == "exact":
+                    break
+            if found.get("restaurants") and found["match"] == "exact":
+                picks = [(h["dishes"][0], h["name"]) for h in found["restaurants"]]
+                what = "; ".join(f"{_say_dish(d, r)}{self.say('rated', rating=d['rating']) if sort == 'rating_low' else self.say('heat', spice=d['spice_level']) if sort == 'spice_high' else ''}" for d, r in picks)
+                if sort == "rating_low" or self.cart["items"]:
+                    return self.say(sort, what=what)
+                self.state["offer"] = {"dish_id": picks[0][0]["id"], "quantity": 1, "replace_cart": False}
+                return f"{self.say(sort, what=what)} {self.say('add_first')}"
         if u.asks_last_time(msg.text):
             past = [o for o in (await self.act("get_past_orders", {"limit": 3})).data.get("orders", []) if o.get("items")]
             if not past:
@@ -336,6 +366,8 @@ class RulePlanner:
         t, now = normalize(msg.text), line["quantity"]
         n = now * 2 if u.DOUBLE.search(t) else now + more if (more := u.how_many_more(t)) else msg.quantity or now
         r = await self.act("update_cart_item", {"dish_id": line["dish_id"], "quantity": n})
+        if r.ok and n < 1:  # "one less", of one
+            return self.say("removed", what=line["name"]) + ("" if r.data.get("items") else f" {self.say('now_empty')}")
         return self.say("quantity", what=f"{n} × {line['name']}") if r.ok else r.message
 
     async def _remove(self, msg: Message) -> str:
@@ -345,6 +377,10 @@ class RulePlanner:
         line = self._line([*msg.words, *msg.without])
         if not line:
             return self._which()
+        some = msg.quantity or (1 if re.search(r"\b(?:one|1|ek) of (?:the|those|my)\b", normalize(msg.text)) else 0)
+        if 0 < some < line["quantity"]:  # "remove one chicken biryani", of the two there are
+            await self.act("update_cart_item", {"dish_id": line["dish_id"], "quantity": line["quantity"] - some})
+            return self.say("removed", what=f"{some} × {line['name']}")
         r = await self.act("update_cart_item", {"dish_id": line["dish_id"], "quantity": 0})
         done = self.say("removed", what=line["name"])
         return done if r.data.get("items") else f"{done} {self.say('now_empty')}"
@@ -383,7 +419,7 @@ class RulePlanner:
         t = normalize(msg.text)
         # "swap the paneer for chicken": words before the pivot name the old dish, after it the new one.
         before, after = t, ""
-        if m := _CHANGE.search(t) or _IN_PLACE.search(t) or re.search(r"(?P<new>.+) instead of (?P<old>.+)", t):
+        if m := u.forget_for(t) or _CHANGE.search(t) or _IN_PLACE.search(t) or re.search(r"(?P<new>.+) instead of (?P<old>.+)", t):
             before, after = m["old"], m["new"]
         old, new = u.read(before), u.read(after) if after else Message(text="")
         if not after and msg.without:
@@ -472,7 +508,12 @@ class RulePlanner:
                 "min_rating": msg.min_rating, "exclude_words": msg.without or None, "veg_only": msg.dish_diet == "veg" or None}
         if self.limits.max_total:
             args["max_price"] = self.limits.max_total // qty
+        if msg.not_from:  # a search cannot leave a place out, so ask for a few more
+            args["limit"] = min(over.pop("limit", 5) + 6, 20)
         found = (await self.act("search_restaurants", args | over)).data
+        if msg.not_from:
+            for key in ("restaurants", "alternatives"):
+                found[key] = [h for h in found.get(key, []) if not h["name"].lower().startswith(msg.not_from)]
         if sort == "price" and u.FASTEST.search(t) and (hits := found.get("restaurants")):  # "cheap thali jaldi": of those about as cheap, the quickest
             low = min(d["price"] for h in hits for d in h["dishes"])
             key = lambda d: (d["price"] > low * 1.1, d["eta_minutes"] if d["price"] <= low * 1.1 else d["price"])  # noqa: E731
@@ -515,7 +556,7 @@ class RulePlanner:
             why = self.say("blocked", why=found["blocked_examples"][0])
         elif wish:
             limited = self.limits.max_total or self.limits.max_eta or msg.min_spice or msg.max_spice or msg.min_rating
-            why = self.say("not_within" if limited else "not_found", what=("veg " if msg.dish_diet else "") + wish, city=self.user.city)
+            why = self.say("not_within" if limited else "not_found", what=("veg " if msg.dish_diet else "") + wish + (self.say("without", what=" / ".join(msg.without)) if msg.without and msg.words else ""), city=self.user.city)
         else:
             why = self.say("nothing_fits", city=self.user.city)
         close = found.get("restaurants") or found.get("alternatives")

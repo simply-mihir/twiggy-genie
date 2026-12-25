@@ -120,7 +120,7 @@ def search_restaurants(
     max_spice: Annotated[int | None, Field(ge=0, le=5, description="Use 1 for 'mild'")] = None,
     exclude_words: Annotated[list[str] | None, Field(max_length=10, description="Foods to leave out by dish name, e.g. ['chicken'] for "
                                                      "'biryani but no chicken'. For allergies use exclude_allergens")] = None,
-    sort: Literal["relevance", "rating", "price", "eta"] = "relevance",
+    sort: Literal["relevance", "rating", "price", "eta", "price_high", "rating_low"] = "relevance",
     limit: Annotated[int, Field(ge=1, le=20)] = 5,
 ) -> SearchOut:
     """Find open restaurants in the user's city with dishes that fit. Unsafe dishes are left out and counted."""

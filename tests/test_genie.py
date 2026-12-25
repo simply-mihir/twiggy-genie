@@ -631,7 +631,7 @@ def test_only_limits_nobody_hinted_at_are_dropped(text, args, dropped):
 
 @pytest.mark.parametrize(("text", "plain"), [
     ("one paneer biryani and two egg biryanis", True), ("2 vada pav aur 1 pani puri", True), ("egg and chicken biryani", False),
-    ("masala dosa and a coke", False), ("paneer biryani and make it quick", False), ("masala dosa and no nuts", False)])
+    ("masala dosa and a coke", True), ("masala dosa and a frobnitz", False), ("paneer biryani and make it quick", False), ("masala dosa and no nuts", False)])
 def test_a_plain_list_of_dishes_needs_no_model(text, plain):
     from twiggy.genie import understand
     assert understand.certain(text, understand.read(text), True) == plain

@@ -163,7 +163,13 @@ def normalize(text: str) -> str:
     t = re.sub(r"\b(?:skip (?:all )?(?:the |your )?questions?|(?:with )?no questions?(?: asked)?|(?:don'?t|do not|stop) ask(?:ing)?(?: me)? (?:anything|(?:any |more |so many )*questions?))\b(?: and| just|,)*", " ", t)
     t = re.sub(r"\b(?:my )?(?:mom|mum|mommy|mummy|mother|maa|ma|grandma|nani|dadi)'?s? (?:cooking|home cooking|ke haath ka(?: khana)?)\b", "home food", t)
     t = re.sub(r"\bfrom the (?:sea|ocean)\b", "seafood", t)
+    t = re.sub(r"\b(?:whatever|whichever|anything that|jo bhi) (?:is |has )?(?:the )?(?:rated (?:the )?(?:highest|best)|(?:highest|best|top)[ -]?rat(?:ed|ing))\b", "something", t)
+    t = re.sub(r"\bnot (?:with )?(?!that|this|it|the|again|you|me|now)([a-z]+) again\b", r"anything but \1", t)  # "surprise me, but not paneer again": tired of it, not allergic
+    t = re.sub(r"^(?:i |we )?(?:just |already )?(?:had|ate) ([a-z ]+?) (?:for (?:breakfast|lunch|dinner)|yesterday|today|last night|this morning)[ ,]*(?:so |and |but )*(?:not that|no more of that|something else|anything else)\b",
+               r"something, not \1", t)
     for sign, word in _THUMBS.items():
         t = t.replace(sign, word)
     t = "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() and unicodedata.digit(c, None) is not None else c for c in t)
-    return re.sub(r"\s+", " ", _numbers(re.sub(r"\s+", " ", _one_spelling(_hindi(t))))).strip()
+    t = re.sub(r"\s+", " ", _numbers(re.sub(r"\s+", " ", _one_spelling(_hindi(t))))).strip()
+    n = r"(?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|ek|teen|char|paanch)"
+    return re.sub(rf"\b{n}[ ,.]+(?:no|nahi|sorry|wait|i mean)[ ,.]+(?:wait[ ,]+)?({n}[ .!]*)$", r"\1", t)  # "make it five, no, four"
