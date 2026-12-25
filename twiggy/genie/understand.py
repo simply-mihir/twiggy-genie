@@ -697,7 +697,7 @@ _UNSOLD_MEAT = re.compile(r"[ ,.]*(?:\b(?:and|but|also)\b )?\b(?:(?:i|we) )?(?:d
 
 def without_unsold_meat(text: str) -> str:
     """"I don't eat beef or pork": no menu here has either, so it leaves nothing out. It says nothing about chicken either."""
-    return _UNSOLD_MEAT.sub(" ", text.replace("’", "'"), count=1).strip(" ,.") if re.search(r"(?i)\b(?:beef|pork|bacon|ham)\b", text) else text
+    return _UNSOLD_MEAT.sub(" ", text.replace("’", "'")).strip(" ,.") if re.search(r"(?i)\b(?:beef|pork|bacon|ham)\b", text) else text
 
 
 def read(text: str) -> Message:
@@ -1162,12 +1162,12 @@ def edits(text: str) -> list[str]:
 _ABOUT_DELIVERY = {"track", "status", "rider", "driver", "update", "picked", "aa", "gya", "chuka", "far", "away", "along", "left", "come", "reach", "delivery"}
 
 
-_ASKS_THE_MOST = re.compile(r"^(?:what(?:'s| is)|whats|which is|which one is) (?=the (?:cheapest|fastest|quickest)\b)|(?<=\w) (?:that )?(?:you|u|i) (?:can|could|have) ?(?:get|send|bring|give|have|order)?(?: me| us)?(?= *\??$)")
+_ASKS_THE_MOST = re.compile(r"^(?:(?:bhai|yaar|bro)[ ,]+)?(?=sabse (?:sast[aei]|jaldi)\b)|(?<=sasta) (?:kya|kaunsa|konsa)(?: hai| milega)?$|^(?:what(?:'s| is)|whats|which is|which one is) (?=the (?:cheapest|fastest|quickest)\b)|(?<=\w) (?:that )?(?:you|u|i) (?:can|could|have) ?(?:get|send|bring|give|have|order)?(?: me| us)?(?= *\??$)")
 _ASKS_WITHOUT = re.compile(r"^(?:what|which (?:dish|food|one)s?|anything|something) (?:has|have|is|comes|with|that has) (?=no\b)|^(?:can|could|may) (?:i|we) (?:get|have|order) (?:some |a |an )?")
 _NOT_YET = re.compile(r"[ ,]*\b(?:but |and )?(?:don'?t|do not) (?:order|place|book|buy|checkout|check out)(?: it| anything)?(?: just)? (?:yet|now|abhi)\b|\b(?:to|in|into) (?:my |the )?cart\b")
 _ONLY_COMPARES = re.compile(r"^(?:(?:hmm+|ok|okay|no|but|it'?s|that'?s|that is|it is|this is|bit|a|an|way|is there|do you have|have you got|got|any|anything|something|one|give me|get me|show me|i want|make it|the)[ ,]+)*"
                             r"(?:too (?:long|slow|late|expensive|costly|pricey|spicy|hot|mild|bland)|cheaper|milder|spicier|hotter|faster|quicker|sooner|less spicy|more spicy|less expensive)(?: (?:one|option|dish|thing|choice))?(?: (?:please|instead|though|available|for me))*[ .!?]*$")
-_PICK_FOR_ME = re.compile(r"^(?:(?:idk|i don'?t know|dunno|not sure|ok|okay|hmm+|just|please|whatever|anything)[ ,.]+)*(?:you (?:pick|choose|decide)(?: (?:for me|one|something))?|kuch bhi)(?: (?:please|then|na|yaar))*[ .!]*$")
+_PICK_FOR_ME = re.compile(r"^(?:(?:idk|i don'?t know|dunno|not sure|ok|okay|hmm+|just|please|whatever|anything)[ ,.]+)*(?:you (?:pick|choose|decide)(?: (?:for me|one|something))?|kuch bhi|(?:(?:please )?(?:order|get|send|bring|give)(?: me| us)? )?(?:whatever|anything)(?: you (?:want|like))?[ ,.]+i (?:really )?(?:don'?t|do not) (?:care|mind))(?: (?:please|then|na|yaar))*[ .!]*$")
 _ANY_BUT = re.compile(r"^(?:(?:give|get|send|bring) (?:me|us) |i want |i'll (?:have|eat) )?(?:anything|something|any food|any dish) (?:but|except|other than|besides|apart from) (?P<not>[a-z]+)(?: please)?[ .!]*$")
 _NO_TALK = {"no", "without", "but", "i'm", "am", "allergic", "to"}
 
@@ -1190,6 +1190,8 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
         return True  # "where is my order?"
     if not cart_empty and VIEW.search(normalize(text)) and not (msg.words or msg.has_limits or msg.odd or msg.maybe or msg.restaurant or msg.without) and len(text.split()) <= 6 and kind(text, msg) == "view":
         return True  # "what's my total?"
+    if not cart_empty and re.match(r"^(?:(?:no|ok|okay|actually|please|then|now)[ ,]+)*(?:remove|delete|take out|drop) (?:it|this|that|this one|that one)(?: please| then| now)*[ .!]*$", normalize(text)):
+        return True  # one dish: that one. Several: we ask which
     if not cart_empty and _ONLY_COMPARES.match(normalize(text)) and not (msg.words or msg.odd or msg.maybe or msg.max_total or msg.max_eta):
         return True  # "too long", "is there a cheaper one?"
     if not cart_empty and (edits(text) or one_for(text, msg) or forget_for(normalize(text)) and not (msg.has_limits or msg.odd or msg.unknown or msg.unlabelled) or _NO_N.match(normalize(text))):
@@ -1222,7 +1224,7 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
         return True
     if cart_empty and not msg.words:
         hint = CHEAPEST.search(t) or FASTEST.search(t)
-        known = known | {"light", "and"} | ({"i'm", "am", "but", "broke", "whatever", "is", "delivery", "starving", "famished"} if hint else set())
+        known = known | {"light", "and"} | ({"i'm", "am", "but", "broke", "whatever", "is", "delivery", "starving", "famished", "sabse"} if hint else set())
     if cart_empty and _lists_dishes(msg):
         known = known | _AND | (_PEOPLE if len(several) > 1 else set())
     swaps = not cart_empty and kind(text, msg) == "swap"
@@ -1559,7 +1561,7 @@ def asks_unlabelled(text: str, msg: Message) -> bool:
 def stays(text: str, names: list[str]) -> bool:
     """"Ok then just rice again", when there is rice in the cart: leave it as it is."""
     m = re.search(r"\b(?:just|stick (?:with|to)|stay with|back to|go back to|leave) (?:the |my )?([a-z ]+?)(?: again| then| only)*[ .!]*$", t := normalize(text))
-    words = {stem(w) for w in re.findall(r"[a-z]+", m[1])} if m and re.search(r"\bagain\b|\bstick|\bstay|\bback to", t) else set()
+    words = {stem(w) for w in re.findall(r"[a-z]+", m[1])} if m and re.search(r"\bagain\b|\bstick|\bstay|\bback to|^(?:(?:ok|okay|fine|alright|no|hmm+)[ ,]+)+(?:then )?just [a-z ]+$", t) else set()  # "ok, just mutton then"
     return bool(words) and any(words <= {stem(w) for w in re.findall(r"[a-z]+", n.lower())} for n in names)
 
 
@@ -1771,6 +1773,8 @@ def compares(text: str) -> bool:
 
 def worth_restating(text: str, msg: Message) -> bool:
     """A wish that a plain line can hold. Questions, named restaurants and orders already placed need a conversation."""
+    if re.search(r"\bgoes? (?:\w+ )?with\b", text.lower()):  # "what goes well with pav bhaji?" is no order for pav bhaji
+        return False
     t = normalize(text)
     refunds = "refund" in t and any(map(is_food_word, msg.words))
     return not (_COMPARES.search(t) or two_tastes(text) or msg.restaurant or msg.min_rating or msg.unlabelled or msg.words and _DEPENDS.search(t) or _ASKS_FIRST.search(text.strip().lower())

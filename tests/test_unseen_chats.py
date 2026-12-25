@@ -487,3 +487,49 @@ def test_a_model_cannot_make_it_two_unasked(auto):
     auto["script"] = [f"PICK {found['id']} x2 | two portions for a late meal"]
     c.say("honestly a biryani would fix this gloomy evening")
     assert [i["quantity"] for i in c.cart["items"]] == [1]
+
+
+# --- and 30 on the live site ---
+
+def test_just_that_then_is_no_second_one(auto):
+    c = Chat("auto", city="Hyderabad")
+    c.say("mutton biryani")
+    assert "Shall I place this order?" in c.say("ok just mutton then") and names(c) == [(1, "Mutton Biryani")] and not auto["seen"]
+
+
+def test_one_each_and_hers_mild(auto):
+    c = Chat("auto", city="Mumbai")
+    c.say("2 vada pav")
+    c.say("one for me one for my sister, hers not spicy")
+    assert sum(i["quantity"] for i in c.cart["items"]) == 2 and c.orders == [] and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["please order whatever, I don't care", "bhai sabse sasta kya hai", "no beef no pork no egg please"])
+def test_live_openers_need_no_model(auto, text):
+    c = Chat("auto", city="Hyderabad")
+    assert "₹" in c.say(text) and not any("egg" in i["name"].lower() for i in c.cart["items"]) and not auto["seen"]
+
+
+def test_remove_it(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("fish fry")
+    c.say("remove it")
+    assert not c.cart["items"]
+    c.say("add it back")
+    assert names(c) == [(1, "Fish Fry")] and not auto["seen"]
+
+
+def test_a_lot_of_money_is_too_dear(auto):
+    c = Chat("auto", city="Pune")
+    c.say("butter chicken")
+    was = c.cart["total"]
+    c.say("that's a lot of money")
+    assert c.cart["total"] < was and len(c.cart["items"]) == 1 and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["dosa, but I hate potatoes", "something without potatoes", "no aloo please, street food"])
+def test_potato_is_in_more_than_its_name_says(text):
+    c = Chat("rules", city="Mumbai")
+    reply = c.say(text)
+    offered = " ".join([reply, *(i["name"] for i in c.cart["items"])])
+    assert not re.search(r"Masala Dosa|Vada Pav|Pav Bhaji|Dabeli|Aloo|Pani Puri", offered), reply

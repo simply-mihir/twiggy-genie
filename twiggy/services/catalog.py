@@ -48,6 +48,7 @@ MADE_OF = {k: frozenset(v.split()) for k, v in {
     "street": "puri pav dabeli bhel kathi chaat samosa pakora"}.items()}
 
 
+_POTATO = re.compile(r"(?i)\b(?:aloo|masala dosa|vada pav|pav bhaji|dabeli|pani puri|bhel puri)\b")
 _BREADS = frozenset("paratha bhature naan roti kulcha chapati".split())
 _OF_MEAT = frozenset("chicken mutton prawn crab fish rogan".split())
 _FROM_THE_SEA = frozenset("prawn crab fish lobster squid".split())
@@ -67,6 +68,8 @@ def answers_to(name: str, cuisine: str) -> set[str]:
 
 def left_out(name: str, without: list[str], wanted: list[str] | tuple = ()) -> bool:
     """Whether a dish is one of those they said no to. A dish they asked for by name stays, whatever it is made of."""
+    if "aloo" in without and _POTATO.search(name):  # made with potato wherever it is sold, whatever its name says
+        return True
     words = set(tokens(name))
     return any((t := set(tokens(w))) and t <= words for w in without) or any(
         words & made - set(wanted) for w in without if (made := MADE_OF.get(stem(w), frozenset())) and stem(w) not in wanted)

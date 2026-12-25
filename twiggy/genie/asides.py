@@ -164,9 +164,14 @@ def instead(text: str) -> str | None:
 _HEAT_OF_ONE = re.compile(rf"^(?:(?:ok|please|can you|could you|and)[ ,]+)*(?:make|do|get|give me|want|change|swap|keep) (?P<count>{u._N})(?: plates?)?(?: of (?:them|those|these|it))? (?:to |into |for |as )?(?:be |a |an |something )?(?:(?:less|more|not|so|too|bit|a bit|extra) )*(?:spicy|spicier|mild|milder|hot|hotter|teekha)(?: one)?(?: please| instead)*[ .!]*$")
 
 
+_ONE_EACH = re.compile(r"^(?:one (?:is )?for (?:me|us|my \w+|him|her|them)[ ,]+(?:and )?)+(?:hers|his|theirs|(?:her|his|their|my \w+'?s?) one|the (?:second|other) one)(?:'s| is| should be| must be| has to be)? (?:less|not|no|mild)\b[a-z ]*[ .!]*$")
+
+
 def heat_of_one(text: str, msg: u.Message) -> int | None:
     """"Make one of them less spicy", said of two vada pavs: one stays as it is."""
     m = _HEAT_OF_ONE.match(normalize(text))
+    if _ONE_EACH.match(normalize(text)) and msg.max_spice is not None and not _names_food(msg):
+        return 1  # "one for me, one for my sister, hers not spicy"
     return u._number(m["count"]) if m and (msg.min_spice or msg.max_spice) and not _names_food(msg) else None
 
 
