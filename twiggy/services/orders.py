@@ -93,6 +93,11 @@ def past(user: User, limit: int = 5, restaurant: str = "") -> PastOrders:
         if place := set(tokens(restaurant.replace("'s", ""))):
             rows = [o for o in rows if place <= set(tokens(o.restaurant.name))]
         counts = Counter(i["dish_id"] for o in rows for i in o.items if not i.get("added_by"))
+        times = {}  # dish -> how many they usually take
+        for o in rows:
+            for i in o.items:
+                if not i.get("added_by"):
+                    times.setdefault(i["dish_id"], Counter())[i["quantity"]] += 1
         usual = []
         often = [dish_id for dish_id, _ in counts.most_common(10)]
         dishes = {d.id: d for d in s.scalars(select(Dish).where(Dish.id.in_(often)))} if often else {}
@@ -101,5 +106,5 @@ def past(user: User, limit: int = 5, restaurant: str = "") -> PastOrders:
             if d and d.restaurant.is_open and d.restaurant.city == user.city \
                     and not check_dish(d, user.diet, user.allergens):
                 usual.append(CartLine(dish_id=d.id, name=f"{d.name} from {d.restaurant.name}", unit_price=d.price,
-                                      quantity=1, line_total=d.price, spice_level=d.spice_level))
+                                      quantity=(n := times[d.id].most_common(1)[0][0]), line_total=n * d.price, spice_level=d.spice_level))
         return PastOrders(orders=[order_out(o) for o in rows[:limit]], usual=usual[:3])

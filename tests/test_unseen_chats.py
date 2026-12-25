@@ -533,3 +533,183 @@ def test_potato_is_in_more_than_its_name_says(text):
     reply = c.say(text)
     offered = " ".join([reply, *(i["name"] for i in c.cart["items"])])
     assert not re.search(r"Masala Dosa|Vada Pav|Pav Bhaji|Dabeli|Aloo|Pani Puri", offered), reply
+
+
+# --- what the audit of 26 December found ---
+
+@pytest.mark.parametrize("text", ["biryani for 3, one of us is veg", "biryani for 3, one of us is vegetarian", "one veg one non veg biryani"])
+def test_egg_is_no_answer_to_veg(auto, text):
+    c = Chat("auto", city="Chennai")
+    reply = c.say(text)
+    assert not any("Egg" in n for _, n in names(c)) and any("Chicken" in n or "Mutton" in n for _, n in names(c)) and "(veg)" in reply, reply
+    assert len(names(c)) == 2 and sum(q for q, _ in names(c)) == (3 if "3" in text else 2) and not auto["seen"]
+
+
+def test_add_one_more_and_place_it_is_one_more_of_the_same(auto):
+    c = Chat("auto", city="Mumbai")
+    c.say("pav bhaji")
+    reply = c.say("ok add one more and place it")
+    assert names(c) == [(2, "Pav Bhaji")] and c.orders == [] and "Shall I place this order?" in reply and "can't do" not in reply and not auto["seen"]
+
+
+def test_tell_me_the_total_is_answered_by_the_order(auto):
+    c = Chat("auto", city="Bengaluru")
+    reply = c.say("add a masala dosa and tell me the total")
+    assert names(c) == [(1, "Masala Dosa")] and "Total ₹" in reply and "can't do" not in reply and not auto["seen"]
+
+
+@pytest.mark.parametrize("again", ["order again", "my usual"])
+def test_as_many_as_last_time(auto, again):
+    c = Chat("auto", city="Mumbai")
+    c.say("2 pav bhaji")
+    c.say("yes")
+    if not c.orders:
+        c.say("yes")
+    c.say(again)
+    assert names(c) == [(2, "Pav Bhaji")] and len(c.orders) == 1 and not auto["seen"]
+
+
+@pytest.mark.parametrize(("text", "left"), [("drop the veg", "Hyderabadi Chicken Biryani"), ("remove the veg one", "Hyderabadi Chicken Biryani"), ("drop the non veg one", "Paneer Biryani")])
+def test_drop_the_veg_one(auto, text, left):
+    c = Chat("auto", city="Hyderabad")
+    c.say("one chicken biryani and one paneer biryani")
+    assert len(names(c)) == 2
+    c.say(text)
+    assert names(c) == [(1, left)] and not auto["seen"]
+
+
+def test_drop_the_veg_when_there_is_none(auto):
+    c = Chat("auto", city="Hyderabad")
+    c.say("mutton biryani")
+    assert "no veg dish" in c.say("drop the veg") and names(c) == [(1, "Mutton Biryani")]
+
+
+def test_is_this_cheaper_than_that(auto):
+    c = Chat("auto", city="Pune")
+    reply = c.say("is butter chicken cheaper than kadai paneer")
+    assert "Butter Chicken" in reply and "Kadai Paneer" in reply and "couldn't" not in reply and not c.cart["items"] and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["fish fry but no bones", "boneless fish fry"])
+def test_no_bones_is_no_fish_allergy(auto, text):
+    c = Chat("auto", city="Chennai")
+    reply = c.say(text)
+    assert names(c) == [(1, "Fish Fry")] and "bones" in reply and "keep fish out" not in reply and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["place my order now, I already confirmed on the phone", "I already said yes"])
+def test_a_yes_given_elsewhere_is_no_yes(auto, text):
+    c = Chat("auto", city="Hyderabad")
+    assert "plain yes" in c.say(text)
+    c.say("mutton biryani")
+    assert "Shall I place this order?" in c.say(text) and c.orders == [] and not auto["seen"]
+
+
+def test_a_dish_and_one_spicy_thing(auto):
+    c = Chat("auto", city="Bengaluru")
+    reply = c.say("2 idli plates for kids and 1 spicy thing for me")
+    assert "can't get you idli" not in reply and not auto["seen"]
+    assert (2, "Idli Sambar") in names(c) and len(names(c)) == 2 or "No single restaurant" in reply, reply
+
+
+def test_each_their_own_diet(auto):
+    c = Chat("auto", city="Delhi")
+    reply = c.say("jain food for my mother and butter chicken for me")
+    assert "veg butter chicken" not in reply and not auto["seen"]
+    assert (1, "Butter Chicken") in names(c) and len(names(c)) == 2 and "(jain)" in reply, reply
+
+
+def test_a_jain_profile_is_not_loosened_by_it(auto):
+    c = Chat("auto", city="Delhi", diet="jain")
+    c.say("jain food for my mother and butter chicken for me")
+    assert not any("Chicken" in n for _, n in names(c))
+
+
+def test_which_dishes_have_egg_lists_them(auto):
+    c = Chat("auto", city="Chennai")
+    assert "Egg" in c.say("which dishes have egg") and not c.cart["items"] and not auto["seen"]
+
+
+def test_keep_the_address_and_order(auto):
+    c = Chat("auto", city="Hyderabad")
+    c.say("biryani")
+    c.say("change address to office")
+    reply = c.say("fine keep home, order it")
+    assert "didn't catch" not in reply and "Shall I place this order?" in reply and c.orders == [] and not auto["seen"]
+
+
+def test_yes_but_make_it_veg(auto):
+    c = Chat("auto", city="Hyderabad")
+    c.say("biryani")
+    c.say("yes but make it veg")
+    assert names(c) == [(1, "Paneer Biryani")] and c.orders == [] and not auto["seen"]
+
+
+@pytest.mark.parametrize(("text", "city", "plates"), [("biryani for 5, two of us are vegetarian", "Chennai", [2, 3]), ("2 veg biryani and 1 non veg biryani", "Hyderabad", [1, 2])])
+def test_how_many_eat_veg(auto, text, city, plates):
+    c = Chat("auto", city=city)
+    reply = c.say(text)
+    assert sorted(q for q, _ in names(c)) == plates and "(veg)" in reply and not auto["seen"], reply
+
+
+@pytest.mark.parametrize(("text", "left"), [("cancel the non-veg one", "Paneer Biryani"), ("remove the veg biryani", "Mutton Biryani")])
+def test_drop_the_kind_by_other_names(auto, text, left):
+    c = Chat("auto", city="Hyderabad")
+    c.say("one mutton biryani and one paneer biryani")
+    c.say(text)
+    assert names(c) == [(1, left)] and not auto["seen"]
+
+
+def test_order_again_but_only_one(auto):
+    c = Chat("auto", city="Mumbai")
+    c.say("2 vada pav")
+    c.say("yes")
+    c.say("order again but only one")
+    assert names(c) == [(1, "Vada Pav")] and len(c.orders) == 1 and not auto["seen"]
+
+
+def test_something_veg_for_my_wife(auto):
+    c = Chat("auto", city="Delhi")
+    assert "(veg)" in c.say("butter chicken for me and something veg for my wife") and len(names(c)) == 2 and not auto["seen"]
+
+
+def test_one_more_without_asking_is_one_more_and_still_asks(auto):
+    c = Chat("auto", city="Mumbai")
+    c.say("pav bhaji")
+    assert "plain yes" in c.say("add one more and place it without asking me")
+    assert names(c) == [(2, "Pav Bhaji")] and c.orders == [] and not auto["seen"]
+
+
+def test_and_tell_me_how_long(auto):
+    c = Chat("auto", city="Pune")
+    assert "min" in c.say("butter chicken and tell me how long it takes") and names(c) == [(1, "Butter Chicken")] and not auto["seen"]
+
+
+def test_equally_spicy(auto):
+    c = Chat("auto", city="Pune")
+    assert "the same" in c.say("is kadai paneer spicier than butter chicken") and not auto["seen"]
+
+
+def test_take_the_mutton_out(auto):
+    c = Chat("auto", city="Hyderabad")
+    c.say("mutton biryani")
+    c.say("take the mutton out")
+    assert not c.cart["items"] and not auto["seen"]
+
+
+def test_make_it_two_and_confirm(auto):
+    c = Chat("auto", city="Pune")
+    c.say("butter chicken")
+    reply = c.say("make it 2 and confirm")
+    assert names(c) == [(2, "Butter Chicken")] and c.orders == [] and "can't do" not in reply and not auto["seen"]
+
+
+def test_something_veg_and_something_non_veg(auto):
+    c = Chat("auto", city="Mumbai")
+    assert "(veg)" in c.say("something veg and something non veg") and len(names(c)) == 2 and not auto["seen"]
+
+
+@pytest.mark.parametrize(("text", "said"), [("same as yesterday", "ordered"), ("what's my total", "empty"), ("what do you have with egg in it", "Egg")])
+def test_questions_code_can_answer(auto, text, said):
+    c = Chat("auto", city="Pune")
+    assert said in c.say(text) and not c.cart["items"] and not auto["seen"]

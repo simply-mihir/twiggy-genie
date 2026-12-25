@@ -470,8 +470,12 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
             return said
         if len(turn.cart["items"]) > 1 and (words := asides.drops(text, msg, [i["name"] for i in turn.cart["items"]])):
             return await planner._remove(replace(msg, words=words, without=[]))
-        if (what := asides.absent(text, msg, [i["name"] for i in turn.cart["items"]])):
+        if (what := not asides.drops_kind(text, names) and asides.absent(text, msg, [i["name"] for i in turn.cart["items"]])):
             return f"{turn.phrase('not_in_cart', what=what)} {planner._describe_cart()}"
+        if (what := asides.takes_the_out(text)) and planner._line(understand.read(what).words, only_named=True):
+            return await planner.run(understand.read(what))
+        if kind := asides.drops_kind(text, names):
+            return await planner.drop_kind(kind)
         if asides.drops_sweet(text):
             return await planner.drop_sweet()
         if len(turn.cart["items"]) == 1 and (by := asides.next_by(text, msg)):
@@ -498,6 +502,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         mild = 2 if understand._FOR_A_CHILD.search(normalize(text)) else None
         found = await planner.top(replace(msg, text="", words=[], odd=[], unknown=[], without=[*msg.without, "dessert"], max_spice=msg.max_spice or mild), 3, least=1)
         return f"{turn.phrase('unlabelled', what='what colour a dish is')} {found or ''}".strip()
+    if n := asides.again_but(text):
+        return await planner.again(n)
     if asides.wants_again(text, msg):
         return await planner.again()
     if asides.had_before(text) and not (await turn.act("track_order", {})).data.get("items"):
@@ -514,7 +520,7 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.top(understand.Message(text=""), 3, "pricey", sort="price")
     if asides.wants_exactly(text, msg) and not msg.uncheckable:
         return await planner.nearest(msg)
-    if kinds := asides.asks_kinds(text, msg):
+    if kinds := asides.asks_kinds(text, msg) or asides.which_have(text, msg):
         return await planner.kinds(kinds)
     if len(c.asked) and (more := asides.other_heat(text)) and (said := await planner.heat_of(c.asked, more)):
         return said
@@ -528,6 +534,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.top(msg, n)
     if n := asides.nth(text):
         return await planner.nth(msg, *n, add=not understand.is_question(text))
+    if (two := asides.diet_for_another(text)) and guardrails.stricter_diet(turn.user.diet, turn.limits.diet) == "nonveg" and (said := await planner.for_two(two[0], understand.read(two[1]))):
+        return said
     if (counts := asides.veg_and_not(text, msg)) and guardrails.stricter_diet(turn.user.diet, turn.limits.diet) == "nonveg":
         turn.limits.dish["diet"] = None  # "veg" was said of half of them
         return await planner.halves(msg, *counts)
@@ -647,6 +655,8 @@ async def route(_: State, runtime: Run) -> dict:
         msg.quantity = heads  # "dinner for 4", what would you like?, "something spicy": for four
     if c.pending and yes:
         return {"next": "place"}
+    if simple and not empty and asides.same_address(text):
+        return {"next": "preview"}
     if simple and not (empty or c.offer or c.asked) and asides.that_one(text):
         return {"next": "preview"}  # after a no, "ok, that one" is a change of mind, and still not the yes
     if simple and (said := await _aside(c, places)):
@@ -1901,6 +1911,12 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
         if hurry := (rest := understand.without_skipping(text)) is not None:
             text = rest
             msg = await to_thread.run_sync(understand.read, text)
+        if plain := asides.before_the_order(text) or asides.yes_but(text) or asides.as_which(text):
+            text = plain
+            msg = await to_thread.run_sync(understand.read, text)
+        if plain := asides.without_bones(text):
+            text, cannot_leave = plain, cannot_leave or ("unlabelled", "bones")
+            msg = await to_thread.run_sync(understand.read, text)
         beyond, rest = asides.beyond(text)
         apart, rest = asides.two_things(rest, user.city, bool(state.get("last_order")))
         if not beyond and (plain := asides.without_extra(rest)):
@@ -1910,6 +1926,8 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
             msg = await to_thread.run_sync(understand.read, text)
         if msg.diet == "veg" and not msg.allergens and state.get("shown") and (understand.one_more_eater(text) or asides.for_a_guest(text)):
             msg = replace(msg, diet=None, dish_diet="veg")  # a guest's diet is for the guest's dish. An allergy still covers the whole order
+        if msg.diet and not msg.allergens and (asides.diet_for_another(text) or msg.diet == "veg" and asides.veg_and_not(text, msg)):
+            msg = replace(msg, diet=None, dish_diet=None if asides.diet_for_another(text) else "veg")  # one of them eats so, not all
         msg = understand.mild_for_a_child(msg)
         limits.tighten(msg)
         state["hinglish"] = understand.is_hinglish(text, before=state.get("hinglish", False))

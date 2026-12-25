@@ -101,6 +101,8 @@ class _Headers:
                 headers = MutableHeaders(scope=message)
                 headers["X-Content-Type-Options"] = "nosniff"
                 headers["Referrer-Policy"] = "same-origin"
+                if settings.public_url.startswith("https"):
+                    headers["Strict-Transport-Security"] = "max-age=31536000"
                 if not scope["path"].startswith(("/docs", "/openapi")):
                     headers["Content-Security-Policy"] = (
                         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'")

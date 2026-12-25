@@ -46,6 +46,10 @@ _CHANGE = re.compile(r"\b(?:change|switch|swap|replace|exchange|convert|turn|bad
 _IN_PLACE = re.compile(r"(?P<old>.+?) (?:ki|ke) (?:jagah|badle) (?P<new>.+)")
 
 
+def _wish(m: Message) -> str:
+    return " ".join(m.words) or ("something spicy" if m.min_spice else "something mild")
+
+
 class RulePlanner:
     """`act` is the host's guarded tool caller. Returns the reply text; the host adds the preview.
 
@@ -232,6 +236,8 @@ class RulePlanner:
         facts = "; ".join(self.say("compare_line", what=d["name"], place=p, rating=d["rating"], spice=d["spice_level"], price=d["price"], eta=d["eta_minutes"]) for d, p in ((a, at), (b, bt)))
         if settled:
             return self.say({"less": "compare_mild", "more": "compare_hot", "price": "compare_cheap", "eta": "compare_fast"}[by], what=a["name"], facts=facts)
+        if by:  # "which is spicier?", and both are the same
+            facts = f"{facts}. {self.say('compare_same')}"
         return self.say("compare" if a["rating"] > b["rating"] else "compare_even", what=a["name"], facts=facts)
 
     async def facts(self, msg: Message) -> str:
@@ -305,12 +311,12 @@ class RulePlanner:
             found = await self.search(m, m.quantity or 1, limit=20)
             if not found.get("restaurants") or found["match"] != "exact":
                 why = f": {found['blocked_examples'][0]}" if found.get("blocked_examples") else ""
-                missing.append((" ".join(m.words), why))
+                missing.append((_wish(m), why))
                 continue
             sold.append((m, found["restaurants"][0]))
             for h in found["restaurants"]:
                 names[h["id"]] = h["name"]
-                places.setdefault(h["id"], []).append(" ".join(m.words))
+                places.setdefault(h["id"], []).append(_wish(m))
         if missing:
             what, why = missing[0]
             if len(sold) != 1 or len(missing) > 1:
@@ -323,9 +329,9 @@ class RulePlanner:
             also = " aur " if self.hinglish else " and "
             most = max(places, key=lambda p: len(places[p]))
             if len(places[most]) > 1:
-                rest = [w for m in dishes if (w := " ".join(m.words)) not in places[most]]
+                rest = [w for m in dishes if (w := _wish(m)) not in places[most]]
                 return self.say("several_most", restaurant=names[most], what=also.join(places[most]), rest=also.join(rest))
-            return self.say("several_apart", what=also.join(" ".join(m.words) for m in dishes))
+            return self.say("several_apart", what=also.join(map(_wish, dishes)))
         if self.cart["items"]:
             if self.cart["restaurant_id"] not in whole:
                 return self.say("several_other_cart", restaurant=self.cart["restaurant_name"])
@@ -344,7 +350,7 @@ class RulePlanner:
             if best and (await self.act("add_to_cart", {"dish_id": best["id"], "quantity": m.quantity or 1})).ok:
                 added[best["name"]] = added.get(best["name"], 0) + (m.quantity or 1)
             else:
-                left.append(" ".join(m.words))
+                left.append(_wish(m))
         if not added:
             return self.say("several_apart", what=(" aur " if self.hinglish else " and ").join(left))
         return self.say("several_part" if left else "several", restaurant=menu["restaurant"]["name"], what=", ".join(f"{n} × {name}" for name, n in added.items()), rest=", ".join(left))
@@ -527,7 +533,7 @@ class RulePlanner:
         place = msg.restaurant or ""
         usual = (await self.act("get_past_orders", {"restaurant": place})).data.get("usual") or []
         if usual:
-            return await self._add({"id": usual[0]["dish_id"], "name": usual[0]["name"]}, msg.quantity or 1, self.say("usual", what="{}"))
+            return await self._add({"id": usual[0]["dish_id"], "name": usual[0]["name"]}, msg.quantity or usual[0]["quantity"], self.say("usual", what="{}"))
         if not place:
             return self.say("usual_none")
         name = place.removesuffix("'s").title()
@@ -536,13 +542,14 @@ class RulePlanner:
         self.state["offer"] = {"dish_id": anywhere[0]["dish_id"], "quantity": msg.quantity or 1, "replace_cart": False}
         return self.say("usual_not_there", place=name, what=anywhere[0]["name"])
 
-    async def again(self) -> str | None:
+    async def again(self, n: int | None = None) -> str | None:
         """"Order it again": the last order as it was, even one called off. What they can no longer have is left out, and named."""
         last = await self.act("track_order", {})
         if not last.ok or not last.data.get("items"):
             return self.say("no_past")
         had, left = [], []
-        for i in last.data["items"]:
+        items = last.data["items"]
+        for i in [items[0] | {"quantity": n}] if n and len(items) == 1 else items:
             r = await self.act("add_to_cart", {"dish_id": i["dish_id"], "quantity": i["quantity"]})
             (had if r.ok else left).append(f"{i['quantity']} × {i['name']}")
         if not had:
@@ -583,7 +590,7 @@ class RulePlanner:
             menu = (await self.act("get_menu", {"restaurant_id": h["id"], "only_safe": True})).data
             fits = sorted((d for d in menu["dishes"] if wanted(look, d, menu["restaurant"]["cuisine"]) and not left_out(d["name"], ["dessert"])
                            and d["price"] * (veg + meat) <= (self.limits.max_total or 10**9)), key=lambda d: (-d["rating"], d["price"]))
-            pair = [next((d for d in fits if (d["veg_type"] == "nonveg") == want), None) for want in (False, True)]
+            pair = [next((d for kind in kinds for d in fits if d["veg_type"] == kind), None) for kinds in (("veg",), ("nonveg", "egg"))]  # egg is no answer to "veg"
             if all(pair):
                 for d, n in zip(pair, (veg, meat), strict=True):
                     if not (r := await self.act("add_to_cart", {"dish_id": d["id"], "quantity": n})).ok:
@@ -825,6 +832,36 @@ class RulePlanner:
         d = min(fits, key=lambda d: (d["name"].split(" (")[0] != base, not _tokens(d["name"]) & _tokens(base), bool(answers_to(d["name"], "") & {"dessert"}), -d["rating"]))
         r = await self.act("add_to_cart", {"dish_id": d["id"], "quantity": n})
         return self.say("one_more", n=n, what=d["name"], spice=d["spice_level"]) if r.ok else r.message
+
+    async def drop_kind(self, kind: str) -> str:
+        """"Drop the veg one", of a chicken biryani and a paneer one: the menu knows which that is, its name does not."""
+        menu = (await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": False})).data
+        kinds = {d["id"]: d["veg_type"] for d in menu.get("dishes", [])}
+        fits = [i for i in self.cart["items"] if kinds.get(i["dish_id"]) == kind]
+        if not fits:
+            return f"{self.say('not_in_cart', what=kind.replace('nonveg', 'non-veg') + ' dish')} {self._describe_cart()}"
+        if len(fits) > 1:
+            return self.say("which_line", what=(" ya " if self.hinglish else " or ").join(i["name"] for i in fits))
+        r = await self.act("update_cart_item", {"dish_id": fits[0]["dish_id"], "quantity": 0})
+        done = self.say("removed", what=fits[0]["name"])
+        return done if r.data.get("items") else f"{done} {self.say('now_empty')}"
+
+    async def for_two(self, diet: str, msg: Message) -> str | None:
+        """"Jain food for my mother and butter chicken for me": each their own, from one restaurant."""
+        look = replace(msg, diet=None, dish_diet=None, quantity=None)
+        found = await self.search(look, 2, limit=20)
+        for h in found.get("restaurants", [])[:8] if found.get("match") == "exact" else []:
+            menu = (await self.act("get_menu", {"restaurant_id": h["id"], "only_safe": True})).data
+            best = sorted((d for d in menu["dishes"] if not left_out(d["name"], ["dessert"])), key=lambda d: (-d["rating"], d["price"]))
+            mine = next((d for d in best if wanted(look, d, menu["restaurant"]["cuisine"])), None)
+            theirs = next((d for d in best if mine and d["id"] != mine["id"] and d["veg_type"] == "veg" and (diet != "jain" or d["jain_friendly"])
+                           and d["price"] + mine["price"] <= (self.limits.max_total or 10**9)), None)
+            if theirs:
+                for d in (theirs, mine):
+                    if not (r := await self.act("add_to_cart", {"dish_id": d["id"], "quantity": 1})).ok:
+                        return r.message
+                return self.say("for_two", restaurant=h["name"], theirs=theirs["name"], diet=diet, mine=mine["name"])
+        return self.say("several_apart", what=f"{diet} food{' aur ' if self.hinglish else ' and '}{' '.join(msg.words)}") if found.get("match") == "exact" else None
 
     async def drop_sweet(self) -> str:
         sweet = [i for i in self.cart["items"] if answers_to(i["name"], "") & {"dessert"}]

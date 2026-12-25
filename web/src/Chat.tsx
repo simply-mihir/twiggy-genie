@@ -116,7 +116,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
     <section className="chat" aria-label="Chat with Genie">
       <div className="log" ref={log} role="log" aria-live="polite">
         {!started && starters && (
-          <div className="msg genie">{starters.greeting}{me.name && `, ${me.name}`}! {starters.reason} What are you in the mood for?</div>
+          <div className="msg genie">{starters.greeting.replace("?", "")}{me.name && `, ${me.name}`}{starters.greeting.endsWith("?") ? "?" : "!"} {starters.reason} What are you in the mood for?</div>
         )}
         {messages.map((m) => (
           <div key={m.id} className={`msg ${m.from}`}>

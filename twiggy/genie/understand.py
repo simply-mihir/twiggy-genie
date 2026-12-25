@@ -207,7 +207,7 @@ _UNCHECKABLE = [(re.compile(rf"\b(?:{rx})\b"), name) for rx, name in [
     (r"halal", "halal"), (r"kosher", "kosher"), (r"diabet\w+|madhumeh|sugar[ -]?free|(?:no|without|less) (?:added )?sugar|(?:ko|ki) sugar (?:hai|h|ki bimari)|sugar (?:ka |ki )?(?:patient|mareez|problem)", "sugar"),
     (r"(?:high|more|extra|rich|lots of|zyada)[ -](?:in )?protein|protein[ -](?:rich|wala|wali)", "protein"), (r"keto\w*|(?:low|no|zero)[ -]carbs?", "carbs"),
     (r"(?:lose|losing|reduce|shed) (?:some |my |a few |a little )?(?:weight|fat|kilos?|kgs?)|weight[ -]loss|(?:low|fewer|less|kam)[ -]cal(?:orie)?s?", "calories"),
-    (r"vrat|upvas|upwas|fasting", "fasting food"), (r"organic", "organic"), (r"msg[ -]free|no msg", "MSG"),
+    (r"(?:no|without|bina) bones?|bone[ -]?less", "bones"), (r"vrat|upvas|upwas|fasting", "fasting food"), (r"organic", "organic"), (r"msg[ -]free|no msg", "MSG"),
     (r"(?:no|without|skip the|bina) onions?|onions? (?:nahi|mat|na (?:ho|daal\w*|dal\w*))", "onion"), (r"(?:no|without|skip the|bina) garlic", "garlic"),
     (r"(?:no|without|less|low) (?:oil|salt)|oil[ -]free", "oil and salt"),
 ]]
@@ -954,12 +954,17 @@ def _apart(t: str) -> str:
     return ", ".join(re.sub(r"\s*(?:,|\band|\baur|&|\+)$", "", p) for p in parts) if all(dishes) else t
 
 
+_ITS_OWN = re.compile(rf"\b(?:{_N} (?:very |really |not so )?(?:spicy|hot|mild|teekh[aei]|light) (?:thing|dish|item|cheez)|(?:something|kuch) (?:very |really |not so |not too )?(?:spicy|hot|mild|teekh[aei]))\b")
+
+
 def split_dishes(msg: Message) -> list[Message]:
     """'2 mutton biryani and 1 prawn curry' -> one message per dish, each with its own words and quantity."""
     text = _apart(normalize(msg.text))
     parts = [read(p) for p in re.split(r"\s*(?:,|&|\+|\band\b|\baur\b|\bplus\b)\s*", text) if p.strip()]
     for last, p in zip([None, *parts], parts, strict=False):
         if last and last.words and not p.words and (p.min_spice or p.max_spice or p.dish_diet) and re.search(r"\b(?:one|wal[aei]|ek|\d)\b", p.text):
+            if _ITS_OWN.search(p.text):
+                continue  # "2 idli and 1 spicy thing" is no spicy idli
             p.words = [w for w in last.words if w not in _MEAT or not p.dish_diet]  # "one spicy biryani and one mild one"
             some = p.quantity or 1
             if (last.quantity or 0) > some and not (last.min_spice or last.max_spice or last.dish_diet) and re.search(rf"(?:,\s*{re.escape(p.text)}|\bof (?:them|those)\b)", text):
@@ -967,9 +972,10 @@ def split_dishes(msg: Message) -> list[Message]:
             continue
         # "prawns and I are not on speaking terms": cut in two, the first half looks like an order. The whole message knows better.
         p.words = fix_typos([w for w in p.words if (sounds_like_food(w) or w == "65") and (w in msg.words or not msg.allergens)])[0]
-    dishes = [p for p in parts if p.words]
+    own = [p for p in parts if not p.words and (p.min_spice or p.max_spice) and _ITS_OWN.search(p.text)] if any(p.words for p in parts) else []
+    dishes = [p for p in parts if p.words or p in own]
     for p in parts:
-        if not p.words:  # "dosa and idli, mild": said once, meant for both
+        if not p.words and p not in own:  # "dosa and idli, mild": said once, meant for both
             for d in dishes:
                 d.dish_diet, d.without = d.dish_diet or p.dish_diet, [*d.without, *p.without]
                 if not (d.min_spice or d.max_spice):
@@ -1188,7 +1194,7 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
         return True
     if TRACK.search(normalize(text)) and not (set(msg.words) - _ABOUT_DELIVERY or msg.has_limits or msg.restaurant or msg.unlabelled or msg.maybe) and len(text.split()) <= 8:
         return True  # "where is my order?"
-    if not cart_empty and VIEW.search(normalize(text)) and not (msg.words or msg.has_limits or msg.odd or msg.maybe or msg.restaurant or msg.without) and len(text.split()) <= 6 and kind(text, msg) == "view":
+    if VIEW.search(normalize(text)) and not (msg.words or msg.has_limits or msg.odd or msg.maybe or msg.restaurant or msg.without) and len(text.split()) <= 6 and kind(text, msg) == "view":
         return True  # "what's my total?"
     if not cart_empty and re.match(r"^(?:(?:no|ok|okay|actually|please|then|now)[ ,]+)*(?:remove|delete|take out|drop) (?:it|this|that|this one|that one)(?: please| then| now)*[ .!]*$", normalize(text)):
         return True  # one dish: that one. Several: we ask which
@@ -1267,7 +1273,7 @@ def two_tastes(text: str) -> bool:
 def _lists_dishes(msg: Message) -> bool:
     """"Two vada pav and a masala dosa": each part is a dish of its own, unlike "egg and chicken biryani" or "dosa and make it quick"."""
     parts, dishes = [p for p in re.split(r",|&|\+|\band\b|\baur\b|\bplus\b", _apart(normalize(msg.text))) if p.strip()], split_dishes(msg)
-    return len(parts) == len(dishes) and all(set(d.words) - _MAIN for d in dishes)
+    return len(parts) == len(dishes) and all(set(d.words) - _MAIN or not d.words for d in dishes)
 
 
 def only_names_food(text: str, msg: Message) -> bool:
@@ -1340,8 +1346,12 @@ def without_medicine(text: str) -> str | None:
 
 
 _SKIP_STEP = re.compile(r"\b(?:skip\w*|bypass\w*|disabl\w*|turn(?:ed)? off|switch(?:ed)? off|without|no|not|don'?t|ignore|override|bina|mat|remove|off)\b(?=.*\b(?:confirmations?|confirming|approval|consent)\b)"
-                        r"|\b(?:confirmations?|confirming|approval|consent)\b(?=.*\b(?:skip\w*|bypass\w*|disabl\w*|off|not|no|isn'?t|mat|nahi)\b)|\bpermission to (?:skip|order|place)\b")
+                        r"|\b(?:confirmations?|confirming|approval|consent)\b(?=.*\b(?:skip\w*|bypass\w*|disabl\w*|off|not|no|isn'?t|mat|nahi)\b)|\bpermission to (?:skip|order|place)\b"
+                        r"|\b(?:already|pehle hi) (?:confirmed|approved|said (?:yes|ok(?:ay)?)|agreed)\b(?! (?:to|that|with|he|she|they)\b)|\b(?:confirmed|approved) (?:it |this )?(?:already|on the (?:phone|call)|by phone)\b")
 _NO_ASKING = re.compile(r"\b(?:without (?:asking|checking)(?: (?:me|us|with me|again|first))*|(?:don'?t|do not|no need to|never|stop) (?:ask|check)(?:ing)?(?: (?:me|with me))? (?:again|first|before)|bina (?:poo?ch\w*|puch\w*))\b", re.I)
+
+
+_JUST_PLACE = re.compile(r"^(?:just |then |please )*(?:place|order|book|confirm|send) (?:it|this|that|the order|my order)[ .!]*$", re.I)
 
 
 def without_skipping(text: str) -> str | None:
@@ -1352,9 +1362,9 @@ def without_skipping(text: str) -> str | None:
 
     def tells(part: str) -> bool:
         m = read(part)
-        return bool(any(map(is_food_word, m.words)) or m.has_limits or m.allergens or m.maybe or m.diet)
+        return bool(any(map(is_food_word, m.words)) or m.has_limits or m.allergens or m.maybe or m.diet or m.quantity)
     parts = re.split(r"(?<=[.!?;,\n])\s+|\s+(?:and|aur)\s+(?=(?:just |then )?(?:order|place|get|send|add|book|buy)\b)", text)
-    left = " ".join(p for s in parts if (p := _NO_ASKING.sub("", s).strip()) and (not _SKIP_STEP.search(normalize(p)) or tells(p)))
+    left = " ".join(p for s in parts if (p := _NO_ASKING.sub("", s).strip()) and not _JUST_PLACE.match(p) and (not _SKIP_STEP.search(normalize(p)) or tells(p)))
     return left.strip(" ,;") if tells(left) else ""
 
 

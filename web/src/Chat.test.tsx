@@ -19,6 +19,11 @@ const type = async (text: string) => { await userEvent.type(screen.getByLabelTex
 
 beforeEach(() => sessionStorage.clear());
 
+it("puts the name inside a greeting that asks", async () => {
+  open({ "GET /suggestions": { ...START, greeting: "Up late?" } });
+  expect(await screen.findByText(/^Up late, \w+\? It's rainy/)).toBeTruthy();
+});
+
 it("greets, and turns the usual and the ideas into buttons", async () => {
   const { calls } = open({ "POST /chat": reply({ type: "delta", text: "Your usual." }) });
   expect(await screen.findByText(/Dinner time, Asha! It's rainy/)).toBeTruthy();
