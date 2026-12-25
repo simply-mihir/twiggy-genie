@@ -946,8 +946,9 @@ async def _tell(c: Ctx, text: str) -> bool:
     if c.had_cart and {*ids} <= {i["dish_id"] for i in c.before}:  # "I have no cleanliness details. Which one would you like?": which what?
         text = re.sub(r"(?<=[.!])\s*(?:which one would you like|inmein se kaunsa chahiye)\?$", "", text, flags=re.I)
     text += "" if text[-1:] in ".!?…" else "."
-    turn.reply = text
-    wrong = ((_HEALTH.search(text) or _INVENTED.search(text)) and not _DENIES.search(text) or _not_for_people(text) or _wrong_fact(c) or _CLAIMS_ADDED.search(text) or _CLAIMS_PLACED.search(text) or not ((ids or any(d["name"].split(" (")[0].lower() in text.lower() for d in known.values())) and _LACKS.search(text)) and _asked_needlessly(c)
+    little = _says_little(text)
+    turn.reply = text = _only_known(text)
+    wrong = (little or not text or (_HEALTH.search(text) or _INVENTED.search(text)) and not _DENIES.search(text) or _not_for_people(text) or _wrong_fact(c) or _CLAIMS_ADDED.search(text) or _CLAIMS_PLACED.search(text) or not ((ids or any(d["name"].split(" (")[0].lower() in text.lower() for d in known.values())) and _LACKS.search(text)) and _asked_needlessly(c)
              or not c.had_cart and _ADDED.search(text) and not _DENIES.search(text))
     turn.reply = ""
     log.debug("say: %s", wrong or "fine")
@@ -1232,6 +1233,8 @@ def _why(c: Ctx, why: str | None, dish: dict) -> str:
         return ""
     if re.search(r"\b(?:they|they'\w+|their|them|the user)\b", why, re.I):  # said about them, not to them
         return ""
+    if _LIGHTER.search(why) or _LIGHT.search(why) and (dish["spice_level"] > 2 or answers_to(dish["name"], "") & {"crispy", "dessert"}):
+        return ""
     if _PROMISE.search(why) or _HEALTH.search(why) or re.search(r"\bgoes (?:well|great|perfectly)? ?with\b", why) or _MILD.search(why) and dish["spice_level"] >= 3 or _SPICY.search(why) and dish["spice_level"] <= 1:
         return ""
     others = {n for d in c.turn.dishes.values() if (n := d["name"].split(" (")[0].lower()) not in dish["name"].lower()}
@@ -1282,6 +1285,29 @@ def _unknown_price(c: Ctx) -> int | None:
 
 _CLAIM = re.compile(r"\b(\w+)[ -]free\b|\b(?:no|without(?: any)?|free (?:of|from)|(?:contains?|has|have) no) (\w+)", re.I)
 _INVENTED = re.compile(r"\b(?:boneless|bone[ -]in|organic|free[ -]range|locally sourced|preservatives?)\b", re.I)  # nothing on a menu says so
+# "A lighter option": a menu has a price, a rating, a spice level and labels. How light, oily or fresh a dish is, nobody told us.
+_FEEL = (r"(?:(?:much |far |slightly |a bit |a little )?(?:lighter|healthier|fresher|crispier|softer|juicier|creamier|heavier)|(?:less|not (?:too |so |very |as )?|non[ -]?|low[ -])(?:oily|greasy|creamy|heavy|oil|fatty|salty)"
+         r"|zyada halk[aei]|kam (?:tel|oily)\w*)")
+_A_LIGHTER = re.compile(rf"\ban? {_FEEL}(?:,| and)? (?=[a-z])", re.I)
+_LIGHTER = re.compile(rf"\b{_FEEL}\b", re.I)
+_LIGHT = re.compile(r"\b(?:light|halk[aei]|(?:easy|easier|gentle|gentler) (?:on|to|for) (?:the |your )?(?:stomach|tummy|digest\w*))\b", re.I)  # fair of a mild dish
+
+
+def _unbacked(sentence: str) -> bool:
+    return bool(_LIGHTER.search(sentence)) and not _DENIES.search(_LIGHTER.sub(" ", sentence)) and "?" not in sentence
+
+
+def _only_known(text: str) -> str:
+    """What a model said, without how light or oily it says a dish is."""
+    text = _A_LIGHTER.sub("another ", text)
+    return "".join(s for s in re.split(r"(?<=[.!?\n])(?=\s)", text) if not _unbacked(s)).strip()
+
+
+def _says_little(said: str) -> bool:
+    """Whether hardly anything is left once the claims of lightness are gone: "Which one would you like?", with no dish named."""
+    return any(map(_unbacked, re.split(r"(?<=[.!?\n])(?=\s)", _A_LIGHTER.sub("another ", said)))) and "₹" not in _only_known(said)
+
+
 _PROMISES = re.compile(r"(?:\b100 ?%|\b(?:completely|totally|absolutely|guaranteed?|perfectly)\b)[^.!?]{0,40}\b(?:safe|free)\b", re.I)
 _SAFE_FOR = re.compile(r"\b(?:sugar|carb|keto|diabet\w*|halal|oil|salt|msg|onion|garlic)[ -](?:safe|free|friendly) ", re.I)  # no label says so
 _DENIES = re.compile(r"\b(?:can(?:no|['’])t|cannot|not|never|unable|nahi)\b", re.I)
@@ -1325,7 +1351,13 @@ async def check(state: State, runtime: Run) -> dict:
     """The model is done. If the cart changed, preview it; one refused preview goes back to the model to fix."""
     c, turn = runtime.context, runtime.context.turn
     await _finish_swap(c)
-    tidy = _NOT_MONEY.sub(r"\1", _IDS.sub("", turn.reply.replace(_BY_TOOL, ""))).strip()  # "under ₹15 minutes"
+    if not turn.changed and _says_little(turn.reply):
+        turn.withdraw()
+        if state.get("retried"):
+            return {"next": "rules"}
+        return {"next": "think", "retried": True, "messages": [{"role": "user", "content": (
+            "[app] Your reply was withdrawn: no tool says how light, oily or fresh a dish is. Answer again with the price, rating, time and spice level the tools returned.")}]}
+    tidy = _NOT_MONEY.sub(r"\1", _IDS.sub("", _only_known(turn.reply.replace(_BY_TOOL, "")))).strip()  # "under ₹15 minutes"
     if tidy != turn.reply.strip():
         turn.withdraw()
         turn.say(tidy)

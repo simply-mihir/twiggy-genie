@@ -222,6 +222,7 @@ _AT_LEAST = re.compile(r"\brated (?=\d(?:\.\d)? (?:or|and) (?:more|above|higher|
                        r"\b(?:above|over|at least|minimum|more than)\s*(\d(?:\.\d)?)\s*(?:stars?|rat\w+)\b|"
                        r"\b(\d(?:\.\d)?)\s*(?:\+\s*(?:stars?|rat\w+)|stars?\s*(?:and|or) (?:above|up|more|higher))")
 # Someone unwell wants something gentle. This is about them, not about a dish.
+_TOO_OILY = re.compile(r"\b(?:(?:not|nothing|isn'?t|but not|was|is|were) )?(?:be )?(?:too|so|very|that|overly|super|really|bahut|zyada|itn[aei])(?: much)? (?:oily|greasy)\b|\b(?:less|not) (?:oily|greasy)\b")
 _TOO_RICH = re.compile(r"\b(?:not|nothing|isn'?t|without being|but not) (?:be )?(?:too|so|very|that|overly|super)(?: much)? (?:creamy|buttery|cheesy|milky)\b|\bless (?:creamy|buttery|cheesy)\b")
 PORTION = re.compile(r"\b(?:in |but |with )*(?:a |an |the |only )*(?:(?:small|smaller|smallest|little|mini|tiny|lesser|chhot[aei]|half|aadh[aei]|quarter)[ -](?:sized? )?(?:portions?|plates?|servings?|sizes?|size)|half[ -]?plates?|(?:^|(?<=get me )|(?<=i want ))(?:a |one )?(?:small|smaller|mini)(?= (?!group|party|family|budget|snack|bite|order|meal|something|kid|child)[a-z]+(?: [a-z]+)?[ .!]*$))\b(?: size)?(?: (?:of|for)\b)?(?: please)?")
 _HEAT_LEVEL = re.compile(r"\b(?:spic\w*|heat)(?: level| rating)?(?: of| at least| is| =)? (?P<n>[0-5])(?!\d|\.\d)(?: ?/ ?5)?(?:(?P<more> ?(?:or (?:more|above|higher|up)|and above|plus|\+))|(?P<less> (?:or (?:less|below|lower|under)|max(?:imum)?)))?(?! (?:plates?|portions?|people|of|x|[a-z]+s\b))")
@@ -654,6 +655,8 @@ def read(text: str) -> Message:
     rest = _MILD_ALLERGY.sub(" ", normalize(text))  # this is about the allergy, not about the food
     if creamy := _TOO_RICH.search(rest):  # a taste. "No cream" is another matter
         rest = _cut(rest, creamy)
+    if oily := _TOO_OILY.search(rest):
+        rest = _cut(rest, oily)
     if portion := PORTION.search(rest):
         rest = _cut(rest, portion)
     if level := _HEAT_LEVEL.search(rest):
@@ -868,6 +871,8 @@ def read(text: str) -> Message:
         msg.min_spice, msg.max_spice = None, 2
     if creamy:
         msg.uncheckable = [*msg.uncheckable, "how creamy a dish is"]
+    if oily:
+        msg.uncheckable = [*msg.uncheckable, "how oily a dish is"]
     if portion:
         msg.uncheckable = [*msg.uncheckable, "portion size"]
     if level:

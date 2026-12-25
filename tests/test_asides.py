@@ -672,3 +672,44 @@ def test_the_best_rated_places(auto):
 def test_compared_on_price(auto):
     c = Chat("auto", city="Mumbai")
     assert "cheaper one" in c.say("compare pav bhaji and vada pav on price") and not auto["seen"]
+
+
+# --- "lighter", said of a biryani at spice 5 ---
+
+@pytest.mark.parametrize("why", ["A lighter and highly rated option to suit your taste.", "Less oily and packed with flavour.", "Not too heavy, just right.", "Easy on the stomach.", "Light and tasty."])
+def test_nobody_told_us_it_is_lighter(fake_llm, why):
+    c = Chat("llm", city="Hyderabad", diet="nonveg")
+    dish = next(d for d in c.mcp.call("search_restaurants", query="biryani", min_spice=4)["restaurants"][0]["dishes"])
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": dish["id"], "why": why})]]
+    reply = c.say("the biryani you suggested was too oily last time")
+    assert why.rstrip(".") not in reply and "how oily a dish is" in reply and "Biryani" in c.cart["items"][0]["name"]
+
+
+def test_a_lighter_option_in_a_whole_reply(fake_llm):
+    c = Chat("llm", city="Hyderabad", diet="nonveg")
+    d = c.mcp.call("search_restaurants", query="biryani")["restaurants"][0]["dishes"][0]
+    fake_llm["script"] = [[("search_restaurants", {"query": "biryani"})], "It is lighter and less oily. Which one would you like?", f"{d['name']} is ₹{d['price']}, rated {d['rating']}. Shall I add it?"]
+    reply = c.say("which biryani would suit me after a heavy day at work?")
+    assert "lighter" not in reply and "less oily" not in reply and d["name"] in reply
+
+
+def test_what_may_still_be_said():
+    from twiggy.genie.host import _only_known
+    for text in ("I can't say which is lighter.", "Would you like something lighter?", "Idli Sambar ₹92 is rated 4.7 and mild.", "Aloo Paratha is best with a light heart."):
+        assert _only_known(text) == text
+    assert _only_known("I've swapped it for a lighter option. Total ₹92.") == "I've swapped it for another option. Total ₹92."
+    assert _only_known("Dal Makhani is not too heavy. Idli Sambar ₹92 is rated 4.7.") == "Idli Sambar ₹92 is rated 4.7."
+
+
+def test_too_oily_is_a_wish_no_menu_answers():
+    for text in ("the biryani you suggested was too oily last time", "biryani not too oily", "less oily noodles"):
+        assert understand.read(text).uncheckable == ["how oily a dish is"]
+
+
+@pytest.mark.parametrize("why,kept", [("A lighter pick after last time.", False), ("The top rated one here.", True)])
+def test_the_same_when_the_model_is_asked_once(auto, why, kept):
+    """The quick way of asking a model, where it answers PICK and a reason."""
+    c = Chat("auto")
+    dish = c.mcp.call("search_restaurants", query="dosa")["restaurants"][0]["dishes"][0]
+    auto["script"] = [f"PICK {dish['id']} x1 | {why}"]
+    assert (why.rstrip(".") in c.say("my grandmother from Madurai would approve of a dosa tonight")) is kept and len(c.cart["items"]) == 1
