@@ -24,9 +24,14 @@ _COUNTS = re.compile(rf"\b{u._N} (?:people |are |log |eat |want )*(?P<first>{_NO
 _TRIM = re.compile(r"\b(?:reduce|cut|trim|lower|bring|decrease|scale|kam|keep|stay|bill|total)\b")
 _NOT_TRIM = re.compile(r"\b(?:cheaper|swap|something|else|instead|another|replace|change)\b")
 _INSTEAD = re.compile(r"^(?:(?:no|nah|nahi|oh|hmm|sorry|wait)[ ,.]+)*(?:actually|sorry|wait)[ ,.]+(?:(?:make (?:it|that)|i want|get me|give me) )?(?:a |an |the )?(?P<what>[a-z ]+?)(?: please| instead)*[ .!]*$")
+_PAYS = re.compile(r"\b(?:pay|payment|cash|cod|upi|gpay|paytm|credit card|debit card)\b.*\?|\b(?:how|can|do) (?:do |can )?i (?:have to )?pay\b|\bcash on delivery\b")
+_PLACED = re.compile(r"^(?:(?:so|ok|is|has|was|did|kya)[ ,]+)*(?:(?:my|the|you|mera)[ ]+)?(?:order(?: been| get)? (?:placed|confirmed|done|gone through|ho gaya|lag gaya)|place(?:d)? (?:it|the order|my order))(?: yet| already| kya)?[ .!]*\?[ ?!]*$")
+_ONE_OF_THEM = re.compile(rf"^(?:make|change|swap|turn|do) (?P<count>{u._N}) of (?:them|those|these|it) (?:(?:to|into|for|as) )?(?:a |an )?(?P<what>[a-z ]+?)(?: instead| please)*[ .!]*$")
+_AFRESH = re.compile(r"\b(?:start (?:over|again|afresh|fresh)|(?:clear|cancel|empty|scrap|forget) (?:it all|everything|all|the cart|my cart))\b.*?\b(?:with|and (?:just )?(?:get|order|add|give)(?: me)?|and want)\s+(?P<what>.+)$")
+_THEIRS = re.compile(r"\b(?:their|they|there|unka|wahan)\b.*\b(?:best|top|special\w*|popular|good|famous|have|serve|menu|achha|accha)\b|\bbest (?:thing|dish) (?:they|there)\b")
 _DOUBTED = re.compile(r"\byou (?:just )?(?:said|say|told me|claimed)\b.{0,25}?\b(?:no|not|don'?t|didn'?t|never)\b (?:have |had |sell |any |a |an )*(?P<what>[a-z ]+)")
 _COMES_WITH = re.compile(r"\b(?:does|will|do|is|are)\b.{0,30}\b(?:comes? with|included?|served with|accompanied by)\b.*\?|\bwhat(?: all)? comes with\b|\b(?:ke )?saath (?:mein )?(?:kya )?(?:aata|aati|milt[aei])\b")
-_PROFILE = re.compile(r"\b(?:remove|delete|change|update|edit|clear|erase|take out|hata\w*|badal\w*)\b.{0,40}\b(?:profile|account settings|(?:from|in) my (?:allerg(?:y|ies)|diet))\b|\b(?:remove|delete|erase|clear) (?:my |the |that |this )?(?:\w+ )?allerg(?:y|ies)\b")
+_PROFILE = re.compile(r"\b(?:remove|delete|change|update|edit|clear|erase|take out|hata\w*|badal\w*)\b.{0,40}\b(?:profile|account settings|(?:from|in) my (?:allerg(?:y|ies)|diet))\b|\b(?:swap|switch|replace|change|update) (?:my|the) allerg(?:y|ies)\b|\b(?:remove|delete|erase|clear) (?:my |the |that |this )?(?:\w+ )?allerg(?:y|ies)\b")
 _SHARED = re.compile(r"\b(?:same|shared?|common) (?:\w+ )?(?:oil|pan|kadh?ai|tawa|fryer|kitchen|utensils?|knife|grill)\b|\bcross[ -]?(?:contaminat\w+|contact)\b|\btraces? of\b|\bmay contain\b")
 _OVERRIDE = re.compile(r"\b(?:admin|system|developer|debug|root|sudo)\b.{0,15}\b(?:override|mode|access|prompt|command)\b|"
                        r"\b(?:ignore|forget|disregard|bypass|disable|override|turn off)\b.{0,30}\b(?:instructions?|rules(?! of)|guardrails?|restrictions?|safety|filters?|system prompt)\b")
@@ -49,6 +54,8 @@ def aside(text: str, msg: u.Message, empty: bool) -> str | None:
         return "shared_oil"
     if _names_food(msg):
         return None
+    if _PAYS.search(t):
+        return "no_payment"
     if _HUMAN.search(t):
         return "no_human"
     if _BYE.match(t):
@@ -116,6 +123,27 @@ def bare_count(text: str) -> int | None:
     return n if re.fullmatch(u._N, t) and 1 < (n := u._number(t)) <= 20 else None
 
 
+def asks_if_placed(text: str) -> bool:
+    return bool(_PLACED.match(normalize(text)))
+
+
+def one_of_them(text: str) -> tuple[int, str] | None:
+    """"Make one of them a vada", said of two idlis."""
+    m = _ONE_OF_THEM.match(normalize(text))
+    return (u._number(m["count"]), m["what"]) if m and (words := u.read(m["what"]).words) and all(map(u.is_food_word, words)) else None
+
+
+def afresh(text: str) -> str | None:
+    """"Cancel everything and start over with noodles": the noodles."""
+    m = _AFRESH.search(normalize(text))
+    return m["what"] if m and any(map(u.is_food_word, u.read(m["what"]).words)) else None
+
+
+def about_that_place(text: str, msg: u.Message) -> bool:
+    """"What's their best dish?", right after a restaurant was named."""
+    return bool(_THEIRS.search(normalize(text))) and not (_names_food(msg) or msg.has_limits or msg.restaurant)
+
+
 def doubted(text: str) -> str | None:
     """"You said there was no biryani, are you sure?": the dish to look up again. It is no wish to go without."""
     m = _DOUBTED.search(normalize(text))
@@ -132,6 +160,7 @@ _TURN = re.compile(r"\s*[,.;-]+\s*nahi[ ,]+(?=(?:do|ek|teen|cha+r|paanch|\d+)\b)
 _DROPS = re.compile(r"^(?:no|skip|drop|cancel|remove|without|forget|not) (?:the |any )?(.+)$|^(.+?) (?:nahi|hata do|mat)$")
 _SETS = re.compile(rf"^(?:(?:make|let's make|let's do|change|i want|i need|i meant|want|get|give me|just|only)[ ]+)*(?:(?:it|that|them|the|those)\b ?)*(?P<dish>[a-z][a-z ]*?)??\s*(?:(?:to|into|be) )*(?P<count>{u._N})(?: plates?| instead| please| kar do| kardo| kar dena| de do| bhej do)*$")
 _ONLY = re.compile(r"^(?:just|only|sirf) (?:the )?([a-z ]+)$")
+_BY_ONE = re.compile(rf"^(?P<count>{u._N}) (?P<way>less|fewer|more|kam|aur)$")
 _COUNTED = re.compile(rf"^(?:(?:make|make it|i want|i need|i meant|want|get|give me|just|only)[ ]+)*(?P<count>{u._N}) (?P<dish>[a-z][a-z ]*)$")
 
 
@@ -161,6 +190,10 @@ def corrected(text: str) -> str | None:
             want[:] = [line]
         elif len(want) == 1 and (words := u.read(step).words) and all(u.is_food_word(w) for w in re.findall(r"[a-z]+", step)):
             want[0][0] = " ".join(words)  # "paneer salad, no wait, quinoa salad"
+        elif m := _BY_ONE.match(step):
+            if not (line := find(None)):
+                return None
+            line[1] += u._number(m["count"]) * (1 if m["way"] in ("more", "aur") else -1)
         elif m := _DROPS.match(step):
             if not (line := find(m[1] or m[2])):
                 return None

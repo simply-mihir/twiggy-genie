@@ -50,6 +50,7 @@ class RulePlanner:
     def __init__(self, act, state: dict, limits, cart: dict, user, hinglish: bool = False, shown: list[dict] | None = None):
         self.act, self.state, self.limits, self.cart, self.user = act, state, limits, cart, user
         self.hinglish, self.shown = hinglish, shown or []
+        self.settled = False  # said why it cannot be: no model has more to add
 
     def say(self, key: str, **values) -> str:
         return say(key, self.hinglish, **values)
@@ -558,6 +559,17 @@ class RulePlanner:
                 return self.say("halves", restaurant=h["name"], veg=f"{veg} × {pair[0]['name']}", meat=f"{meat} × {pair[1]['name']}")
         return None
 
+    async def split_off(self, n: int, food: str) -> str | None:
+        """"Make one of them a vada": one fewer of what there is, once the vada is in."""
+        old = self.cart["items"][0]
+        if n >= old["quantity"]:
+            return None
+        said = await self.run(u.read(f"add {n} {food}"))
+        now = (await self.act("view_cart", {})).data["items"]
+        if len(now) == 2:
+            await self.act("update_cart_item", {"dish_id": old["dish_id"], "quantity": old["quantity"] - n})
+        return said
+
     async def trim(self, limit: int) -> str | None:
         """"Reduce so it stays below 1000": the same dishes, fewer of them. None if even one of each is too much."""
         lines = [dict(i) for i in self.cart["items"]]
@@ -603,7 +615,7 @@ class RulePlanner:
             args["max_price"] = self.limits.max_total // qty
         if msg.not_from:  # a search cannot leave a place out, so ask for a few more
             args["limit"] = min(over.pop("limit", 5) + 6, 20)
-        meal = u.MEAL.search(t) and not (msg.words or sort == "price")
+        meal = msg.meal and not (msg.words or sort == "price")
         if meal:  # nobody means a gulab jamun by "dinner"
             args["exclude_words"] = [*msg.without, "dessert"]
         found = (await self.act("search_restaurants", args | over)).data
@@ -658,18 +670,33 @@ class RulePlanner:
         close = found.get("restaurants") or found.get("alternatives")
         if self.limits.max_eta and msg.words and not close and (quick := await self._quickest(msg, qty)):
             return quick
+        if self.limits.max_total and msg.words and not close and (cheapest := await self._least(msg, qty)):
+            return cheapest
         return f"{why} {self._offer(close, qty) if close else self.say('loosen')}"
 
     async def _quickest(self, msg: Message, qty: int) -> str | None:
         """Nothing is that fast. Better to say how long the quickest takes than only that there is none."""
         limit, self.limits.max_eta = self.limits.max_eta, None
         found = await self.search(msg, qty, sort="eta", limit=1)
+        self.limits.max_eta = limit
         if not found.get("restaurants") or found["match"] != "exact":
-            self.limits.max_eta = limit
             return None
         h = found["restaurants"][0]
-        self.state["offer"] = {"dish_id": h["dishes"][0]["id"], "quantity": qty, "replace_cart": False}
+        self.state["offer"] = {"dish_id": h["dishes"][0]["id"], "quantity": qty, "replace_cart": False, "lifts": "max_eta"}
+        self.settled = True
         return self.say("not_so_fast", what=" ".join(msg.words), limit=limit, dish=_say_dish(h["dishes"][0], h["name"]))
+
+    async def _least(self, msg: Message, qty: int) -> str | None:
+        """"5 vada pav for 500", when the cheapest five cost more: what they do cost. The limit is theirs to raise, so nothing is offered."""
+        limit, self.limits.max_total = self.limits.max_total, None
+        found = await self.search(msg, qty, sort="price", limit=1)
+        self.limits.max_total = limit
+        if not found.get("restaurants") or found["match"] != "exact":
+            return None
+        h = found["restaurants"][0]
+        d = h["dishes"][0]
+        self.settled = True
+        return self.say("not_that_cheap", n=qty, what=" ".join(msg.words), limit=limit, dish=_say_dish(d, h["name"]), total=d["price"] * qty)
 
     async def _from_restaurant(self, msg: Message, qty: int) -> str:
         name, city = msg.restaurant, self.user.city

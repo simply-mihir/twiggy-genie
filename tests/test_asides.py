@@ -319,3 +319,62 @@ def test_take_the_egg_out(auto):
 
 def test_open_late(auto):
     assert ":00" in Chat("auto", city="Pune").say("any place open late at night?")
+
+
+# --- found on the live site, after the first round ---
+
+def test_five_for_five_hundred(auto):
+    """It says what five do cost, and keeps to the limit all the same."""
+    c = Chat("auto", city="Mumbai")
+    reply = c.say("can you do 5 vada pav for 500?")
+    assert "can't be had for ₹500" in reply and c.cart["items"] == [] and not auto["seen"]
+    c.say("yes")
+    assert c.cart["total"] <= 500 and c.orders == []
+
+
+def test_make_one_of_them_a_vada(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("2 idli")
+    c.say("make one of them a vada")
+    assert sorted((i["quantity"], "Vada" in i["name"]) for i in c.cart["items"]) == [(1, False), (1, True)]
+
+
+def test_order_placed(auto):
+    c = Chat("auto")
+    assert "cannot" not in c.say("order placed?") and not auto["seen"]
+    c.say("masala dosa")
+    assert "Not yet" in (r := c.say("is my order placed?")) and "Shall I place this order?" in r and c.orders == []
+    c.say("yes")
+    assert "is placed" in c.say("order placed?") and len(c.orders) == 1
+
+
+def test_starting_over_with_noodles(auto):
+    c = Chat("auto", city="Mumbai")
+    c.say("pav bhaji")
+    c.say("cancel everything and start over with noodles")
+    assert [("Noodles" in i["name"]) for i in c.cart["items"]] == [True]
+
+
+def test_their_best_dish(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("is Masala Junction 18 good?")
+    assert c.say("what's their best dish").startswith("Masala Junction 18") and not auto["seen"]
+
+
+def test_cheaper_is_cheaper(auto):
+    c = Chat("auto")
+    c.say("paneer butter masala")
+    before = c.cart["items"][0]["unit_price"]
+    c.say("cheaper pls")
+    assert c.cart["items"][0]["unit_price"] < before or "nothing" in c.say("cheaper pls").lower()
+
+
+@pytest.mark.parametrize("text,key", [("can I pay cash?", "no_payment"), ("swap my allergy to dairy and get lemon rice", "in_profile"), ("swap the dosa for idli", None)])
+def test_more_that_is_not_about_a_dish(text, key):
+    assert asides.aside(text, understand.read(text), True) == key
+
+
+def test_small_readings():
+    assert asides.corrected("3 dal makhani, oh wait one less") == "2 makhani"
+    assert understand.read("do you have paneer 65").maybe == [] and understand.read("something without tomatoes").uncheckable
+    assert understand.read("a light dinner").meal and not understand.read("a light bite").meal

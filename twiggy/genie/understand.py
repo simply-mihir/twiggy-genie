@@ -384,6 +384,7 @@ class Message:
     min_rating: float | None = None
     dish_diet: str | None = None  # "veg biryani": this dish only, not the person
     without: list[str] = field(default_factory=list)  # "biryani but no chicken"
+    meal: bool = False  # they called it dinner or lunch, and a sweet is neither
     uncheckable: list[str] = field(default_factory=list)  # wishes no menu can confirm, such as halal
     min_spice: int | None = None
     max_spice: int | None = None
@@ -616,7 +617,7 @@ def _wish(rest: str) -> tuple[list[str], list[str]]:
     return words, list(dict.fromkeys(w for r in runs for w in r if w not in words))
 
 
-_INGREDIENTS = _ALSO_HARMFUL - {"chicken", "mutton", "beef", "pork"} | set("coriander dhania cilantro pudina mint methi olive pepper cabbage carrot peas matar gobi cauliflower beetroot".split())
+_INGREDIENTS = _ALSO_HARMFUL - {"chicken", "mutton", "beef", "pork"} | set("coriander dhania cilantro pudina mint methi olive pepper tomatoe cabbage carrot peas matar gobi cauliflower beetroot".split())
 
 
 @functools.cache
@@ -839,7 +840,9 @@ def read(text: str) -> Message:
         msg.unknown = [w for w in msg.words if not sounds_like_food(w)]
     if msg.diet != "eggetarian" and (veg_dish or "fasting food" in msg.uncheckable) and not _MEAT & set(msg.words):  # "one veg and one chicken biryani" is not a rule about either
         msg.dish_diet = "veg"
+    msg.meal = bool(MEAL.search(whole))
     if sixty_five:
+        msg.maybe = []
         msg.words, msg.unknown = [*msg.words, "65"], []
     if two_tastes:
         msg.quantity = msg.quantity or 2

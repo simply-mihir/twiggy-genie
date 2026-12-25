@@ -341,6 +341,14 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     planner = RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish)
     if place := asides.which_place(text, places):
         return await planner.facts(understand.read(f"what does {place} have?"))
+    if asides.asks_if_placed(text):
+        return turn.phrase("not_yet") if not empty else await planner.run(understand.read("where is my order"))
+    if what := asides.afresh(text):
+        for i in turn.cart["items"]:
+            await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
+        return await planner.run(understand.read(what))
+    if len(named := {d["restaurant"] for d in c.asked}) == 1 and empty and asides.about_that_place(text, msg):
+        return await planner.facts(understand.read(f"what does {named.pop()} have?"))
     if asides.asks_hours(text) and not any(map(understand.is_food_word, msg.words)):
         return await (planner.facts(understand.read(f"is {msg.restaurant} open?")) if msg.restaurant else planner.hours())
     if empty and (dish := asides.doubted(text)):
@@ -354,6 +362,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         if asides.trims(text, msg):
             return await planner.trim(msg.max_total)
         if len(turn.cart["items"]) == 1 and not (c.asked or c.offer):
+            if part := asides.one_of_them(text):
+                return await planner.split_off(*part)
             if n := asides.bare_count(text):
                 return await planner.run(understand.read(f"make it {n}"))
             if new := asides.instead(text):
@@ -520,7 +530,7 @@ async def route(_: State, runtime: Run) -> dict:
     if c.planner == "auto" and settings.llm_enabled and not settings.llm_always:
         n = understand.picked(text)
         sure = understand.certain(text, msg, empty)
-        if sure and not empty and not msg.words and understand.kind(text, msg) == "swap":
+        if sure and not empty and not msg.words and understand.kind(text, msg) == "swap" and not (understand.CHEAPER.search(low) or understand.FASTER.search(low)):
             sure = state.get("wish", {}).get("plain", False)  # "something else" than what? If only the model understood that, it is for the model
         if n is not None and n < len(c.asked) or not c.had_cart and c.asked and yes and len(c.asked) == 1 or sure:
             return {"next": "certain"}
@@ -560,6 +570,8 @@ async def unlabelled(_: State, runtime: Run) -> None:
 async def accept_offer(_: State, runtime: Run) -> None:
     c, turn = runtime.context, runtime.context.turn
     offer = c.offer if understand.is_yes(c.text) or understand.picked(c.text) == 0 or understand.leaves_it(c.text) else c.offer | {"quantity": c.msg.quantity or c.offer["quantity"]}
+    if limit := offer.pop("lifts", None):  # we said that it is over the limit, and they said yes
+        setattr(turn.limits, limit, None)
     r = await turn.act("add_to_cart", offer)
     if r.code == "DIFFERENT_RESTAURANT":
         turn.state["offer"] = offer | {"replace_cart": True}
@@ -1452,10 +1464,11 @@ async def rules(_: State, runtime: Run) -> None:
 async def certain(_: State, runtime: Run) -> dict:
     """Every word was understood, so a model could only add a wait. If that leads nowhere, a model may still have an idea."""
     c, turn = runtime.context, runtime.context.turn
-    reply = await RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish, c.asked).run(c.msg)
+    planner = RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish, c.asked)
+    reply = await planner.run(c.msg)
     before, turn.reply = turn.reply, turn.reply + reply
     # "No pizza here. There is this, or this": a model would only take longer to say the same.
-    told = not c.had_cart and (turn.offered() or len(understand.split_dishes(c.msg)) > 1 or turn.limits.max_eta and c.msg.words)
+    told = not c.had_cart and (turn.offered() or len(understand.split_dishes(c.msg)) > 1 or planner.settled)
     turn.reply = before
     if c.msg.restaurant and any(reply == turn.phrase("closed", restaurant=r) for r in turn.closed):
         told = True  # the place they named is closed: that settles it
