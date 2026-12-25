@@ -408,6 +408,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return None
     if msg.uncheckable == ["portion size"] and understand.certain(plain := asides.no_portion(text), order := understand.read(plain), True):
         return await planner.normal_plate(order)
+    if msg.uncheckable and {*msg.uncheckable} <= {"how oily a dish is", "how creamy a dish is"} and understand.certain(plain := asides.no_feel(text), order := understand.read(plain), True):
+        return await planner.run(order)  # the preview says that no menu tells
     if asides.says_pricey(text, msg):
         return await planner.top(understand.Message(text=""), 3, "pricey", sort="price")
     if asides.wants_exactly(text, msg) and not msg.uncheckable:
@@ -1287,7 +1289,7 @@ _CLAIM = re.compile(r"\b(\w+)[ -]free\b|\b(?:no|without(?: any)?|free (?:of|from
 _INVENTED = re.compile(r"\b(?:boneless|bone[ -]in|organic|free[ -]range|locally sourced|preservatives?)\b", re.I)  # nothing on a menu says so
 # "A lighter option": a menu has a price, a rating, a spice level and labels. How light, oily or fresh a dish is, nobody told us.
 _FEEL = (r"(?:(?:much |far |slightly |a bit |a little )?(?:lighter|healthier|fresher|crispier|softer|juicier|creamier|heavier)|(?:less|not (?:too |so |very |as )?|non[ -]?|low[ -])(?:oily|greasy|creamy|heavy|oil|fatty|salty)"
-         r"|zyada halk[aei]|kam (?:tel|oily)\w*)")
+         r"|(?:prepared|cooked|made|fried) (?:with|in|using) [^.!?,]{0,15}\b(?:oil|ghee)|zyada halk[aei]|kam (?:tel|oily)\w*)")
 _A_LIGHTER = re.compile(rf"\ban? {_FEEL}(?:,| and)? (?=[a-z])", re.I)
 _LIGHTER = re.compile(rf"\b{_FEEL}\b", re.I)
 _LIGHT = re.compile(r"\b(?:light|halk[aei]|(?:easy|easier|gentle|gentler) (?:on|to|for) (?:the |your )?(?:stomach|tummy|digest\w*))\b", re.I)  # fair of a mild dish

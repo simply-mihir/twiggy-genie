@@ -713,3 +713,20 @@ def test_the_same_when_the_model_is_asked_once(auto, why, kept):
     dish = c.mcp.call("search_restaurants", query="dosa")["restaurants"][0]["dishes"][0]
     auto["script"] = [f"PICK {dish['id']} x1 | {why}"]
     assert (why.rstrip(".") in c.say("my grandmother from Madurai would approve of a dosa tonight")) is kept and len(c.cart["items"]) == 1
+
+
+@pytest.mark.parametrize("city,text,dish,qty", [
+    ("Hyderabad", "the biryani you suggested was too oily last time", "Biryani", 1), ("Hyderabad", "biryani not too oily", "Biryani", 1),
+    ("Hyderabad", "last time the biryani was too oily, get me a dosa", "Dosa", 1), ("Hyderabad", "the biryani I had yesterday was really greasy so get me 2 dosas", "Dosa", 2),
+    ("Mumbai", "less oily noodles for 2", "Noodles", 2), ("Delhi", "paneer dish not too creamy", "Paneer", 1)])
+def test_oily_and_creamy_are_answered_by_code(auto, city, text, dish, qty):
+    """Asked a model, one reply in four said that all biryanis are prepared with some oil."""
+    c = Chat("auto", city=city, diet="nonveg")
+    reply = c.say(text)
+    [line] = c.cart["items"]
+    assert dish in line["name"] and line["quantity"] == qty and "a dish is, so I can't check" in reply and c.orders == [] and not auto["seen"]
+
+
+def test_how_it_is_cooked_is_not_known():
+    from twiggy.genie.host import _only_known
+    assert _only_known("Since all biryanis are prepared with some oil, try a dosa. It is ₹92.") == "It is ₹92."

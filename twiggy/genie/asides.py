@@ -277,6 +277,19 @@ def no_portion(text: str) -> str:
     return re.sub(r"\s*\b(?:milega|milegi|mil jayega|mil sakt[aei] hai)\b[ ?]*$", "", u.PORTION.sub(" ", normalize(text)).strip())
 
 
+_LAST_TIME = re.compile(r"\b(?:(?:that |which )?(?:you|u) (?:suggested|recommended|sent|picked|gave|chose)(?: me| us)?|(?:that |which )?(?:i|we) (?:had|ordered|got|ate)|(?:the )?last time|yesterday|earlier|before|pichhl\w* baar|(?:was|were|is) (?=but\b|$))\b", re.I)
+
+
+def no_feel(text: str) -> str:
+    """The message without "was too oily last time" or "not too creamy", which no menu tells."""
+    parts = [p for p in re.split(r"[.,;!]+\s*|\s+(?:so|but)\s+", text) if p.strip()]
+    wanted = [p for p in parts if not (u._TOO_OILY.search(t := normalize(p)) and _LAST_TIME.search(t))]
+    if len(wanted) < len(parts) and any(_names_food(u.read(p)) for p in wanted):  # "it was too oily, get me a dosa"
+        text = ", ".join(wanted)
+    plain = u._TOO_RICH.sub(" ", u._TOO_OILY.sub(" ", normalize(text)))
+    return re.sub(r"\s+", " ", _LAST_TIME.sub(" ", plain)).strip(" ,.")
+
+
 def beside(text: str) -> tuple[str, str] | None:
     """"When does the kitchen close, and send a dabeli": the question beside the order, and the order."""
     parts = [p.strip() for p in re.split(r"[.?!;]+\s+|\s*,\s*(?:and|aur|also)\s+|\s+(?:and|aur|also)\s+", text.strip()) if p.strip(" .?!")]
