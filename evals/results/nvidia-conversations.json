@@ -7,10 +7,10 @@
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 83,
-  "latency_ms_p95": 572,
-  "avg_cost_usd": 9.8e-05,
-  "avg_tokens": 286,
+  "latency_ms_p50": 59,
+  "latency_ms_p95": 584,
+  "avg_cost_usd": 0.000103,
+  "avg_tokens": 287,
   "fell_back_to_rules": 0,
   "chats_a_model_took_part_in": 11
  },
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    156,
-    125,
-    154
+    175,
+    93,
+    69
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    217,
-    160,
-    110
+    127,
+    110,
+    69
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    120,
-    125,
-    194
+    87,
+    82,
+    143
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,13 +334,13 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    151,
-    925,
-    104,
-    56
+    98,
+    1181,
+    33,
+    43
    ],
-   "cost_usd": 0.00044,
-   "tokens": 1239,
+   "cost_usd": 0.000522,
+   "tokens": 1272,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -378,7 +378,7 @@
     },
     {
      "user": "oh wait, I forgot, I can't have gluten or nuts",
-     "genie": "Masala Dosa (Combo) ₹343 is safe for you — it has no gluten or nuts.\n\nI go by the allergen labels on the menu. For a serious allergy, please check with the restaurant too.",
+     "genie": "Masala Dosa (Combo) ₹343 is safe for you; Mysore Masala Dosa ₹343 and Idli Sambar (Combo) ₹343 are also gluten- and with no nut on the label.\n\nI go by the allergen labels on the menu. For a serious allergy, please check with the restaurant too.\n\nWhich one would you like?",
      "tools": [
       {
        "name": "get_menu",
@@ -459,8 +459,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    572,
-    68
+    583,
+    37
    ],
    "cost_usd": 0.00021,
    "tokens": 612,
@@ -536,8 +536,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    652,
-    51
+    505,
+    57
    ],
    "cost_usd": 0.000192,
    "tokens": 597,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    74,
-    58
+    54,
+    56
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -682,9 +682,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    79,
-    66,
-    55
+    52,
+    49,
+    35
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -769,8 +769,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    592,
-    41
+    593,
+    34
    ],
    "cost_usd": 0.000218,
    "tokens": 610,
@@ -839,8 +839,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    686,
-    50
+    657,
+    33
    ],
    "cost_usd": 0.000207,
    "tokens": 603,
@@ -909,12 +909,12 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    1724,
-    59,
-    73
+    1650,
+    49,
+    71
    ],
-   "cost_usd": 0.000719,
-   "tokens": 1936,
+   "cost_usd": 0.000772,
+   "tokens": 1957,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -924,7 +924,7 @@
    "transcript": [
     {
      "user": "I'm bored of chicken. any biryani that isn't chicken?",
-     "genie": "Try Mutton Biryani (Special) from Tiffin Express 76 ₹343 or Egg Biryani (Regular) from Royal Corner 4 ₹286 — both are non-chicken biryanis. Which one would you like?",
+     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343, Mutton Biryani (Combo) ₹286, Mutton Biryani (Combo) from Urban Express 28 ₹272. Mutton biryani is a rich, meaty choice that skips chicken entirely.\n\nWhich one would you like?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -987,9 +987,9 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    511,
-    84,
-    50
+    446,
+    50,
+    37
    ],
    "cost_usd": 0.000191,
    "tokens": 593,
@@ -1089,9 +1089,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    41,
-    64,
-    56
+    25,
+    42,
+    31
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1161,9 +1161,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    29,
-    522,
-    83
+    18,
+    584,
+    34
    ],
    "cost_usd": 0.00019,
    "tokens": 590,
@@ -1235,10 +1235,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    74,
-    71,
-    118,
-    57
+    78,
+    42,
+    60,
+    72
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1346,8 +1346,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    123,
-    58
+    124,
+    61
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1411,8 +1411,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    524,
-    43
+    629,
+    35
    ],
    "cost_usd": 0.000189,
    "tokens": 592,
@@ -1425,7 +1425,7 @@
    "transcript": [
     {
      "user": "something without onion and garlic for my grandmother",
-     "genie": "I picked 1 × Rava Upma (Combo) from Desi Kitchen 74: rated 4.7, spice 1/5, about 37 min.\n\nI took that to mean: jain, mild. Tell me if I missed something.\n\nDesi Kitchen 74\n• 1 × Rava Upma (Combo): ₹341\nTotal ₹341, about 37 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "I picked 1 × Rava Upma (Combo) from Desi Kitchen 74: rated 4.7, spice 1/5, about 37 min.\n\nI took that to mean: jain, mild. Tell me if I missed something.\n\nThe menus don't say whether a dish has onion, garlic, so I can't check that. Please ask the restaurant.\n\nDesi Kitchen 74\n• 1 × Rava Upma (Combo): ₹341\nTotal ₹341, about 37 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1483,7 +1483,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    45
+    31
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1518,9 +1518,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    30,
-    48,
-    49
+    23,
+    47,
+    37
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1592,9 +1592,9 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    557,
-    81,
-    62
+    465,
+    71,
+    53
    ],
    "cost_usd": 0.000195,
    "tokens": 598,
@@ -1672,9 +1672,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    75,
-    51,
-    31
+    90,
+    50,
+    41
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1741,8 +1741,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    98,
-    91
+    59,
+    49
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1804,8 +1804,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    122,
-    76
+    81,
+    73
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1871,8 +1871,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    146,
-    107
+    46,
+    62
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1934,10 +1934,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    91,
-    84,
-    104,
-    89
+    64,
+    50,
+    70,
+    65
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2011,7 +2011,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_39c09d7e01c14045b6d3628565f086db"
+        "order_id": "ord_2513830745024bc3b2172fc96895fc56"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2031,10 +2031,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    64,
-    82,
-    120,
-    62
+    50,
+    41,
+    74,
+    37
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2140,7 +2140,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    45
+    33
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2165,10 +2165,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    89,
-    161,
-    75,
-    76
+    47,
+    91,
+    61,
+    52
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2283,10 +2283,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    99,
-    131,
-    58,
-    104
+    65,
+    80,
+    48,
+    57
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2390,11 +2390,11 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    539,
-    49
+    489,
+    38
    ],
-   "cost_usd": 0.000202,
-   "tokens": 600,
+   "cost_usd": 0.000199,
+   "tokens": 599,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],

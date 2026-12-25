@@ -118,18 +118,18 @@ def _numbers(text: str) -> str:
 
 # Chat spelling, and words people misspell so often that a rule must not depend on them.
 _CHAT = [(re.compile(rf"\b(?:{rx})(?![\w'])"), word) for rx, word in [
-    (r"pl[sz]|plzz+|plse|pleas", "please"), (r"im", "i'm"), (r"ive", "i've"), (r"u", "you"), (r"ur", "your"), (r"n|nd", "and"), (r"(?:moo|cow)[ -]?juice", "milk"), (r"(?:anything |things |stuff )?with (?:gills|fins|scales)(?: (?:or|and) (?:gills|fins|scales))?", "fish"),
+    (r"pl+[sz]+|plse|pleas", "please"), (r"im", "i'm"), (r"ive", "i've"), (r"u", "you"), (r"ur", "your"), (r"n|nd", "and"), (r"(?:moo|cow)[ -]?juice", "milk"), (r"(?:anything |things |stuff )?with (?:gills|fins|scales)(?: (?:or|and) (?:gills|fins|scales))?", "fish"),
     (r"(?:hen|chicken)'?s? (?:fruit|unhatched \w+)", "egg"), (r"shuddh", "shudh"), (r"aadha?|adha", "aadhe"), (r"thx|tnx|ty", "thanks"), (r"(?<!['’])d(?= [a-z]{3})", "the"), (r"(?:of )?(?:whatever|which(?:ever)?) (?:is|comes)(?= (?:the )?(?:quickest|fastest|cheapest)\b)", "of the"), (r"ugh+|argh+|uff+|oof+", ""), (r"(?<=hate )potato(?:e?s)?|(?<=no )potato(?:e?s)?|(?<=without )potato(?:e?s)?", "aloo"), (r"(?:that'?s|it'?s|that is|it is) (?:a |way )?(?:lot|too much) (?:of )?(?:money|cash)", "that's too expensive"), (r"(?<=\d )(?:pieces?|pcs?|nos)", "plates"), (r"order (?:it )?for both(?: of us)?", "order for 2 people"), (r"wat", "what"), (r"thng|thing+", "thing"), (r"d(?= (?:best|fastest|cheapest|quickest|spiciest|same|thing|first|second|last))", "the"),
     (r"ek ?dum(?! (?:biryani|aloo|ka\b))", "bahut"), (r"(bhel|pani|sev|dahi)puri", r"\1 puri"), (r"[vw]adapa[ov]", "vada pav"), (r"pa[ov]bhaji", "pav bhaji"), (r"chol[ea]bhatur[ea]", "chole bhature"),
     (r"gulabjamuns?", "gulab jamun"), (r"(masala|mysore|rava)dosa", r"\1 dosa"), (r"(aloo|gobi)paratha", r"\1 paratha"), (r"(butter|chettinad)chicken", r"\1 chicken"), (r"(chicken|mutton|egg|veg|paneer)biryani", r"\1 biryani"),
     (r"(lemon|jeera|fried)rice", r"\1 rice"), (r"(kadai|palak|shahi)paneer", r"\1 paneer"), (r"paneertikka", "paneer tikka"), (r"dalmakhani", "dal makhani"), (r"(?:gol ?gapp[ae]s?|puchkas?|phuchkas?)", "pani puri"),
     (r"whatever (?:you (?:have|got|'ve got)|you've got|is there|there is|they have) (?:in|with|of)", "something with"), (r"nvm|nm|nvmd", "never mind"), (r"(?:lo+l+|lmao|rofl|ha(?:ha)+h?|he(?:he)+|xd)", ""),
     (r"(?:half|not) as (?:spicy|hot)(?: as (?:that|this|it))?", "less spicy"), (r"nah+h", "nah"), (r"abort", "cancel"), (r"stop (?:the |my )?order", "cancel order"),
-    (r"bho+t|bhu+t|bht|boho+t|bahot", "bahut"), (r"yr|yar", "yaar"), (r"kr", "kar"), (r"krdo|krdijiye", "kar do"), (r"k(?= (?:jagah|badle|andar|liye|bina|saath|sath))", "ke"),
-    (r"qty|quantities", "quantity"), (r"gh?aa?s+[ -]?ph?(?:oo|uu|u|o)s+", "ghaas phoos"), (r"saa?v?w?an", "sawan"), (r"pheek[ai]|feeki", "feeka"),
+    (r"bho+t|bhu+t|bht|boho+t|bahot", "bahut"), (r"yr|yar", "yaar"), (r"kr", "kar"), (r"krdo|krdijiye", "kar do"), (r"karde|krde", "kar de"), (r"k(?= (?:jagah|badle|andar|liye|bina|saath|sath))", "ke"),
+    (r"call(?:ing)? off", "cancel"), (r"oyl|oill", "oil"), (r"cst", "cost"), (r"ordr|odr|oder|ordere|orrder|orderr", "order"), (r"(?<=eats )(?:met|meet)|(?<=eat )(?:met|meet)", "meat"), (r"coupe?[ao]?n+|cupon|coupen|cuopon", "coupon"), (r"call (it|that|this) off", r"cancel \1"), (r"call (?:the|my) order off", "cancel my order"), (r"che+pe+r|chea?pp?er|cheapr", "cheaper"), (r"qty|quantities", "quantity"), (r"gh?aa?s+[ -]?ph?(?:oo|uu|u|o)s+", "ghaas phoos"), (r"saa?v?w?an", "sawan"), (r"pheek[ai]|feeki", "feeka"),
     (r"(spicy|teekha|tikha|masaledar|kadak|chatpata) banana", "spicy bana"),  # Hinglish for "make it spicy"; no fruit involved
     (r"smth|sth|smthng|somthing", "something"), (r"dont|dnt", "don't"), (r"cant|cnt", "can't"), (r"wont", "won't"), (r"doesnt", "doesn't"), (r"didnt", "didn't"),
-    (r"w/o", "without"), (r"budget's", "budget is"), (r"limit's", "limit is"), (r"spic(?:ey|i|yy+)", "spicy"), (r"veg[aeiou]?t\w{0,3}r[iae]{1,2}ns?", "vegetarian"),
+    (r"w/o", "without"), (r"budget's", "budget is"), (r"limit's", "limit is"), (r"spic(?:ey|i|yy+)|spicc+[yi]e?|spciy|sipcy|spiy|spixy|spcy", "spicy"), (r"veg[aeiou]?t\w{0,3}r[iae]{1,2}ns?", "vegetarian"),
     (r"al{1,2}[ea]?r[gj](?:y|ys|ies|ee)", "allergy"), (r"al{1,2}[ea]?r[gj]i[ck]+", "allergic"), (r"plant[ -]?based", "vegan"), (r"veggies", "veg"),
     (r"pyaa?[zj]|pyaa?a[zj]|kaa?nda", "onion"), (r"l[ae]h?ss?[ua]n", "garlic"), (r"nhi|nai|nahii+|nahee", "nahi"), (r"h[au]n?ji", "haanji"), (r"cha+h?iy+e+n?|chah?ie+n?|chaheye", "chahiye"),
 ]]
@@ -184,6 +184,11 @@ def normalize(text: str) -> str:
     t = re.sub(r"\b(is|are|was)n'?t\b", r"\1 not", t)
     t = re.sub(r"\b(?:skip (?:all )?(?:the |your )?questions?|(?:with )?no questions?(?: asked)?|(?:don'?t|do not|stop) ask(?:ing)?(?: me)? (?:anything|(?:any |more |so many )*questions?))\b(?: and| just|,)*", " ", t)
     t = re.sub(r"\b(?:my )?(?:mom|mum|mommy|mummy|mother|maa|ma|grandma|nani|dadi)'?s? (?:cooking|home cooking|ke haath ka(?: khana)?)\b", "home food", t)
+    t = re.sub(r"\b(?:plase|plce|palce|plaace|plac) (?=(?:this|the|my|it|that|order)\b)", "place ", re.sub(r"\bhaa+ (?=ji\b)", "haan ", t))
+    t = re.sub(r"\b([a-z]{2,})\s*[—–-]+\s*(?:(?:uh+|um+|er+m?|hmm+)\b[ ,]*)?(?=\1[a-z])", "", t)  # "paneer tikka sal—uh, salad"
+    t = re.sub(r"(?<!coupon )(?<!promo )\bcode (?=[a-z]+\d)", "coupon code ", t)
+    t = re.sub(r"\bdrop (?=(?:me|us) (?:\d|an? |one|two|three|some)|(?:\d+|an?|one|two|three|four|some) [a-z ]{3,40} (?:(?:for|to) (?:me|us)|(?:in|into) (?:the |my )?(?:cart|basket|order))\b)", "send ", re.sub(r"\bkitn(?:ey|ay|ee)\b", "kitne", t))
+    t = re.sub(r"\bion (?=want|need|like)", "i don't ", re.sub(r"\bno cap\b", "", t))
     t = re.sub(r"\bfrom the (?:sea|ocean)\b", "seafood", t)
     t = re.sub(r"^(?:(?:haan|ok|okay|theek hai|acha|accha)[ ,]+)?(do|teen|char|chaar|paanch) (?:kar|bhej|de|laga|mangwa|mangva|daal) (?:do|de|dena|dijiye|dijiyega)[ .!]*$",
                lambda m: f"make it {dict(do=2, teen=3, char=4, chaar=4, paanch=5)[m[1]]}", t)  # "do kar do" is two, not "do it"

@@ -1,0 +1,94 @@
+"""The last look at a reply: is everything they asked for either done or spoken about?
+
+A cart can be right and the answer still poor, because it passes over "and I can't stand mushrooms" as if nobody had said it.
+Code goes through the message once more, piece by piece, and whatever neither the cart nor the reply accounts for is named.
+Nothing here changes what is ordered, except for a number that was said in so many words next to its dish.
+"""
+
+import re
+from difflib import get_close_matches
+
+from ..services.catalog import is_food_word, sounds_like_food, stem
+from . import whole
+from .normalize import normalize
+from .understand import _INGREDIENTS, SWAP, Message, edits, split_dishes
+from .whole import _NUMBERS, base, mark
+
+_MORE_INGREDIENTS = set("""mushroom coriander cilantro dhaniya dhania capsicum ginger adrak tomato tamatar raisin kishmish onion pyaz garlic lehsun brinjal baingan eggplant
+    coconut nariyal beetroot carrot gajar pea matar cabbage corn olive celery cumin jeera cardamom elaichi clove cinnamon saffron kesar mint pudina bean cauliflower
+    lauki karela methi fenugreek pumpkin radish spinach cucumber broccoli zucchini jalapeno bell-pepper turmeric mustard asafoetida hing tamarind imli jaggery""".split())
+_CANNOT_STAND = re.compile(r"\b(?:hate\w*|can(?:'t|not| not) (?:stand|eat|bear|tolerate|handle)|(?:don'?t|do not|doesn'?t|does not|never) (?:like|eat|want|enjoy|touch|do)|dislike\w*|detest\w*|despise\w*|not (?:a |a big |much of a )?(?:fan|into)|"
+                           r"no|not|zero|without|avoid\w*|skip|minus|allergic|nafrat|pasand (?:nahi|nhi)|(?:nahi|nhi) (?:khat\w*|pasand|chahiye|chalega|daal\w*)|bilkul nahi|mat (?:daal\w*|dal\w*)|gross|yuck|ew+|disgust\w*|bardasht)\b")
+
+
+def disliked(text: str) -> list[str]:
+    """What they would rather not find in the food, of the things no menu tells: "I can't stand raisins"."""
+    out = []
+    for clause in re.split(r"[.!?;]+", normalize(text)):
+        if _CANNOT_STAND.search(clause):
+            for w in re.findall(r"[a-z]+", clause):
+                if len(w) > 4 and stem(w) not in _MORE_INGREDIENTS and not sounds_like_food(stem(w)) and (
+                        near := get_close_matches(stem(w), _MORE_INGREDIENTS, 1, 0.75) or [m for m in _MORE_INGREDIENTS if sorted(m) == sorted(stem(w))]) and near[0][0] == w[0]:
+                    w = near[0]  # "gringer"
+                if (stem(w) in _MORE_INGREDIENTS or stem(w) in _INGREDIENTS) and not is_food_word(stem(w)):
+                    out.append(w)
+    return list(dict.fromkeys(out))
+
+
+def opening(text: str) -> str | None:
+    """whole.opening, also of "2 quinoa salad, and I can't stand raisins": the raisins are spoken of at the end."""
+    if order := whole.opening(text):
+        return order
+    if disliked(text) and not re.search(r"\b(?:allerg\w*|react\w*|sick|ill|swell\w*|rash\w*|doctor|hospital)\b", normalize(text)):
+        parts = re.split(r"([.!?;,]+\s*|\s+(?:but|aur dekh|and|aur|because|since)\s+)", normalize(text))
+        kept = [(before, part) for before, part in zip(["", *parts[1::2]], parts[::2], strict=True) if not disliked(part)]
+        return whole.opening("".join(before + part for before, part in kept))
+    return None
+
+
+def dishes(text: str) -> list[tuple[int | None, str]]:
+    """The dishes a message names, each with the number said right before it."""
+    words, out = mark(normalize(text), []).split(), []
+    for k, w in enumerate(words):
+        if w[0] == "#":
+            near = next((x for x in reversed(words[max(0, k - 3):k]) if x.isdigit() or x in _NUMBERS), None)
+            between = words[k - words[:k][::-1].index(near):k] if near else []
+            if any(b not in ("plate", "plates", "portion", "portions", "packet", "packets", "piece", "pieces", "serving", "servings", "of", "the", "bowls", "orders", "mild", "spicy", "hot", "medium", "hearty", "nice", "warm", "fresh", "plain", "your") for b in between):
+                near = None
+            out.append((int(_NUMBERS.get(near, near)) if near else None, w[1:].replace("_", " ")))
+    return out
+
+
+_NOT_WANTED = re.compile(r"\b(?:no|not|without|remove|drop|don'?t|never|instead of|rather than|anything but|except|had|ate|last|yesterday|hate|or|ya|like|than|allergic|than|if|unless|nahi|hata\w*|mat)\b")
+
+
+def miscounted(text: str, before: list[dict], cart: list[dict]) -> dict[str, int]:
+    """A new order of "3 mysore masala dosa" is three of them, whoever filled the cart. Only where nothing else can be meant by the number."""
+    named = dishes(text)
+    t = normalize(text)
+    if before or not named or any(n is None for n, _ in named) or len({d for _, d in named}) != len(named) or len(re.findall(r"\d+", mark(t, []))) > len(named):
+        return {}
+    if re.search(r"\b(?:each|people|persons?|of (?:us|them)|half|double|twice|instead|not|no|or|if|wait|sorry|actually|log|logon|minutes?|mins?|rs|rupees)\b|₹", t):
+        return {}
+    said = {d: n for n, d in named}
+    return {i["dish_id"]: said[base(i["name"])] for i in cart if base(i["name"]) in said and said[base(i["name"])] != i["quantity"] and sum(base(j["name"]) == base(i["name"]) for j in cart) == 1}
+
+
+def missed(text: str, msg: Message, reply: str, before: list[dict], cart: list[dict]) -> list[str]:
+    """Dishes they asked for by name that are neither in the cart nor in the reply."""
+    t, said = normalize(text), reply.lower()
+    if _NOT_WANTED.search(t) or SWAP.search(t) or edits(text) or "?" in text:
+        return []
+    have = {base(i["name"]) for i in [*before, *cart]}
+    known = [d for _, d in dishes(text)]
+    out = [d for d in known if d not in have and d not in said and not all(w in said for w in d.split())]
+    parts = split_dishes(msg) if len(re.findall(r"\b(?:one|two|three|four|ek|do|teen|\d+)\b", t)) > 1 else []
+    got = " ".join([*have, said])
+    if len(parts) > 1 and not msg.has_limits:  # "one mutton biryani, one dal tadka", and nobody sells the dal
+        out += [" ".join(p.words) for p in parts if p.words and any(sounds_like_food(w) and stem(w) not in got for w in p.words) and not any({*p.words} <= {*map(stem, d.split())} for d in known)]
+    return list(dict.fromkeys(out))
+
+
+def unspoken(text: str, reply: str) -> list[str]:
+    said = reply.lower()
+    return [w for w in disliked(text) if stem(w) not in said and w not in said]

@@ -22,6 +22,7 @@ from ..services.catalog import (
     sounds_like_food,
     stem,
 )
+from . import whole
 from .normalize import normalize
 
 _NUM = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
@@ -37,18 +38,31 @@ _N = r"(\d{1,2}|" + "|".join(w for w in _NUM if w != "do") + r"|do(?=\s+(?:plate
 _YES_CORE = set("yes yep yeah yup yess ya y ok okay okey sure confirm confirmed proceed absolutely definitely "
                 "haan han haa ha haanji hanji ji theek thik sahi pakka done alright fine correct perfect bilkul kardo certainly chalega chalegi lgtm agreed".split())
 _YES_FILL = set("please pls thanks thank you go ahead place it the this my order do now kar karo do de dena hai h na "
-                "looks good great works well i am sir bhai yaar mangwa mangwao bhej bhejo it's its yes chalo pls bro boss man genie jaldi jaldi se fast quickly asap send then so just  all with that and that's thats let's lets dijiye dijie kijiye right".split())
+                "looks good great works well i am sir bhai yaar mangwa mangwao bhej bhejo it's its yes chalo pls bro boss man genie jaldi jaldi se fast quickly asap send then so just  all with that and that's thats let's lets dijiye dijie kijiye right for me us you can will yahi yehi wahi wala wali final bas bet rn uh huh yeh ye isko ise jee aap placed".split())
+_YES_SPELLED = {re.sub(r"(.)\1+", r"\1", w): w for w in _YES_CORE | _YES_FILL if len(w) > 2}
 _YES_PHRASE = re.compile(r"\b(go ahead|place (it|the order|my order|order|this order)|do it|order it|(order )?kar do|"
-                         r"looks good|order karo|sounds (?:good|great|perfect)|go for it|of course|(?:that|it|this) works|works for me|let'?s (?:do it|go)|all good|mangwa (?:do|lo|dijiye)|(?:order )?laga (?:do|dijiye)|bhej (?:do|dijiye)|mangwao|kar (?:dijiye|dijie)|why not)\b")
+                         r"lock (?:it|that|this)(?: in)?|(?:send|ship|punch|book) it|order lock kar(?:o| do)|order (?:book|place|confirm|final|done) kar(?:o| do| de| dijiye)|looks good|order karo|sounds (?:good|great|perfect)|go for it|of course|(?:that|it|this) works|works for me|let'?s (?:do it|go)|all good|mangwa (?:do|lo|dijiye)|(?:order )?laga (?:do|dijiye)|bhej (?:do|dijiye)|mangwao|kar (?:dijiye|dijie)|why not)\b")
 _NO = re.compile(r"^(?:(?:actually|hmm+|um+|uh|oh|sorry|arre|bhai|yaar) )*(not (?:yet|really|right now)|hold (?:on|off)|let me think|give me a (?:minute|second|moment)|ruko|ruk ja\w*|"
                  r"abhi (?:nahi|mat|ruko)|baad mein|maybe later|i changed my mind|forget it|no|nope|nah|nahi|nahin|mat|don'?t|do not|stop|wait|not now|later|never ?mind|skip it|chh?od (?:do|de)|rehne (?:do|de)|cancel( it| that)?)\b")
 
 
+def _yes_word(word: str) -> str:
+    """The word of a yes this was meant to be. Only the long ones may be misspelled, and nothing that is a word of its own is touched."""
+    if word in _YES_CORE | _YES_FILL or word in ("plate", "plates", "older", "piece", "peas", "leave", "head", "alone", "collect", "border"):
+        return word
+    if known := _YES_SPELLED.get(re.sub(r"(.)\1+", r"\1", word)):
+        return known
+    return next(iter(get_close_matches(word, ("please", "place", "order", "confirm", "correct", "ahead", "absolutely", "definitely", "perfect"), 1, 0.8)), word) if len(word) > 4 else word
+
+
 def is_yes(text: str) -> bool:
     """True only when the whole message is agreement. 'yes but make it two' is an edit, not a yes."""
-    words = re.findall(r"[^\W\d_]+(?:'[a-z]+)?|\d+", normalize(text))
-    if not words or len(words) > 8 or "?" in text:
+    words = re.findall(r"[^\W\d_]+(?:'[a-z]+)?|\d+", re.sub(r"\b(?:that|this|it) is (?=correct|right|perfect|fine)", "", normalize(text)))
+    if whole.agrees(text):
+        return True
+    if not words or len(words) > 14 or "?" in text:
         return False
+    words = [_yes_word(w) for w in words]  # "yess pleasse place the orrder"
     phrase = _YES_PHRASE.search(" ".join(words))
     if re.search(_DO_IS_TWO, normalize(text)):
         return False
@@ -434,6 +448,8 @@ _POSTPOSITIONS = {"andar", "under", "wala", "wali"}  # "andar" is not a misspelt
 def _allergen(word: str, typos: bool = True) -> tuple[str, ...]:
     """What an allergy word stands for, forgiving a typo: 'penuts' is peanut."""
     key = re.sub(r"[ -]", "_", word).replace("shell_fish", "shellfish").replace("sea_food", "seafood")
+    if key == "dary":
+        key = "dairy"
     if typos and key not in ALLERGEN_ALIASES and len(key) > 4 and stem(word) not in _FILLER | _POSTPOSITIONS and not known_food(stem(word)) and (
             near := get_close_matches(key, ALLERGEN_ALIASES, 1, 0.8 if len(key) > 5 else 0.84)) and near[0][0] == key[0]:
         key = near[0]
@@ -1032,18 +1048,18 @@ FASTER = re.compile(r"\b(faster|quicker|sooner|earlier|(?:quick|fast|express) (?
 CHEAPER = re.compile(r"\b(cheaper|sasta|saste|(?<!not )(?:costly|expensive|pricey|mehenga|mehnga)|(?:price|rate|cost|bill|total|amount)s? (?:is |are |hai |looks |seems |bit |a |too |very |so |bahut |quite |really |thoda )*(?:high|zyada|steep|much)|"
                      r"(?:kam|less|low|lower|reduced?) (?:the |ka |ke )?(?:price|rate|cost|daam|paise|budget)\w*|(?:reduce|cut|price|rate|daam|bill) (?:\w+ )?(?:kam|the (?:price|cost|bill))|(?:out of|over|above|beyond|outside) (?:my |the |our )?budget|budget (?:se|ke) (?:bahar|zyada|upar)|cheap (?:options?|ones?|dish\w*|items?)|less expensive|(?:too|so|bit|very|quite|bahut|kaafi|thoda) (?:expensive|pricey|costly|much|mehenga|mehnga)|costs? too much|(?:mehenga|mehnga) hai|lower (?:the )?price|bring (?:the )?(?:price|cost|total) down)\b")
 CANCEL_ORDER = re.compile(r"\bcancel\b")
-_KEEP = re.compile(r"\b(don'?t|do not|never|not|no need to|mat)\b.{0,20}\bcancel|\bcancel\b.{0,20}\b(mat|nahi|nahin)\b")
+_KEEP = re.compile(r"\b(don'?t|do not|never(?! ?mind)|not|no need to|mat)\b.{0,20}\bcancel|\bcancel\b(?! kar (?:do|dena|dijiye|de)\b)(?!.{0,20}\bnahi chahiye).{0,20}\b(mat|nahi|nahin)\b")
 _CANCEL_POLICY = re.compile(r"\bcancell?ation\b|\b(can i|could i|may i|if i|is it possible|how (?:do|can|late|long)|when can)\b.*\bcancel")
 GROUP = re.compile(r"\b(group order|group link|order together|invite (?:my |some |a )?(?:friends?|people|team|colleagues)|share (?:the |my |this )?(?:cart|link)|"
                    r"(?:friends|others|everyone|team) (?:can |to |could |will )?(?:also )?(?:add|join|pick|choose))\b")
 WEATHER = re.compile(r"\b((?:cold|chilly|rainy|wintry?|summer|sultry|foggy) (?:evening|night|day|morning|afternoon)|weather|mausam|baarish|barish|rain|rainy|raining|(?:so |very |too |it'?s )(?:hot|cold) (?:outside|today|here))\b")
 TRACK = re.compile(r"\b((?:i )?ordered (?:it |this |food )?(?:an?|\d+|half an?|over an?|like an?|ages|long|one|two)\b[^.!?]{0,20}\bago|(?:nothing|it|food|order) (?:still )?(?:has(?: not|n'?t)|did(?: not|n'?t)|never|not) (?:come|came|arrive\w*|show\w* up|reach\w*)|nothing (?:came|has come|arrived)|still (?:waiting|not here)|abhi tak nahi aay\w*|(?:kitni|kitna) (?:der|time|late)|how (?:much|many) (?:longer|more (?:time|minutes))|(?:has|is) (?:it|my \w+|the \w+|the delivery \w+) (?:left|on (?:its|the) way|out for delivery|reached|arrived|here(?= (?:yet|now|already)|[ ?.!]*$)|coming|ready)|(?:did|has) (?:my|the) (?:food|order|khana|delivery) (?:come|arrived?|reach(?:ed)?|left)|(?:khana|order) (?:aa|pahun?ch) (?:gaya|gya|chuka)|how far (?:is (?:it|he|she|my \w+)|away|along)|any update|(?:delivery (?:guy|boy|man|person|partner|bhaiya|wala)|rider|driver)|"
-                   r"kab (?:tak )?(?:aa?yega|aa?yegi|milega|pahunch\w*)|kaha?n? (?:tak )?(?:pahunch\w*|hai)|pahuncha|(?:nahi|not) (?:aaya|arrived|come|reached)|running late|track|where('?s| is) (my|the|it(?! (?:made|from|cooked|prepared))|our)|kab (?:tak )?(?:aayega|aaega|pahunchega)|order status|status of|kahan|kaha hai|how long|when will|arriv(e|ing) when)\b")
+                   r"kab (?:tak )?(?:aa?yega|aa?yegi|milega|pahunch\w*)|kaha?n? (?:tak )?(?:pahunch\w*|hai)|pahuncha|(?:nahi|not) (?:aaya|arrived|come|reached)|running late|track|where(?:'s| is|'s| are)? (?:order|food|delivery)\b|where (?:my|the|our|your) (?:order|food|delivery|rider) (?:is|has|are|might)\b|(?:any )?(?:update|news) (?:on|about|of) (?:my |the |our )?(?:order|food|delivery)\b|where('?s| is) (my|the|it(?! (?:made|from|cooked|prepared))|our)|kab (?:tak )?(?:aayega|aaega|pahunchega)|order status|order (?:where|kidhar|kahan)|status of|kahan|kaha hai|how long|when will|arriv(e|ing) when)\b")
 VIEW = re.compile(r"\b(?:what (?:have|did|do) i (?:got|get|have|order\w*|add\w*|pick\w*)|what'?s (?:my|the) (?:total|bill|order)|what is (?:my|the) (?:total|bill|order)|how much (?:is|does|will|do i|so far)|(?:kitna|kitne) (?:hua|huya|hoga|paisa|bana)|"
                   r"(?:view|show|see|check|dekh\w*|dikha\w*) (?:me )?(?:my |the )?(?:order|bill|items|total|list)(?! (?:status|history))|(?:cart|basket) (?:mein|me) kya|(?:cart|basket)\b.{0,20}\b(?:dikha\w*|dekh\w*|check|batao|bata do)|(?:what|which|kya|kya kya)\b.{0,20}\b(?:in|inside) (?:my |the )?(?:cart|basket)|(?:cart|basket|order|bill|total) (?:dikhao|batao|bata do)|read (?:it |me |that )?back|recap|summar\w+|my (?:cart|basket) (?:please|now))\b|\b(view|show|see|what'?s in|whats in)\b.*\b(cart|basket)\b|^(?:cart|(?:the )?(?:total|bill)(?: (?:please|kitna|hua|kya hai))*)[ ?.!]*$")
 CLEAR = re.compile(r"\b(?:clear|empty) (?:it|that|this)(?: out)?\b(?! (?:up|with))|\b(?:cart|basket|bag|thaila) (?:ko )?(?:khali|saaf|clear|empty)\b|\b(clear|empty|reset|dump|wipe)\b.*\b(cart|basket|everything|all|it all|lot|whole)\b|\bstart (?:over|afresh|fresh|again|from scratch|from zero)\b|"
                    r"\b(?:remove|delete|scrap|drop|throw|take|toss) (?:it |them )?(?:all|everything)\b|\b(?:sab|sabhi|sab kuch|poora|saara)(?: kuch)? (?:hata\w*|nikal\w*|saaf|clear|delete|cancel)\b|\b(?:cart|sab|sab kuch) (?:khali|saaf)\b|^(?:wipe|empty|clear) it\b")
-USUAL = re.compile(r"\b(my regular|the regular|pichl[iae] baar|pichhl[iae] baar|(?:repeat|same) (?:my |the |as )?(?:last|previous|old|order)|same thing (?:i had|as|again)|what i (?:had|ordered|got) (?:last|before|yesterday)|(?:last|previous) order (?:again|repeat)|hamesha wala|roz wala|(?:pehle|pichl[iae] baar|last time|kal|us din) (?:wala|wali|jo|mangwa\w*|manga\w*|liya|order)|jo (?:pehle|kal|last time)|usual|same as (last|before)|(?<!than )last time|reorder|order again|phir se|wahi)\b")
+USUAL = re.compile(r"\b(my regular|the regular|pichl[iae] baar|pichhl[iae] baar|(?:repeat|same) (?:my |the |as )?(?:last|previous|old|order)|same thing (?:i had|as|again)|same (?:thing|order|dish|food|one)s? (?:that )?(?:i |we )(?:just |had |already |last )*(?:had|ordered|got|ate)|what i (?:had|ordered|got) (?:last|before|yesterday)|(?:last|previous) order (?:again|repeat)|hamesha wala|roz wala|(?:pehle|pichl[iae] baar|last time|kal|us din) (?:wala|wali|jo|mangwa\w*|manga\w*|liya|order)|jo (?:pehle|kal|last time)|usual|same as (last|before)|(?<!than )last time|reorder|order again|phir se|wahi)\b")
 CHECKOUT = re.compile(r"\b(?:bring|get|put|want) (?:it|that|them) back\b|\bundo (?:it|that)\b|\b(ready to (?:order|check ?out|pay|buy)|(?:let'?s |time to )?wrap (?:this|it) up|that'?s (?:all|it|everything)|that (?:is|will be) all|i'?m done|we'?re done|nothing else|bas (?:itna|yahi)(?: hi)?|order (?:kar (?:do|dijiye)|karo|laga do)|finali[sz]e|complete (?:my |the )?order|proceed(?: to pay\w*)?|checkout|check out|place (the |my )?order|confirm( the| my)? order)\b")
 ADDRESS = re.compile(r"\b(?:change|update|set|switch) (?:my |the )?(?:city|location|town)\b|\b(change|update|set|use|deliver to)\b.*\baddress\b|\b(?:address|pata) (?:badal\w*|change|update|galat|wrong)\b|\bdeliver (it )?to\b")
 QUESTION = re.compile(r"^(is|are|does|do(?! plate)|how|what|which|tell me)\b.*\?\s*$")
@@ -1111,7 +1127,7 @@ def clarification(msg: Message, cart_empty: bool, already_asked: bool) -> str | 
         t = t.replace("instead", "")  # "get me fish instead", after calling off the first idea: a new wish, not an edit
     if cart_empty and _HEADS.search(t):  # "3 of them", said of the kids
         t = re.sub(rf"\b{_N} of (?:them|us)\b", "", t)
-    if cart_empty and (EDIT_QTY.search(t) and not msg.max_total or not msg.words and how_many_more(t) or SWAP.search(t) and not msg.without and not _names_first(t) or REMOVE.search(t) and not (msg.words and msg.without)):
+    if cart_empty and (EDIT_QTY.search(t) and not msg.max_total and "#" not in whole.mark(t, []) or not msg.words and how_many_more(t) or SWAP.search(t) and not msg.without and not _names_first(t) or REMOVE.search(t) and not (msg.words and msg.without)):
         return "ask_empty"
     specific = msg.words or msg.has_limits or msg.restaurant or cart_empty and re.search(r"\b(?:heavy|filling|pet bhar\w*)\b", t)
     known = any(rx.search(t) for rx in (TRACK, VIEW, CLEAR, USUAL, CHECKOUT, CANCEL_ORDER, GROUP, WEATHER, DELEGATES, SWAP, REMOVE,
@@ -1192,7 +1208,7 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
     """Whether every word is one we know the meaning of, so that code can act on it without asking a model."""
     if cart_empty and (m := _ANY_BUT.match(normalize(text))) and msg.without == [stem(m["not"])] and is_food_word(stem(m["not"])):
         return True
-    if TRACK.search(normalize(text)) and not (set(msg.words) - _ABOUT_DELIVERY or msg.has_limits or msg.restaurant or msg.unlabelled or msg.maybe) and len(text.split()) <= 8:
+    if TRACK.search(normalize(text)) and not (set(msg.words) - _ABOUT_DELIVERY or msg.has_limits or msg.restaurant or msg.unlabelled or msg.maybe) and len(text.split()) <= 14:
         return True  # "where is my order?"
     if VIEW.search(normalize(text)) and not (msg.words or msg.has_limits or msg.odd or msg.maybe or msg.restaurant or msg.without) and len(text.split()) <= 6 and kind(text, msg) == "view":
         return True  # "what's my total?"
@@ -1474,13 +1490,20 @@ def asks_bigger(text: str) -> bool:
     return bool(re.search(r"\b(?:bigger|larger|large|bada|badi)\b.{0,12}\b(?:portion|size|plate|one|version|wal[aei])\b", t := normalize(text))) and bool("?" in text or re.match(r"(?:is|do|does|have|can|any)\b|(?:(?:ok|no|please|i|i'd)[ ,]+)*(?:give|get|want|like|make|send|need|take|swap|change)\b", t)) and not any(map(is_food_word, read(text).words))
 
 
+_HOW_LONG = re.compile(r"\bhow (?:long|soon|fast|quickly|many minutes|much time)\b.*\b(?:deliver\w*|take|taking|tak\w*|arriv\w*|reach\w*|come|get here|be here|for it)\b|\b(?:deliver\w*|it|food|order) (?:time|eta)\b|\b(?:eta|eta kya)\b|"
+                       r"\bkitn[aei] (?:time|der|samay|minutes?|mins?|late)\b|\bkab tak\b|\bwhen (?:will|would|can|does|should) (?:i |it |the |my |this |we )")
+_UNDER_WAY = re.compile(r"\b(?:where|kahan|status|track\w*|ago|already|still|placed|ordered|late|yet|cancel\w*|add|remove|instead|cheaper|faster)\b")
+
+
 def asks_how_long(text: str) -> bool:
     """"Kitna time lagega?", asked with an order waiting for a yes."""
+    if _HOW_LONG.search(t := normalize(text)) and not (_UNDER_WAY.search(t) or any(map(is_food_word, (msg := read(text)).words)) or msg.has_limits or msg.maybe or msg.unlabelled):
+        return True
     return bool(re.fullmatch(r"(?:(?:ok|okay|and|aur|but|par)[ ,]+)*(?:(?:kitn[ai]|how much) (?:time|der)(?: (?:lagega|lagegi|will it take|does it take|hai))?|how long(?: (?:will|does|would) (?:it|this|that) take)?)(?: to (?:come|arrive|reach|deliver))?[ ?.!]*", normalize(text)))
 
 
 _TO_THE_KITCHEN = re.compile(r"\b(?:less|kam) (?:rice|chawal|gravy|bread|filling)\b|\b(?:more|extra|zyada) (?:meat|pieces|veggies|vegetables|filling)\b|\b(?:extra|more|less|zyada|kam|double|light on|easy on)(?: the)? (?:butter|cheese|oil|oily|ghee|cream|salt|salty|sugar|sauce|gravy|garlic|ginger|coriander|dhania|masala|chutney|sambar|raita|onions?|lemon|tel|namak|makhan|cheeni)\b|"
-                             r"\b(?:tel|namak|mirch|masala|makhan|cheeni|oil|butter|salt|sugar) (?:thoda |bahut |zara )?(?:kam|zyada) (?:dal\w*|daal\w*|rakh\w*)\b|"
+                             r"\b(?:tel|namak|mirch|masala|makhan|cheeni|oil|butter|salt|sugar) (?:thoda |bahut |zara )?(?:kam|zyada) (?:hi )?(?:dal\w*|daal\w*|rakh\w*|ho|hona|chahiye|use|lag\w*|kar\w*)\b|"
                              r"\b(?:well done|half cooked|extra crispy|crispy please|sauce on the side|cut into|cutlery|napkins?|tissues?|spoons?|forks?|straws?|paper plates?|ketchup|sachets?|(?:lemon|lime|onion|cucumber) (?:wedges?|slices?|rings?))\b")
 
 
@@ -1520,11 +1543,15 @@ def wants_back(text: str) -> bool:
 _ELSEWHERE = re.compile(r"\b(?:send|deliver\w*|bhej\w*|drop)\b.*\b(?:to|at) (?:(?:my|a|our) (?:\w+ )?\w+'?s (?:place|house|home|flat|office|address|hostel)|(?:another|a different|some other|a new) (?:address|place|house|location))\b")
 
 
+_OTHER_SPOT = r"(?:office|work ?place|work|hostel|college|campus|gym|hotel|dorm|shop|clinic|parents'? (?:place|house|home)|(?:another|different|other|new|some other) (?:address|place|location|spot))"
+_MY_OFFICE = re.compile(rf"\b(?:deliver\w*|send|sent|bring|drop|ship\w*|bhej\w*|address|location|pahunch\w*|come|mangwa\w*)\b.*\b{_OTHER_SPOT}\b|\b{_OTHER_SPOT}\b.*\b(?:deliver\w*|send|bhej\w*|address|location|pahunch\w*|mangwa\w*)\b")
+
+
 def for_another_city(text: str, city: str) -> bool:
     """"Send one chole bhature to my mom in Pune", from someone in Mumbai: it would come to Mumbai."""
     t = normalize(text)
     m = _TO_CITY.search(t)
-    if _ELSEWHERE.search(t):
+    if _ELSEWHERE.search(t) or _MY_OFFICE.search(t) and not any(map(is_food_word, read(text).words)):
         return True
     return bool(m and _CITY_NAMES[m[1]] != city and re.search(r"\b(?:send|deliver\w*|bhej\w*|order)\b.*\bto\b|\bdeliver\w*\b", t))
 

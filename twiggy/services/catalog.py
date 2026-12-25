@@ -166,6 +166,17 @@ def dish_names() -> list[str]:
     return sorted({d.name.split(" (")[0] for menu in _catalogue()[1].values() for d in menu}, key=len, reverse=True)
 
 
+def veg_types(ids: list[str]) -> dict[str, str]:
+    """dish id -> veg, egg or nonveg, for telling "the veg one" in a cart."""
+    return {d.id: d.veg_type for menu in _catalogue()[1].values() for d in menu if d.id in ids}
+
+
+@functools.lru_cache(512)
+def dish_kind(name: str) -> str | None:
+    """What "kung pao chicken" is, whoever sells it: veg, egg or nonveg."""
+    return next((d.veg_type for menu in _catalogue()[1].values() for d in menu if d.name.split(" (")[0].lower() == name), None)
+
+
 def restaurant_names() -> frozenset[str]:
     return _names_in(int(time.monotonic() // _MENUS_KEPT_S))
 

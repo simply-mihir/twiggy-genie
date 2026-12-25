@@ -13,6 +13,7 @@ from ..config import settings
 from ..guardrails import dish_allergens
 from ..services.catalog import MADE_OF, answers_to, left_out, tokens
 from . import understand as u
+from . import whole
 from .normalize import normalize
 from .phrases import say
 from .understand import Message
@@ -458,6 +459,9 @@ class RulePlanner:
             after = msg.text
         if not after and re.search(r"^(?:(?:please|ok|actually|can you)[ ,]+)*(?:swap|change|switch|replace|exchange) (?:for|to|with|into)\b|\bmake (?:it|that|mine|this|them)\b|\b(?:isko|ise|usko|instead|rather|prefer|second thought|changed my mind|jagah)\b", t) and not re.search(r"\binstead of\b", t):
             old, new = Message(text=""), replace(msg)  # "get me fish instead", "I'd rather have fish": only the new one is named
+        if not (old.words and new.words) and not any(map(u.is_food_word, msg.words)) and len(self.cart["items"]) == 1 and not (msg.has_limits or u.CHEAPER.search(t) or u.FASTER.search(t) or re.search(r"\b(?:else|different|other|another|aur|alag|new|kuch)\b", t)) and (
+                said := re.findall(r"\b(\d+|one|ek|two|teen|three|four|char)\b", t)):  # "2 ki jagah sirf ek hi bhej dena": a number, and no other dish
+            return await self._quantity(replace(msg, text="", quantity=u._number(said[-1])))
         line = self._line(old.words)
         menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True}) if line or not old.words else None
         if not line and menu and not new.words and (by := "eta_minutes" if u.FASTER.search(t) else "price" if u.CHEAPER.search(t) else "spice_level" if msg.max_spice is not None else None):
@@ -486,7 +490,7 @@ class RulePlanner:
             now = next((d["eta_minutes"] for d in menu.data.get("dishes", []) if d["id"] == line["dish_id"]), self.cart["eta_minutes"] or 0)
             options = [d for d in options if d["eta_minutes"] <= now - _WORTH_IT]
         new.max_spice = new.min_spice = None  # already compared with the old dish, which is what "less" means
-        new.without, new.dish_diet = msg.without, new.dish_diet or msg.dish_diet
+        new.without, new.dish_diet = msg.without, new.dish_diet or (None if new.words and old.words else msg.dish_diet)  # "veg manchurian for a chicken bowl"
         options = [d for d in options if wanted(new, d)]
         if cap := self.limits.max_total:
             others = self.cart["total"] - line["line_total"]
@@ -501,7 +505,11 @@ class RulePlanner:
             self.settled = True  # a model has no more to choose from here, and one doubled the dish instead
             if msg.min_spice is not None:
                 return self.say("hottest_here", what=line["name"], spice=line["spice_level"])
+        if not options and not new.words and u.CHEAPER.search(t):
+            return self.say("no_cheaper", old=line["name"], restaurant=self.cart["restaurant_name"])
         if not options:
+            if new.words and not new.has_limits and (else_ := await self._not_here(new, line["quantity"])):
+                return else_
             self.settled = self.settled or any(w in MADE_OF for w in new.words)  # "something with rice", where there is none: a model once swapped in a fish fry
             return self.say("no_swap", restaurant=self.cart["restaurant_name"])
         was = next((d for d in menu.data.get("dishes", []) if d["id"] == line["dish_id"]), None)
@@ -528,6 +536,23 @@ class RulePlanner:
         return self.say("swapped_price" if best["price"] != line["unit_price"] else "swapped_same", old=line["name"], new=best["name"], price=best["price"], before=line["unit_price"])
 
     # --- new orders ---
+
+    async def _not_here(self, new: Message, qty: int) -> str | None:
+        """The dish they would rather have is sold, only not where this order comes from."""
+        if "#" not in whole.mark(normalize(new.text), []):
+            return None  # "something with rice" is no dish
+        found = await self.search(new, qty, limit=1)
+        if found.get("match") != "exact" or not found.get("restaurants"):  # not within their limits, wherever it is sold
+            dish = whole.mark(normalize(new.text), []).split("#")[1].split()[0].replace("_", " ")
+            menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": False})
+            if not menu.ok or any(whole.base(d["name"]) == dish for d in menu.data.get("dishes", [])):
+                return None
+            self.settled = True
+            return f"{self.say('not_sold_here', restaurant=self.cart['restaurant_name'], what=dish.title())} {self.say('left_as_is')}"
+        self.settled, d = True, found["restaurants"][0]["dishes"][0]
+        self.state["offer"] = {"dish_id": d["id"], "quantity": qty, "replace_cart": True}
+        here = self.cart["restaurant_name"]
+        return f"{self.say('not_sold_here', restaurant=here, what=d['name'].split(' (')[0])} {self.say('other_cart', restaurant=here, what=d['name'])}"
 
     async def _usual(self, msg: Message) -> str:
         place = msg.restaurant or ""
@@ -960,7 +985,7 @@ class RulePlanner:
             msg = replace(msg, words=[], unknown=[])  # "surprise me with something I wouldn't normally eat"
         if msg.restaurant:
             return await self._from_restaurant(msg, qty)
-        if self.cart["items"] and u.ADD.search(normalize(msg.text)) and msg.words:
+        if self.cart["items"] and u.ADD.search(normalize(msg.text)) and (msg.words or msg.dish_diet):
             menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})
             fits = [d for d in menu.data.get("dishes", []) if wanted(msg, d)]
             if fits:

@@ -7,8 +7,8 @@
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 256,
-  "latency_ms_p95": 391,
+  "latency_ms_p50": 155,
+  "latency_ms_p95": 230,
   "avg_cost_usd": 0.0,
   "avg_tokens": 0,
   "fell_back_to_rules": 0,
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    253,
-    562,
-    360
+    128,
+    230,
+    194
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    739,
-    391,
-    246
+    178,
+    237,
+    165
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    534,
-    363,
-    340
+    317,
+    209,
+    146
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,10 +334,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    643,
-    379,
-    292,
-    328
+    233,
+    241,
+    152,
+    132
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -463,8 +463,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    224,
-    323
+    139,
+    178
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -538,8 +538,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    261,
-    297
+    193,
+    164
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    304,
-    307
+    168,
+    157
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -682,9 +682,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    270,
-    305,
-    306
+    166,
+    164,
+    167
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -769,8 +769,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    243,
-    339
+    141,
+    176
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -837,8 +837,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    271,
-    325
+    153,
+    149
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -905,8 +905,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    303,
-    259
+    168,
+    136
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -973,9 +973,9 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    217,
-    235,
-    236
+    129,
+    151,
+    159
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1073,9 +1073,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    220,
-    294,
-    210
+    120,
+    169,
+    152
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1145,9 +1145,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    191,
-    343,
-    208
+    95,
+    207,
+    137
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1217,10 +1217,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    197,
-    279,
-    296,
-    246
+    116,
+    168,
+    193,
+    205
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1328,8 +1328,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    304,
-    209
+    186,
+    165
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1393,8 +1393,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    318,
-    214
+    230,
+    133
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1405,7 +1405,7 @@
    "transcript": [
     {
      "user": "something without onion and garlic for my grandmother",
-     "genie": "I picked 1 × Rava Upma (Combo) from Desi Kitchen 74: rated 4.7, spice 1/5, about 37 min.\n\nDesi Kitchen 74\n• 1 × Rava Upma (Combo): ₹341\nTotal ₹341, about 37 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "I picked 1 × Rava Upma (Combo) from Desi Kitchen 74: rated 4.7, spice 1/5, about 37 min.\n\nThe menus don't say whether a dish has onion, garlic, so I can't check that. Please ask the restaurant.\n\nDesi Kitchen 74\n• 1 × Rava Upma (Combo): ₹341\nTotal ₹341, about 37 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1462,7 +1462,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    277
+    215
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1497,9 +1497,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    192,
-    204,
-    241
+    103,
+    138,
+    149
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1571,9 +1571,9 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    226,
-    249,
-    271
+    120,
+    177,
+    137
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1649,9 +1649,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    183,
-    233,
-    250
+    136,
+    160,
+    125
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1718,8 +1718,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    260,
-    246
+    180,
+    129
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1781,8 +1781,8 @@
    "fell_back": false,
    "tool_calls": 4,
    "latency_ms": [
-    142,
-    212
+    88,
+    211
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1835,8 +1835,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    158,
-    282
+    106,
+    201
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1898,10 +1898,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    155,
-    247,
-    209,
-    357
+    123,
+    165,
+    123,
+    180
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1975,7 +1975,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_be89663f4a2e450899b619923cd0e943"
+        "order_id": "ord_2020d25e21fc4d238bc2cac7c4013201"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -1995,10 +1995,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    319,
-    183,
-    311,
-    306
+    166,
+    128,
+    127,
+    168
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2104,7 +2104,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    174
+    89
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2129,10 +2129,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    184,
-    344,
-    243,
-    195
+    104,
+    171,
+    130,
+    111
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2247,10 +2247,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    228,
-    340,
-    254,
-    199
+    134,
+    162,
+    104,
+    100
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2354,8 +2354,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    204,
-    187
+    123,
+    97
    ],
    "cost_usd": 0.0,
    "tokens": 0,
