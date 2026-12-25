@@ -253,6 +253,8 @@ def test_faster_means_faster():
     c.say("chicken biryani")
     before = c.cart["eta_minutes"]
     reply = c.say("need something faster")
+    if "Shall I put that in place" in reply:  # from another restaurant: offered, not taken
+        c.say("yes")
     assert c.cart["eta_minutes"] < before or "nothing safe for you that fits" in reply
 
 
@@ -345,7 +347,7 @@ def test_a_one_word_correction_is_about_the_order_on_the_table(text, now):
     elif names != [had["name"]]:
         assert len(items) == 1 and (items[0]["unit_price"] < had["unit_price"] if now == "cheaper" else c.cart["eta_minutes"] <= eta)
     else:
-        assert re.search("nothing|no other|nahi hai", reply.lower()), reply
+        assert re.search("nothing|no other|nahi hai|put that in place|jagah yeh kar", reply.lower()), reply
 
 
 def test_veg_said_about_a_veg_order_changes_nothing():
@@ -449,7 +451,7 @@ def test_every_button_under_a_guess_is_a_correction_genie_acts_on(fake_llm):
         assert len(now) <= 1 and c.orders == [], (fix, now)
         assert "Which one would you like" not in reply
         if now and now[0]["name"] == had["name"]:
-            assert "nothing" in reply, (fix, reply)
+            assert "nothing" in reply or "Shall I put that in place" in reply, (fix, reply)  # the same dish for less, from another place, is only offered
         elif now and fix in ("mild", "spicy", "cheap"):
             field, sign = ("unit_price", 1) if fix == "cheap" else ("spice_level", 1 if fix == "mild" else -1)
             assert (had[field] - now[0][field]) * sign > 0, (fix, now)

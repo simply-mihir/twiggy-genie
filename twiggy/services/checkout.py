@@ -8,7 +8,7 @@ import json
 import secrets
 import time
 
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 
 from ..config import settings
 from ..db import Cart, CartItem, Confirmation, Dish, Group, Order, User, read, write
@@ -21,6 +21,13 @@ from . import orders
 
 def _lock_cart(s, user_id: str) -> Cart:
     return s.scalar(select(Cart).where(Cart.user_id == user_id).with_for_update())
+
+
+def _lock(s, user_id: str) -> tuple[Cart, User]:
+    """The cart, locked, and its owner as they are now. Both rows are locked, so a wait for the cart cannot leave us with
+    an older profile: Postgres reads a locked row again after waiting, but not one that was only joined."""
+    return s.execute(select(Cart, User).join(User, User.id == Cart.user_id).where(Cart.user_id == user_id)
+                     .with_for_update(key_share=True)).one()._tuple()
 
 
 def _cart_out(items: list[CartItem], user: User) -> CartOut:
@@ -70,7 +77,7 @@ def add_to_cart(user: User, dish_id: str, quantity: int = 1, *, replace_cart: bo
         dish = s.get(Dish, dish_id.strip().upper())
         if not dish:
             raise TwiggyError("DISH_NOT_FOUND", f"No dish with id {dish_id[:20]}.", 404)
-        cart, user = _lock_cart(s, user.id), s.get(User, user.id)
+        cart, user = _lock(s, user.id)
         _assert_orderable(dish, user, stricter_diet(user.diet, diet), {*user.allergens, *(exclude_allergens or [])})
         if cart.items and cart.items[0].dish.restaurant_id != dish.restaurant_id:
             if not replace_cart:
@@ -97,7 +104,7 @@ def set_quantity(user: User, dish_id: str, quantity: int, added_by: str | None =
     if not 0 <= quantity <= settings.max_quantity:
         raise TwiggyError("INVALID_QUANTITY", f"Quantity must be 0 to {settings.max_quantity}.", 422)
     with write() as s:
-        cart, user = _lock_cart(s, user.id), s.get(User, user.id)
+        cart, user = _lock(s, user.id)
         # The user's own line first; otherwise a friend's, since the owner has the last word on the cart.
         lines = [i for i in cart.items if i.dish_id == dish_id.strip().upper()]
         line = min(lines, key=lambda i: i.member_id is not None, default=None)
@@ -128,20 +135,17 @@ def _fingerprint(cart: CartOut, address: str) -> str:
 
 def _confirm(s, user: User, cart: CartOut, constraints: dict, stage: int) -> Confirmation:
     now = time.time()
-    # Only the newest preview is live, so an old "yes" can never refer to a different cart.
-    s.execute(
-        update(Confirmation).where(
-            Confirmation.user_id == user.id, Confirmation.consumed_at.is_(None), Confirmation.expires_at > now
-        ).values(expires_at=now)
-    )
-    row = Confirmation(
+    new = dict(
         id=f"cnf_{secrets.token_urlsafe(24)}", user_id=user.id, fingerprint=_fingerprint(cart, user.address),
         constraints=constraints, total=cart.total, stage=stage, created_at=now,
         expires_at=now + settings.confirmation_ttl_s,
     )
-    s.add(row)
-    s.flush()
-    return row
+    # Only the newest preview is live, so an old "yes" can never refer to a different cart. One statement does both.
+    older = update(Confirmation).where(
+        Confirmation.user_id == user.id, Confirmation.consumed_at.is_(None), Confirmation.expires_at > now
+    ).values(expires_at=now).returning(Confirmation.id).cte("older")
+    s.execute(insert(Confirmation).values(**new).add_cte(older))
+    return Confirmation(**new)
 
 
 def _validated_cart(cart: Cart, user: User, constraints: dict) -> CartOut:
@@ -178,7 +182,7 @@ def preview(user: User, *, max_total: int | None = None, max_eta_minutes: int | 
     constraints = {"max_total": max_total, "max_eta_minutes": max_eta_minutes, "diet": diet,
                    "exclude_allergens": exclude_allergens or []}
     with write() as s:
-        cart, user = _lock_cart(s, user.id), s.get(User, user.id)
+        cart, user = _lock(s, user.id)
         out = _validated_cart(cart, user, constraints)
         row = _confirm(s, user, out, constraints, stage=1)
         twice, over = _needs_second_yes(out.total, user), out.total > user.budget
@@ -201,7 +205,7 @@ def place(user: User, confirmation_id: str) -> OrderOut:
     """Turn a confirmation into an order, exactly once."""
     second_ask = None
     with write() as s:
-        cart, user = _lock_cart(s, user.id), s.get(User, user.id)
+        cart, user = _lock(s, user.id)
         row = s.get(Confirmation, confirmation_id.strip()[:48])
         now = time.time()
         # Someone else's id gets the same answer as a made-up one.

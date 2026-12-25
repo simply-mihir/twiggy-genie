@@ -788,7 +788,7 @@ def test_the_wish_changes_with_what_is_said():
     assert not say("masala dosa")["plain"]  # and that holds for the rest of the order
 
 
-@pytest.mark.parametrize("text", ["something light, I had a long day", "masala dosa, no peanuts", "why is masala dosa so famous?", "dosa but not masala",
+@pytest.mark.parametrize("text", ["something light, I had a long day", "masala dosa, peanuts and I are not friends", "why is masala dosa so famous?", "dosa but not masala",
                                   "surprise me", "nuts make my throat swell, dosa please", "dosa from Chaat Hub"])
 def test_anything_less_plain_goes_to_the_model(fake_llm, monkeypatch, text):
     monkeypatch.setitem(vars(settings), "llm_always", False)

@@ -164,8 +164,12 @@ def dish_names() -> list[str]:
 
 
 def restaurant_names() -> frozenset[str]:
-    with read() as s:
-        return frozenset(n.lower() for n in s.scalars(select(Restaurant.name)))
+    return _names_in(int(time.monotonic() // _MENUS_KEPT_S))
+
+
+@functools.lru_cache(1)
+def _names_in(hour: int) -> frozenset[str]:
+    return frozenset(p.name.lower() for p in _load(hour)[0].values())
 
 
 def is_food_word(word: str) -> bool:

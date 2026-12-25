@@ -10,7 +10,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
 from ..config import AREAS, CITIES, CITY_ALIASES, settings
-from ..db import Cart, Token, User, read, write
+from ..db import Cart, Token, User, once, read, write
 from ..errors import TwiggyError
 from ..geo import distance_km
 from ..guardrails import ALLERGENS, implied_by_diet, normalize_allergens, normalize_diet
@@ -123,13 +123,22 @@ def create_eval_user(profile: dict) -> str:
         return issue(s, user.id, "eval", settings.eval_token_hours * 3600)
 
 
-_turns: dict[str, tuple[User, Token, float]] = {}
+_turns: dict[str, tuple[User, Token, float, bool]] = {}
 
 
-def remember(raw: str, user: User, seconds: float = 30) -> None:
+def for_this_turn(user: User) -> str:
+    """A token for one message, for the MCP server in this same process. It never leaves memory, so it is never written down."""
+    raw = f"twg_genie_{secrets.token_urlsafe(32)}"
+    remember(raw, user, stored=False)
+    return raw
+
+
+def remember(raw: str, user: User, seconds: float = 30, stored: bool = True) -> None:
     """Genie has just loaded this user and made this token for one message: its tool calls need not look both up again.
     Kept short, and only for looking around. Adding, previewing and placing read the user afresh, so a new allergy counts at once."""
-    _turns[_digest(raw)] = user, Token(user_id=user.id, kind="genie", expires_at=time.time() + 600), time.monotonic() + seconds
+    for old in [k for k, v in list(_turns.items()) if v[1].expires_at < time.time()]:  # left by a turn that never ended
+        _turns.pop(old, None)
+    _turns[_digest(raw)] = user, Token(user_id=user.id, kind="genie", expires_at=time.time() + 600), time.monotonic() + seconds, stored
 
 
 def authenticate(raw: str | None, kinds: tuple[str, ...]) -> tuple[User, Token] | None:
@@ -137,6 +146,12 @@ def authenticate(raw: str | None, kinds: tuple[str, ...]) -> tuple[User, Token] 
         return None
     if (known := _turns.get(_digest(raw))) and known[1].kind in kinds and time.monotonic() < known[2]:
         return known[0], known[1]
+    if known and not known[3]:  # no table has this one
+        if known[1].kind not in kinds or known[1].expires_at < time.time():
+            return None
+        with read() as s:
+            user = s.get(User, known[1].user_id)
+        return (user, known[1]) if user else None
     with read() as s:
         row = s.execute(
             select(User, Token).join(Token, Token.user_id == User.id).where(Token.hash == _digest(raw))
@@ -146,15 +161,11 @@ def authenticate(raw: str | None, kinds: tuple[str, ...]) -> tuple[User, Token] 
     return row[0], row[1]
 
 
-def revoke(raw: str, s=None) -> None:
-    """In the caller's transaction, if it has one."""
-    _turns.pop(_digest(raw), None)
-    gone = delete(Token).where(Token.hash == _digest(raw))
-    if s:
-        s.execute(gone)
-        return
-    with write() as s:
-        s.execute(gone)
+def revoke(raw: str) -> None:
+    known = _turns.pop(_digest(raw), None)
+    if known is None or known[3]:
+        with once() as s:
+            s.execute(delete(Token).where(Token.hash == _digest(raw)))
 
 
 def list_mcp_tokens(user_id: str) -> list[dict]:

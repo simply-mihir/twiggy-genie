@@ -387,10 +387,11 @@ def test_what_may_be_an_allergy_is_asked_and_not_guessed(auto):
 
 def test_a_story_about_last_time_is_not_the_past_orders(auto):
     c = Chat("auto", city="Delhi")
-    d = next(d for d, _ in dishes(c) if "dairy" not in d["allergens"])
-    auto["script"] = [f"PICK {d['id']} x1 | well rated"]
-    c.say("last time paneer landed me in the ER. what's good?")
-    assert [i["dish_id"] for i in c.cart["items"]] == [d["id"]] and len(auto["seen"]) == 1
+    reply = c.say("last time paneer landed me in the ER. what's good?")
+    assert "haven't ordered" not in reply and "Shall I go with the first one?" in reply and "aneer" not in reply
+    c.say("yes")
+    has = {d["id"]: d["allergens"] for d, _ in dishes(c)} | {d["id"]: d["allergens"] for d in json.loads((ROOT / "data/dishes.json").read_text())}
+    assert c.cart["items"] and all("dairy" not in has[i["dish_id"]] for i in c.cart["items"])
 
 
 @pytest.mark.parametrize("shape", ["{id} {name} is mild.", "{name} {id} is mild.", "{name} ({id}) is mild.", "{id}: {name} is mild.", "{id} is mild."])
@@ -698,7 +699,7 @@ def test_the_word_limit_is_not_said_back(answer):
 
 @pytest.mark.parametrize("text, want", [
     ("2 chicken biryani 1 mutton biryani", [(2, {"chicken", "biryani"}), (1, {"mutton", "biryani"})]), ("one dosa two idli and 3 vada", [(1, {"dosa"}), (2, {"idli"}), (3, {"vada"})]),
-    ("2 chicken 65", [(2, {"chicken"})])])
+    ("2 chicken 65", [(2, {"chicken", "65"})])])
 def test_a_number_before_each_dish_separates_them(text, want):
     assert [(d.quantity, set(d.words)) for d in understand.split_dishes(understand.read(text))] == want
 

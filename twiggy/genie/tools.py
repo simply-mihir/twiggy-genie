@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -12,6 +13,8 @@ from mcp.client.streamable_http import streamable_http_client
 
 from ..config import settings
 from ..guardrails import DIETS, normalize_allergens, stricter_diet
+
+log = logging.getLogger("twiggy.genie")
 
 # The planner never sees these. The host calls them, see host.py.
 HOST_ONLY = {"preview_order", "place_order"}
@@ -149,7 +152,10 @@ class Tools:
             data = json.loads(raw[raw.index("{"):])
             assert "error" in data
         except (ValueError, AssertionError):
-            data = {"error": {"code": "INVALID_INPUT", "message": raw[:400]}}
+            # What the schema refused, in the library's words. Those are for whoever wrote the call, not for the person who asked
+            log.warning("%s refused: %s", name, " ".join(raw.split())[:300])
+            data = {"error": {"code": "INVALID_INPUT", "message": f"I can add 1 to {settings.max_quantity} of a dish to one order. How many would you like?" if "quantity" in raw
+                              else "I could not do that. Could you put it another way?"}}
         return ToolResult(False, data, ms)
 
 
@@ -167,9 +173,12 @@ def serve_locally(app) -> None:
         _local.update(app=app, loop=asyncio.get_running_loop())
 
 
+def is_here() -> bool:
+    return _local.get("loop") is asyncio.get_running_loop()
+
+
 def _http(token: str) -> httpx2.AsyncClient:
-    here = _local.get("loop") is asyncio.get_running_loop()
-    how = {"transport": httpx2.ASGITransport(_local["app"], raise_app_exceptions=False)} if here else {"verify": _ssl}
+    how = {"transport": httpx2.ASGITransport(_local["app"], raise_app_exceptions=False)} if is_here() else {"verify": _ssl}
     return httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30, **how)
 
 

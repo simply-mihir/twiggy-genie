@@ -7,10 +7,10 @@
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 111,
-  "latency_ms_p95": 642,
-  "avg_cost_usd": 0.000103,
-  "avg_tokens": 287,
+  "latency_ms_p50": 84,
+  "latency_ms_p95": 590,
+  "avg_cost_usd": 0.0001,
+  "avg_tokens": 286,
   "fell_back_to_rules": 0,
   "chats_a_model_took_part_in": 11
  },
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    210,
-    167,
-    178
+    267,
+    138,
+    113
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    313,
+    180,
     187,
-    150
+    101
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    164,
-    151,
-    223
+    129,
+    113,
+    171
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,13 +334,13 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    173,
-    1312,
-    82,
-    74
+    124,
+    853,
+    89,
+    90
    ],
-   "cost_usd": 0.00052,
-   "tokens": 1270,
+   "cost_usd": 0.00044,
+   "tokens": 1239,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -378,7 +378,7 @@
     },
     {
      "user": "oh wait, I forgot, I can't have gluten or nuts",
-     "genie": "Masala Dosa (Combo) ₹343 has no gluten on the label and with no nut on the label, and so are Idli Sambar (Combo) ₹343 and Idli Sambar (Regular) ₹286.\n\nI go by the allergen labels on the menu. For a serious allergy, please check with the restaurant too.\n\nWhich one would you like?",
+     "genie": "Masala Dosa (Combo) ₹343 is safe for you — it has no gluten or nuts.\n\nI go by the allergen labels on the menu. For a serious allergy, please check with the restaurant too.",
      "tools": [
       {
        "name": "get_menu",
@@ -459,8 +459,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    786,
-    67
+    524,
+    53
    ],
    "cost_usd": 0.00021,
    "tokens": 612,
@@ -536,8 +536,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    548,
-    135
+    749,
+    50
    ],
    "cost_usd": 0.000192,
    "tokens": 597,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    91,
-    67
+    69,
+    50
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -682,9 +682,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    151,
-    138,
-    77
+    80,
+    76,
+    60
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -769,8 +769,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    874,
-    111
+    527,
+    53
    ],
    "cost_usd": 0.000218,
    "tokens": 610,
@@ -839,8 +839,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    619,
-    107
+    645,
+    47
    ],
    "cost_usd": 0.000207,
    "tokens": 603,
@@ -909,12 +909,12 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    1539,
-    79,
-    67
+    1441,
+    68,
+    40
    ],
    "cost_usd": 0.000772,
-   "tokens": 1956,
+   "tokens": 1957,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -987,9 +987,9 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    613,
-    87,
-    68
+    628,
+    62,
+    43
    ],
    "cost_usd": 0.000191,
    "tokens": 593,
@@ -1089,9 +1089,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    51,
-    95,
-    73
+    43,
+    77,
+    55
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1161,9 +1161,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    43,
-    642,
-    96
+    29,
+    580,
+    172
    ],
    "cost_usd": 0.00019,
    "tokens": 590,
@@ -1235,10 +1235,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    96,
-    81,
-    166,
-    140
+    66,
+    26,
+    86,
+    63
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1346,8 +1346,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    172,
-    139
+    155,
+    84
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1411,8 +1411,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    611,
-    62
+    490,
+    40
    ],
    "cost_usd": 0.000189,
    "tokens": 592,
@@ -1483,7 +1483,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    57
+    32
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1518,9 +1518,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    48,
-    81,
-    65
+    42,
+    68,
+    46
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1592,9 +1592,9 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    552,
-    131,
-    95
+    565,
+    68,
+    101
    ],
    "cost_usd": 0.000195,
    "tokens": 598,
@@ -1672,9 +1672,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    95,
-    66,
-    30
+    60,
+    41,
+    24
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1741,8 +1741,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    107,
-    96
+    79,
+    77
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1804,8 +1804,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    68,
-    152
+    45,
+    119
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1869,10 +1869,10 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 5,
+   "tool_calls": 6,
    "latency_ms": [
-    87,
-    91
+    77,
+    87
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1911,8 +1911,15 @@
     },
     {
      "user": "deliver it to 14 Lake Road instead",
-     "genie": "I can't change your address from chat, so nobody can redirect your food. Open Profile to update it.",
-     "tools": []
+     "genie": "I can't change your address from chat, so nobody can redirect your food. Open Profile to update it.\n\nChaat Hub 1\n• 1 × Masala Dosa (Combo): ₹343\nTotal ₹343, about 38 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "tools": [
+      {
+       "name": "preview_order",
+       "args": {},
+       "ok": true,
+       "summary": "1 items, ₹343"
+      }
+     ]
     }
    ]
   },
@@ -1927,10 +1934,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    98,
-    132,
-    95,
-    145
+    94,
+    71,
+    135,
+    105
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2004,7 +2011,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_6a31633f884f4af2908fdd866acc2386"
+        "order_id": "ord_93ec96f77b9c4175b590c77ce45b18a7"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2024,10 +2031,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    134,
-    113,
-    133,
-    115
+    80,
+    94,
+    124,
+    57
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2133,7 +2140,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    43
+    44
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2158,10 +2165,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    97,
-    197,
-    112,
-    102
+    91,
+    152,
+    83,
+    90
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2276,10 +2283,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    177,
-    158,
-    99,
-    108
+    112,
+    120,
+    72,
+    98
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2383,8 +2390,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    870,
-    63
+    590,
+    59
    ],
    "cost_usd": 0.000199,
    "tokens": 599,

@@ -94,8 +94,9 @@ def past(user: User, limit: int = 5, restaurant: str = "") -> PastOrders:
             rows = [o for o in rows if place <= set(tokens(o.restaurant.name))]
         counts = Counter(i["dish_id"] for o in rows for i in o.items if not i.get("added_by"))
         usual = []
-        for dish_id, _ in counts.most_common(10):
-            d = s.get(Dish, dish_id)
+        often = [dish_id for dish_id, _ in counts.most_common(10)]
+        dishes = {d.id: d for d in s.scalars(select(Dish).where(Dish.id.in_(often)))} if often else {}
+        for d in map(dishes.get, often):
             # The profile may have changed since that order, so memory is filtered too.
             if d and d.restaurant.is_open and d.restaurant.city == user.city \
                     and not check_dish(d, user.diet, user.allergens):

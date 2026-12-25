@@ -223,6 +223,13 @@ def read() -> Iterator[Session]:
 
 
 @contextmanager
+def once() -> Iterator[Session]:
+    """For a write that is a single statement. That is a transaction by itself, without two more trips to begin and commit it."""
+    with _Reader() as s:
+        yield s
+
+
+@contextmanager
 def write() -> Iterator[Session]:
     """A transaction: commits on success, rolls back on any exception."""
     with _Session() as s, s.begin():

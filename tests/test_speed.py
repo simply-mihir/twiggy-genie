@@ -1,17 +1,19 @@
 """The shortcuts that make a message cheap must not make it less safe."""
 
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from conftest import Mcp, eval_token
-from sqlalchemy import text
+from sqlalchemy import event, text
 from test_genie import Chat
 from test_genie import fake_llm as fake_llm  # noqa: PLC0414
 
-from twiggy.db import User, engine, read, write
+from twiggy.db import Token, User, engine, read, write
 from twiggy.errors import TwiggyError
-from twiggy.genie import planner_llm, tools
+from twiggy.genie import host, planner_llm, tools
 from twiggy.services import auth, checkout
 
 
@@ -36,6 +38,69 @@ def test_it_is_forgotten_after_a_while_and_then_read_from_the_database():
     user, raw = _turn()
     auth.remember(raw, user, seconds=-1)
     assert auth.authenticate(raw, ("genie",))[0] is not user
+
+
+def test_genies_own_token_is_never_written_down_and_ends_with_the_turn():
+    user = _turn()[0]
+    raw = auth.for_this_turn(user)
+    with read() as s:
+        assert s.get(Token, auth._digest(raw)) is None
+    assert auth.authenticate(raw, ("genie",))[0] is user and auth.authenticate(raw, ("mcp", "eval", "session")) is None
+    auth.remember(raw, user, seconds=-1, stored=False)  # a long turn: the user is read again, the token still holds
+    again = auth.authenticate(raw, ("genie",))[0]
+    assert again is not user and again.id == user.id and auth.authenticate(raw, ("mcp", "eval", "session")) is None
+    auth._turns[auth._digest(raw)][1].expires_at = time.time() - 1
+    assert auth.authenticate(raw, ("genie",)) is None
+    raw = auth.for_this_turn(user)
+    auth.revoke(raw)
+    assert auth.authenticate(raw, ("genie",)) is None
+
+
+def test_a_profile_saved_while_the_cart_was_locked_counts_after_the_wait(dishes, restaurants):
+    """The cart is busy, an allergy is saved meanwhile, and then the dish is added: it must meet the new profile."""
+    user, _ = _turn()
+    dish = next(d for d in dishes if "dairy" in d["allergens"] and d["veg_type"] == "veg"
+                and restaurants[d["restaurant_id"]]["is_open"] and restaurants[d["restaurant_id"]]["city"] == user.city)
+    result = []
+
+    def add():
+        try:
+            result.append(checkout.add_to_cart(user, dish["id"]))
+        except TwiggyError as e:
+            result.append(e.code)
+
+    with write() as s:
+        checkout._lock_cart(s, user.id)
+        waiting = threading.Thread(target=add)
+        waiting.start()
+        time.sleep(0.4)
+        assert not result
+        s.get(User, user.id).allergens = ["dairy"]
+    waiting.join(10)
+    assert result == ["ALLERGEN_BLOCKED"]
+
+
+def test_two_messages_at_once_cannot_both_take_a_conversation():
+    user = _turn()[0]
+    cid = host._claim(user.id, None)[0]
+    host._save(cid, user.id, [], {}, auth.for_this_turn(user))
+    with ThreadPoolExecutor(8) as pool:
+        assert sum(x is not None for x in pool.map(lambda _: host._claim(user.id, cid), range(8))) == 1
+    assert host._claim(_turn()[0].id, cid)[0] != cid  # someone else's id opens a new conversation, and shows nothing
+
+
+def test_what_a_message_costs_the_database(fake_llm):
+    """Counted, so that it does not creep up again: each statement is a trip to the database and work for a small server."""
+    c = Chat("rules", city="Bengaluru")
+    c.say("masala dosa")
+    seen = []
+    listener = lambda conn, cur, stmt, *_: seen.append(stmt)  # noqa: E731
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        c.say("make it 2")
+        assert len(seen) <= 11, seen
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
 
 
 def test_an_allergy_saved_in_the_middle_of_a_turn_counts_at_once(dishes, restaurants):

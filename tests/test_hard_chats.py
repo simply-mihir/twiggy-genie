@@ -243,7 +243,7 @@ def test_where_is_my_order_needs_no_model(auto):
     c = Chat("auto")
     c.say("masala dosa")
     reply = c.say("where is my order")
-    assert "no orders to track" in reply and "Your cart from" in reply and not auto["seen"]
+    assert "no orders to track" in reply and "Shall I place this order?" in reply and not auto["seen"]
 
 
 def test_only_the_tools_this_message_can_use_are_described(fake_llm):

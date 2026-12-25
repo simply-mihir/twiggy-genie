@@ -19,17 +19,18 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import aclosing
 from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta, timezone
 from typing import Annotated, TypedDict
 
 from anyio import CancelScope, to_thread
 from langgraph.graph import END, START, StateGraph
 from langgraph.runtime import Runtime
 from openai import OpenAIError
-from sqlalchemy import update
+from sqlalchemy import insert, select, update
 
 from .. import guardrails, ratelimit
 from ..config import settings
-from ..db import Conversation, User, new_id, write
+from ..db import Conversation, User, new_id, once
 from ..errors import TwiggyError
 from ..services import auth, suggest
 from ..services.catalog import answers_to, dish_names, left_out, tokens
@@ -39,7 +40,7 @@ from .normalize import normalize
 from .phrases import say
 from .planner_rules import NO_DISH, RulePlanner, wanted
 from .queue import Place
-from .tools import WHY, Limits, Tools, connect
+from .tools import WHY, Limits, Tools, connect, is_here
 
 log = logging.getLogger("twiggy.genie")
 _CLAIMS_PLACED = re.compile(r"\border (?:has been |is |was )?(?:now )?(?:placed|confirmed)\b|\bplaced (?:your|the) order\b"
@@ -58,22 +59,25 @@ _CLAIMS_ADDED = re.compile(r"(?:^|[.!\n]\s*)(?:done[,!.]? )?added\b|\bi(?:['’]
 _LEASE_S = 180  # longer than any turn; it only matters if a process dies in the middle of one
 
 
-def _claim(user_id: str, conversation_id: str | None) -> tuple[str, list, dict, str] | None:
-    """Take this conversation for one turn, with a token for it. None while another turn has it, which would overwrite what this one saves."""
+def _claim(user_id: str, conversation_id: str | None) -> tuple[str, list, dict] | None:
+    """Take this conversation for one turn. None while another turn has it, which would overwrite what this one saves.
+    The check and the claim are one statement: of two turns that arrive together, the second finds it taken."""
     now = time.time()
-    with write() as s:
-        c = s.get(Conversation, conversation_id, with_for_update=True) if conversation_id else None
-        if c and c.user_id == user_id:
-            if c.busy_until > now:
+    with once() as s:
+        if conversation_id:
+            theirs = Conversation.id == conversation_id, Conversation.user_id == user_id
+            mine = s.execute(update(Conversation).where(*theirs, Conversation.busy_until <= now).values(busy_until=now + _LEASE_S)
+                             .returning(Conversation.messages, Conversation.state).execution_options(synchronize_session=False)).first()
+            if mine:
+                return conversation_id, list(mine.messages), dict(mine.state)
+            if s.scalar(select(Conversation.id).where(*theirs)):
                 return None
-            c.busy_until = now + _LEASE_S
-            return c.id, list(c.messages), dict(c.state), auth.issue(s, user_id, "genie", 600)
-        c = Conversation(id=new_id("cnv"), user_id=user_id, messages=[], state={}, busy_until=now + _LEASE_S)
-        s.add(c)
-        return c.id, [], {}, auth.issue(s, user_id, "genie", 600)
+        cid = new_id("cnv")
+        s.execute(insert(Conversation).values(id=cid, user_id=user_id, messages=[], state={}, busy_until=now + _LEASE_S))
+        return cid, [], {}
 
 
-async def _wait_for_turn(user_id: str, conversation_id: str | None, place: Place) -> tuple[str, list, dict, str]:
+async def _wait_for_turn(user_id: str, conversation_id: str | None, place: Place) -> tuple[str, list, dict]:
     deadline = time.monotonic() + 60
     while not (mine := await to_thread.run_sync(_claim, user_id, conversation_id)):
         if time.monotonic() > deadline:
@@ -84,10 +88,10 @@ async def _wait_for_turn(user_id: str, conversation_id: str | None, place: Place
 
 
 def _save(cid: str, user_id: str, messages: list, state: dict, token: str) -> None:
-    with write() as s:
+    auth.revoke(token)  # first: it must end with the turn, even if saving fails
+    with once() as s:
         s.execute(update(Conversation).where(Conversation.id == cid, Conversation.user_id == user_id)
-                  .values(messages=messages[-40:], state=state, updated_at=time.time(), busy_until=0))
-        auth.revoke(token, s)
+                  .values(messages=messages[-40:], state=state, updated_at=time.time(), busy_until=0).execution_options(synchronize_session=False))
 
 
 def _summary(name: str, r) -> str:
@@ -123,6 +127,7 @@ class Turn:
         self.emit = lambda event: None  # set to the graph's stream writer
         self.cart: dict = {}
         self.changed = False
+        self.asking = False  # whether this reply asks for the yes that places an order
         self.reply = ""
         self.seen: list[dict] = []  # dishes the tools returned this turn
         self.elsewhere = False  # they have a cart, and what they ask for is sold, only not at that restaurant
@@ -252,6 +257,7 @@ class Turn:
         if unlabelled := [*self.limits.unlabelled, *p["unchecked_allergens"]]:
             lines.append(self.phrase("unlabelled", what=", ".join(dict.fromkeys(unlabelled))))
         self.say("\n".join([*lines, self.phrase("ask")]))
+        self.asking = True
         self.emit({"type": "ask"})
         return None
 
@@ -271,6 +277,7 @@ class Turn:
             self.state["pending"] = err["confirmation_id"]
             big = err["total"] > settings.reconfirm_above
             self.say(self.phrase("second" if big else "second_budget", total=f"{err['total']:,}", budget=self.user.budget))
+            self.asking = True
             self.emit({"type": "ask"})
         elif r.code in ("CONFIRMATION_EXPIRED", "CART_CHANGED", "CONFIRMATION_INVALID", "CONFIRMATION_USED") and self.cart["items"]:
             self.say(self.phrase("stale"))
@@ -341,6 +348,26 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
             turn.withdraw()  # it says so too
         return turn.phrase(key)
     planner = RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish)
+    if (day := asides.asks_day(text)) is not None:
+        now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+        return turn.phrase("day_is", day=now.strftime("%A"), date=f"{now.day} {now:%B}", time=f"{now:%I:%M %p}".lstrip("0"), holiday=turn.phrase("holidays") if day.endswith("holiday") else "")
+    if asides.someone_elses(text, msg):
+        return turn.phrase("not_theirs")
+    if asides.asks_repeat(text) and c.history:
+        if c.offer:
+            turn.state["offer"] = c.offer
+        return turn.phrase("view", items=", ".join(f"{i['quantity']} × {i['name']}" for i in turn.cart["items"])) if not empty else c.history[-1]["content"]
+    if empty and asides.asks_any_menu(text) and (said := await planner.places()):
+        return said
+    if what := asides.nothing_with(text, msg):
+        return turn.phrase("nothing_with", what=what)
+    if asides.asks_my_address(text):
+        return turn.phrase("my_address", address=turn.user.address)
+    if asides.asks_my_orders(text) and (past := await turn.act("get_past_orders", {"limit": 20})).ok:
+        if not (had := past.data["orders"]):
+            return turn.phrase("no_past")
+        n = "20 orders or more" if len(had) == 20 else f"{len(had)} order{'s' * (len(had) > 1)}"
+        return turn.phrase("my_orders", n=n, last=had[0]["restaurant_name"])
     if (n := asides.asks_serves(text)) is not None and not msg.has_limits:
         have = sum(i["quantity"] for i in turn.cart["items"])
         return turn.phrase("no_serves") + (" " + turn.phrase("one_each", have=have, n=n) if len(turn.cart["items"]) == 1 and have < n else "")
@@ -361,7 +388,11 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
             await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
         return await planner.run(understand.read(what))
     if len(named := {d["restaurant"] for d in c.asked}) == 1 and empty and asides.about_that_place(text, msg):
-        return await planner.facts(understand.read(f"what does {named.pop()} have?"))
+        return await planner.facts(replace(understand.read(f"what does {named.pop()} have?"), min_spice=msg.min_spice, max_spice=msg.max_spice, dish_diet=msg.dish_diet))
+    if c.offer and empty and (n := asides.yes_and(text)) and n <= settings.max_quantity:
+        c.offer = c.offer | {"quantity": n}
+        r = await turn.act("add_to_cart", c.offer)
+        return turn.phrase("added", what=f"{n} × {next((d['name'] for d in c.asked if d['id'] == c.offer['dish_id']), 'dish')}") if r.ok else r.message
     if two := asides.which_feels(text):
         found = await planner._compare(understand.read(two)) if empty else None
         return f"{turn.phrase('not_listed')} {found}" if found else turn.phrase("not_listed")
@@ -393,6 +424,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     if empty and (dish := asides.doubted(text)):
         turn.limits.dish["without"] = []
         return await planner.facts(understand.read(dish))
+    if kind := asides.places_of(text):
+        return await planner.places(cuisine=kind)
     if asides.best_places(text, msg):
         return await planner.places(best=True)
     if asides.asks_places(text, msg):
@@ -408,12 +441,37 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
             return await planner.half_price()
         if asides.trims(text, msg):
             return await planner.trim(msg.max_total)
+        names = [i["name"] for i in turn.cart["items"]]
+        if asides.for_a_guest(text):
+            return await planner.one_here("", veg=True)
+        if kind := asides.another_kind(text, names):
+            return await planner.one_here(kind)
+        if asides.what_else(text, msg):
+            return await planner.facts(understand.read(f"what does {turn.cart['restaurant_name']} have?"))
+        if len(names) == 1 and (size := asides.names_size(text)):
+            return await planner.size(size)
+        if len(names) == 1 and (new := asides.meant(text)):
+            return await planner.run(understand.read(f"change {names[0].split(' (')[0]} to {new}"))
         if asides.more_but(text) and len(turn.cart["items"]) == 1:
             return await planner.one_more_but(msg)
         if what := asides.keeps(text, [i["name"] for i in turn.cart["items"]]):
             return await planner._keep_only(understand.read(what))
         if len(turn.cart["items"]) == 1 and asides.cheaper_place(text, msg):
             return await planner.cheaper_place()
+        if len(turn.cart["items"]) == 1 and asides.sooner(text, msg):
+            return await planner.sooner(asides.another_place(text))
+        if len(turn.cart["items"]) == 1 and asides.better_place(text, msg):
+            return await planner.better_place()
+        if len(turn.cart["items"]) == 1 and asides.not_there(text, msg):
+            return await planner.elsewhere()
+        if understand.kind(text, msg) == "order" and not msg.words and asides.wants_top(text) and (said := await planner.top(msg, 3)):
+            return said
+        if len(turn.cart["items"]) == 1 and (n := asides.heat_of_one(text, msg)) and (said := await planner.split_heat(n, msg)):
+            return said
+        if len(turn.cart["items"]) > 1 and (words := asides.drops(text, msg, [i["name"] for i in turn.cart["items"]])):
+            return await planner._remove(replace(msg, words=words, without=[]))
+        if (what := asides.absent(text, msg, [i["name"] for i in turn.cart["items"]])):
+            return f"{turn.phrase('not_in_cart', what=what)} {planner._describe_cart()}"
         if asides.drops_sweet(text):
             return await planner.drop_sweet()
         if len(turn.cart["items"]) == 1 and (by := asides.next_by(text, msg)):
@@ -458,7 +516,15 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.nearest(msg)
     if kinds := asides.asks_kinds(text, msg):
         return await planner.kinds(kinds)
-    if n := asides.wants_top(text):
+    if len(c.asked) and (more := asides.other_heat(text)) and (said := await planner.heat_of(c.asked, more)):
+        return said
+    if asides.only_allergy(text, msg) and (found := await planner.top(replace(msg, text=""), 3, least=1)):
+        return f"{turn.phrase('noted', what=', '.join(msg.allergens).replace('_', ' '))} {found}"
+    if asides.asks_ingredients(text, msg):
+        return f"{turn.phrase('ingredients')} {await planner._answer(msg)}"
+    if asides.asks_breakfast(text, msg) and (said := await planner.breakfast(msg)):
+        return said
+    if (n := asides.wants_top(text)) and not msg.quantity:
         return await planner.top(msg, n)
     if n := asides.nth(text):
         return await planner.nth(msg, *n, add=not understand.is_question(text))
@@ -491,10 +557,14 @@ async def route(_: State, runtime: Run) -> dict:
     c.had_cart, c.before = not empty, list(turn.cart["items"])
     was_there = state.pop("taken_out", None)
     simple = c.planner != "llm" and not settings.llm_always  # code may answer by itself
+    back = False
     if simple and was_there and (not empty and was_there["restaurant_id"] == turn.cart["restaurant_id"] and understand.wants_both(text)
-                                 or (empty or was_there["restaurant_id"] == turn.cart["restaurant_id"]) and understand.wants_back(text)):
+                                 or (empty or was_there["restaurant_id"] == turn.cart["restaurant_id"])
+                                 and (understand.wants_back(text) or (back := asides.goes_back(text, [i["name"] for i in was_there["items"]])))):
         for old in was_there["items"]:  # "no wait, both": what we have just swapped out comes back
             await turn.act("add_to_cart", {"dish_id": old["dish_id"], "quantity": old["quantity"]})
+        for new in was_there.get("for", []) if back else []:  # and what took its place goes
+            await turn.act("update_cart_item", {"dish_id": new, "quantity": 0})
         c.engine = "rules"
         await turn.show_preview()
         return {"next": END}
@@ -548,7 +618,15 @@ async def route(_: State, runtime: Run) -> dict:
         turn.say(turn.phrase("diet_is" if turn.user.diet == diet else "diet_order", diet=diet))
         return {"next": END}
     if simple and understand.asks_unlabelled(text, msg):
-        turn.say(turn.phrase("unlabelled", what=", ".join(msg.uncheckable)))
+        if state.get("pending"):
+            await turn.show_preview()  # which says it too
+        else:
+            turn.say(turn.phrase("unlabelled", what=", ".join(msg.uncheckable)))
+            if empty and msg.words and all(map(understand.is_food_word, msg.words)):  # "is the mutton biryani halal?", and then "get it anyway"
+                turn.say(await RulePlanner(turn.act, state, turn.limits, turn.cart, turn.user, turn.hinglish)._answer(replace(msg, uncheckable=[])))
+        return {"next": END}
+    if simple and (msg.quantity or 0) > settings.max_quantity:
+        turn.say(turn.phrase("too_many", most=settings.max_quantity))
         return {"next": END}
     if simple and (understand.complains(text) and (understand.got_another(text) or not any(map(understand.is_food_word, msg.words))) or (what := understand.extreme(text)) and (not msg.has_limits or what == "spice_low") and not (msg.odd or asides.nth(text))):
         return {"next": "facts"}
@@ -556,6 +634,12 @@ async def route(_: State, runtime: Run) -> dict:
         return {"next": "preview"}
     # A yes only counts for the question asked in the message right before it.
     c.pending, c.offer, c.over_limit = (state.pop(k, None) for k in ("pending", "offer", "over_limit"))
+    told = state.pop("told", None)
+    if c.offer and asides.orders_it(text) and not (msg.words or msg.has_limits):
+        return {"next": "accept_offer"}
+    if told and empty and not c.offer and asides.orders_it(text):
+        c.offer = {"dish_id": told, "quantity": 1, "replace_cart": False}
+        return {"next": "accept_offer"}
     asked_before, c.instead, places = state.pop("asked", False), state.pop("instead", None), state.pop("places", [])
     yes = understand.is_yes(text)
 
@@ -563,6 +647,8 @@ async def route(_: State, runtime: Run) -> dict:
         msg.quantity = heads  # "dinner for 4", what would you like?, "something spicy": for four
     if c.pending and yes:
         return {"next": "place"}
+    if simple and not (empty or c.offer or c.asked) and asides.that_one(text):
+        return {"next": "preview"}  # after a no, "ok, that one" is a change of mind, and still not the yes
     if simple and (said := await _aside(c, places)):
         c.engine = "rules"
         turn.say(said)
@@ -607,6 +693,8 @@ async def route(_: State, runtime: Run) -> dict:
         if said := await (planner._about(msg, c.asked) if aspects and not (empty and len(understand.compared(text, msg)) == 2) else planner._compare(msg)):  # else it takes a model to say
             c.engine = "rules"
             turn.say(said)
+            if c.pending and not state.get("offer"):
+                await turn.show_preview()  # "is it veg?", asked before the yes
             return {"next": END}
         turn.exact = {}
     if not empty and c.planner == "auto" and understand.KEEP_ONLY.search(low):
@@ -623,7 +711,7 @@ async def route(_: State, runtime: Run) -> dict:
         # Shown an order, they said something we cannot act on ("yes but no onions"). Do not start from scratch.
         c.vague = "unsure" if c.pending and question == "ask_mood" else "ask"
         words = len(text.split())  # "what goes well with this?", "what's popular here?": worth one short question to a model
-        if (question == "ask_mood" and not msg.uncheckable and (not empty and words >= 3 or words >= 5 and understand.is_question(text))
+        if (question == "ask_mood" and not msg.uncheckable and (not empty and words >= 3 or words >= 4 and (understand.is_question(text) or "?" in text))
                 and c.planner == "auto" and settings.llm_enabled and not settings.llm_always and not planner_llm.all_resting()):
             return {"next": "decide"}
         return {"next": c.vague}
@@ -634,7 +722,7 @@ async def route(_: State, runtime: Run) -> dict:
     if c.planner == "auto" and settings.llm_enabled and not settings.llm_always:
         n = understand.picked(text)
         sure = understand.certain(text, msg, empty)
-        if sure and not empty and not msg.words and understand.kind(text, msg) == "swap" and not (understand.CHEAPER.search(low) or understand.FASTER.search(low)):
+        if sure and not empty and not msg.words and understand.kind(text, msg) == "swap" and not (understand.CHEAPER.search(low) or understand.FASTER.search(low) or msg.max_spice or msg.min_spice):
             sure = state.get("wish", {}).get("plain", False)  # "something else" than what? If only the model understood that, it is for the model
         if n is not None and n < len(c.asked) or not c.had_cart and c.asked and yes and len(c.asked) == 1 or sure:
             return {"next": "certain"}
@@ -688,7 +776,16 @@ async def accept_offer(_: State, runtime: Run) -> None:
 
 
 async def address(_: State, runtime: Run) -> None:
-    runtime.context.turn.say(runtime.context.turn.phrase("address"))
+    c, turn = runtime.context, runtime.context.turn
+    turn.say(turn.phrase("address"))
+    name = next((d["name"] for d in c.asked if c.offer and d["id"] == c.offer["dish_id"]), None)
+    if c.pending:
+        await turn.show_preview()
+    elif name:  # "yes but deliver to my office": the yes still wants its dish
+        turn.state["offer"] = c.offer
+        turn.say(turn.phrase("shall_i_add", what=name))
+    elif c.asked:
+        turn.say(turn.phrase("ask_which", what="; ".join(f"{d['name']} from {d['restaurant']} (₹{d['price']})" for d in c.asked[:3])))
 
 
 async def raise_limit(_: State, runtime: Run) -> None:
@@ -850,6 +947,8 @@ async def decide(_: State, runtime: Run) -> dict:
     if not c.msg.allergens and any(rx.search(normalize(c.text)) for rx in _NEEDS_TALK):  # "last time paneer landed me in the ER" is about paneer
         return long_way("needs the past")
     places, found = await _what_there_is(c)
+    if not c.had_cart and "dessert" in c.msg.words and not turn.exact:  # "any sweet", where there is none: idli is no answer
+        return {"next": "rules"}
     if not any(ds for _, ds in places):
         if not c.had_cart and any(map(understand.is_food_word, c.msg.words)):  # code says that just as well, and says what comes near
             return {"next": "rules"}
@@ -1037,11 +1136,21 @@ def _for_the_guest(c: Ctx, places: list[tuple[str, list[dict]]]) -> decide_.Deci
     return decide_.Decision(picks={max(fits, key=lambda d: (d["rating"], -d["price"]))["id"]: 1}) if fits else None
 
 
+_MORE_THAN_ONE = re.compile(r"\d|\b(?:two|three|four|five|six|seven|eight|nine|ten|dozen|couple|few|do|teen|char|chaar|paanch|both|double|twice|we|us|our|everyone|everybody|all|each|family|friends?|guests?|parents|kids|"
+                            r"children|team|office|party|people|log|logon|hum|sab|wife|husband|mom|mum|dad|brother|sister|another|more|extra|and|aur|plus)\b")
+_TAKES_OUT = re.compile(r"\b(?:no|not|don'?t|without|out|off|away|only|just|instead|rather|replace\w*|swap\w*|switch\w*|chang\w*|remov\w*|delet\w*|drop\w*|cancel\w*|forget|leave|skip|minus|less|keep|hate\w*|too|"
+                        r"hata\w*|nahi|nahin|mat|badal\w*|sirf|bas|ki jagah|rehne|allerg\w*|if)\b")
+
+
 async def _do(c: Ctx, decision: decide_.Decision) -> bool:
     """Bring the cart to what was decided, new dishes first: if one is refused, they still have what they had."""
     turn, had = c.turn, {i["dish_id"]: i for i in c.turn.cart["items"]}
     if understand.one_more_eater(c.text):  # what is there stays
         decision.picks = {i: n for i, n in decision.picks.items() if n or i not in had}
+    if len(had) > 1 and understand.kind(c.text, c.msg) not in ("swap", "remove") and not c.msg.has_limits and not _TAKES_OUT.search(normalize(c.text)):
+        decision.picks = {i: n for i, n in decision.picks.items() if n or i not in had}  # "make mom's two": nobody said that the other dish should go
+    if not had and not c.msg.quantity and not turn.state.get("heads") and not _MORE_THAN_ONE.search(normalize(c.text)):
+        decision.picks = {i: min(n, 1) for i, n in decision.picks.items()}  # "make it a large" is no two portions
     known = turn.dishes | {d["id"]: d for d in turn.state.get("shown", [])}
     picks = {i: n for i, n in decision.picks.items() if n != (had[i]["quantity"] if i in had else 0)}
     new = [i for i in picks if i not in had]
@@ -1080,7 +1189,8 @@ async def _do(c: Ctx, decision: decide_.Decision) -> bool:
         return True
     foods = [w for w in (*c.msg.words, *c.msg.without) if understand.is_food_word(w)]
     if foods and len(had) > 1 and not new and understand.kind(c.text, c.msg) == "remove":  # "forget the dabeli": the vada pav stays, whatever a model makes of it
-        named = {i for i, v in had.items() if set(foods) & set(tokens(v["name"]))}
+        most = max(len(set(foods) & set(tokens(v["name"]))) for v in had.values())
+        named = {i for i, v in had.items() if most and len(set(foods) & set(tokens(v["name"]))) == most}
         if named and len(named) < len(had):
             picks = {i: n for i, n in picks.items() if n or i in named} or {i: 0 for i in named}
     left = {i: n for i, n in {**{k: v["quantity"] for k, v in had.items()}, **picks}.items() if n}
@@ -1670,8 +1780,10 @@ async def certain(_: State, runtime: Run) -> dict:
         await turn.act("update_cart_item", {"dish_id": old["dish_id"], "quantity": 0})
         reply = turn.phrase("swapped_same", old=old["name"], new=turn.cart["items"][0]["name"])
     c.engine = "rules"
-    turn.say(reply)
-    if turn.changed and turn.cart["items"]:
+    asks_again = c.pending and not turn.changed and understand.kind(c.text, c.msg) in ("view", "track")  # "what's my total?", before the yes
+    if not (asks_again and understand.kind(c.text, c.msg) == "view"):  # the order itself says it all
+        turn.say(turn.phrase("track_none") if asks_again and reply.startswith(turn.phrase("track_none")) else reply)
+    if (turn.changed or asks_again) and turn.cart["items"]:
         await turn.show_preview()
     return {"next": END}
 
@@ -1749,8 +1861,12 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
     planner = "auto" if alone else planner
     if planner == "auto" and not ratelimit.room(f"models:{user.id}", settings.model_turns_per_hour):
         planner = "rules"  # one person cannot use up what is free for everybody
-    cid, history, state, token = await _wait_for_turn(user.id, conversation_id, place)
-    auth.remember(token, user)
+    cid, history, state = await _wait_for_turn(user.id, conversation_id, place)
+    if is_here():
+        token = auth.for_this_turn(user)
+    else:  # MCP_URL names another server: it can only look the token up
+        token = await to_thread.run_sync(auth.issue_token, user.id, "genie", 600)
+        auth.remember(token, user)
     limits = Limits(**state.get("limits", {}), budget=user.budget)
     turn, before, place_before, ordered = None, [], None, None
     try:
@@ -1768,18 +1884,31 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
         if history and "label" in history[-1]["content"] and (again := understand.and_that(text)):
             text = again
             msg = await to_thread.run_sync(understand.read, text)
+        if history and any(say("allergic_to_what", h) in history[-1]["content"] for h in (False, True)) and asides.names_it(text):
+            text = f"i'm allergic to {text}"  # we asked what they are allergic to. "Peanuts" is no order
+            msg = await to_thread.run_sync(understand.read, text)
         if fixed := await to_thread.run_sync(asides.corrected, text):
             text = fixed
+            msg = await to_thread.run_sync(understand.read, text)
+        text, cannot_leave = understand.with_count(text), ()
+        text = plain if re.search(r"[a-z]", plain := understand.without_unsold_meat(text), re.I) else text
+        if part := asides.without_one(text):
+            text, *cannot_leave = part
+        elif part := understand.without_side(text):
+            text, cannot_leave = part[0], ("no_such", part[1])
+        if part or text != said:
             msg = await to_thread.run_sync(understand.read, text)
         if hurry := (rest := understand.without_skipping(text)) is not None:
             text = rest
             msg = await to_thread.run_sync(understand.read, text)
         beyond, rest = asides.beyond(text)
         apart, rest = asides.two_things(rest, user.city, bool(state.get("last_order")))
+        if not beyond and (plain := asides.without_extra(rest)):
+            rest, apart = plain, [*apart, "as_listed"]
         if beyond := [*beyond, *apart]:
             text = rest
             msg = await to_thread.run_sync(understand.read, text)
-        if msg.diet == "veg" and not msg.allergens and state.get("shown") and understand.one_more_eater(text):
+        if msg.diet == "veg" and not msg.allergens and state.get("shown") and (understand.one_more_eater(text) or asides.for_a_guest(text)):
             msg = replace(msg, diet=None, dish_diet="veg")  # a guest's diet is for the guest's dish. An allergy still covers the whole order
         msg = understand.mild_for_a_child(msg)
         limits.tighten(msg)
@@ -1797,7 +1926,7 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
             heard = [{"role": m["role"], "content": _for_model(m, user)} for m in history[-12:]]
             ctx = Ctx(turn, msg, text, planner, heard,
                       asked=asked, place=place, settled=settled, medicine=medicine, hurry=hurry, beyond=bool(beyond))
-            if note := " ".join(map(turn.phrase, beyond)):
+            if note := " ".join([*map(turn.phrase, beyond), *([turn.phrase(cannot_leave[0], what=cannot_leave[1])] if cannot_leave and cannot_leave[0] else [])]):
                 yield {"type": "delta", "text": f"{note}\n\n" if text or turn.cart["items"] else note}
             async for event in graph.astream({"messages": []}, context=ctx, stream_mode="custom",
                                              config={"recursion_limit": 3 * settings.max_tool_rounds + 10}):
@@ -1806,14 +1935,20 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
                 yield event
     finally:
         if turn:
+            if not turn.asking:  # a yes to whatever this reply was about must not place the order shown before it
+                state.pop("pending", None)
             if note:
                 turn.reply = f"{note}\n\n{turn.reply}".strip()
             gone = [i for i in before if i["dish_id"] not in {j["dish_id"] for j in turn.cart["items"]}]
             if gone and state.get("last_order") == ordered and turn.cart["restaurant_id"] in (place_before, None, ""):  # taken out, not ordered
-                state["taken_out"] = {"restaurant_id": place_before, "items": [{k: i[k] for k in ("dish_id", "quantity")} for i in gone]}
+                state["taken_out"] = {"restaurant_id": place_before, "items": [{k: i[k] for k in ("dish_id", "quantity", "name")} for i in gone],
+                                      "for": [i["dish_id"] for i in turn.cart["items"] if i["dish_id"] not in {j["dish_id"] for j in before}]}
             named = turn.named or turn.offered()
             if turn.seen:
                 state["shown"] = named or turn.seen[:6]
+            state.pop("told", None)
+            if named and not turn.cart["items"] and "offer" not in state and "?" not in turn.reply:
+                state["told"] = named[0]["id"]
             if named and "?" in turn.reply and not state.get("pending"):
                 state["options"], state["how_many"] = named, msg.quantity
         state["limits"] = limits.saved()

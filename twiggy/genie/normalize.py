@@ -119,7 +119,12 @@ def _numbers(text: str) -> str:
 # Chat spelling, and words people misspell so often that a rule must not depend on them.
 _CHAT = [(re.compile(rf"\b(?:{rx})(?![\w'])"), word) for rx, word in [
     (r"pl[sz]|plzz+|plse|pleas", "please"), (r"im", "i'm"), (r"ive", "i've"), (r"u", "you"), (r"ur", "your"), (r"n|nd", "and"), (r"(?:moo|cow)[ -]?juice", "milk"), (r"(?:anything |things |stuff )?with (?:gills|fins|scales)(?: (?:or|and) (?:gills|fins|scales))?", "fish"),
-    (r"(?:hen|chicken)'?s? (?:fruit|unhatched \w+)", "egg"), (r"shuddh", "shudh"), (r"aadha?|adha", "aadhe"), (r"thx|tnx|ty", "thanks"), (r"nah+h", "nah"), (r"abort", "cancel"), (r"stop (?:the |my )?order", "cancel order"),
+    (r"(?:hen|chicken)'?s? (?:fruit|unhatched \w+)", "egg"), (r"shuddh", "shudh"), (r"aadha?|adha", "aadhe"), (r"thx|tnx|ty", "thanks"), (r"(?<!['’])d(?= [a-z]{3})", "the"), (r"(?:of )?(?:whatever|which(?:ever)?) (?:is|comes)(?= (?:the )?(?:quickest|fastest|cheapest)\b)", "of the"), (r"ugh+|argh+|uff+|oof+", ""), (r"(?<=\d )(?:pieces?|pcs?|nos)", "plates"), (r"order (?:it )?for both(?: of us)?", "order for 2 people"), (r"wat", "what"), (r"thng|thing+", "thing"), (r"d(?= (?:best|fastest|cheapest|quickest|spiciest|same|thing|first|second|last))", "the"),
+    (r"ek ?dum(?! (?:biryani|aloo|ka\b))", "bahut"), (r"(bhel|pani|sev|dahi)puri", r"\1 puri"), (r"[vw]adapa[ov]", "vada pav"), (r"pa[ov]bhaji", "pav bhaji"), (r"chol[ea]bhatur[ea]", "chole bhature"),
+    (r"gulabjamuns?", "gulab jamun"), (r"(masala|mysore|rava)dosa", r"\1 dosa"), (r"(aloo|gobi)paratha", r"\1 paratha"), (r"(butter|chettinad)chicken", r"\1 chicken"), (r"(chicken|mutton|egg|veg|paneer)biryani", r"\1 biryani"),
+    (r"(lemon|jeera|fried)rice", r"\1 rice"), (r"(kadai|palak|shahi)paneer", r"\1 paneer"), (r"paneertikka", "paneer tikka"), (r"dalmakhani", "dal makhani"), (r"(?:gol ?gapp[ae]s?|puchkas?|phuchkas?)", "pani puri"),
+    (r"whatever (?:you (?:have|got|'ve got)|you've got|is there|there is|they have) (?:in|with|of)", "something with"), (r"nvm|nm|nvmd", "never mind"), (r"(?:lo+l+|lmao|rofl|ha(?:ha)+h?|he(?:he)+|xd)", ""),
+    (r"(?:half|not) as (?:spicy|hot)(?: as (?:that|this|it))?", "less spicy"), (r"nah+h", "nah"), (r"abort", "cancel"), (r"stop (?:the |my )?order", "cancel order"),
     (r"bho+t|bhu+t|bht|boho+t|bahot", "bahut"), (r"yr|yar", "yaar"), (r"kr", "kar"), (r"krdo|krdijiye", "kar do"), (r"k(?= (?:jagah|badle|andar|liye|bina|saath|sath))", "ke"),
     (r"qty|quantities", "quantity"), (r"gh?aa?s+[ -]?ph?(?:oo|uu|u|o)s+", "ghaas phoos"), (r"saa?v?w?an", "sawan"), (r"pheek[ai]|feeki", "feeka"),
     (r"(spicy|teekha|tikha|masaledar|kadak|chatpata) banana", "spicy bana"),  # Hinglish for "make it spicy"; no fruit involved
@@ -152,7 +157,24 @@ def _one_spelling(text: str) -> str:
     return re.sub(r"(?<![\w'])[a-z]{4,}(?![\w'])", lambda m: _BY_SOUND.get(_sound(m[0]), m[0]), text)
 
 
+_FOOD_SIGNS = {"🍕": "pizza", "🍔": "burger", "🍜": "noodles", "🍝": "pasta", "🍛": "curry", "🍗": "chicken", "🍤": "prawns", "🦐": "prawns", "🐟": "fish", "🦀": "crab", "🥗": "salad",
+               "🍰": "dessert", "🍨": "dessert", "🍮": "dessert", "🍚": "rice", "🌶": "spicy", "🥟": "momos", "🌯": "roll", "🥚": "egg"}
+# A dish told by what it is made of, by someone who has lost its name.
+_DESCRIBED = [(re.compile(rf"\b(?:(?:the|a|an|that|some) )?(?:(?:thing|dish|one|stuff) (?:with|of|made of) )?(?:the |some )?(?:{rx})\b"), dish) for rx, dish in [
+    (r"(?:chickpeas?|chana|chole|chickpea curry) (?:and|with|on) (?:the |a |some )?(?:(?:big|deep|puffy|puffed|fluffy) ?)*(?:fried|puffed|puffy)[ -]?(?:bread|puri|roti)|(?:fried|puffy|puffed) bread (?:and|with) (?:chickpeas?|chana|chole)", "chole bhature"),
+    (r"(?:steamed|soft|fluffy|white) (?:rice|white) cakes?(?: (?:and|with) (?:lentil soup|sambar))?", "idli"),
+    (r"(?:savou?ry |fried |crispy |lentil )+(?:donuts?|doughnuts?)", "medu vada"),
+    (r"(?:fried |spicy |mashed )*potato (?:patty|fritter|ball|dumpling)s? (?:in|inside) (?:a |the )?(?:bun|bread|pav)|indian burger", "vada pav"),
+    (r"(?:hollow |crispy |crunchy |little |small )+(?:balls?|puris?|shells?) (?:with|filled with) (?:the )?(?:spicy |tangy |mint |flavou?red )*water", "pani puri"),
+    (r"(?:mashed |spicy )+(?:veg|vegetables?|vegetable curry) (?:with|and|on) (?:the |a )?(?:buttery |buttered |soft |toasted )*(?:buns?|bread|pav)", "pav bhaji"),
+    (r"(?:fried |milk |sweet )+(?:balls?|dumplings?) in (?:the |a )?(?:sugar |sweet |rose )*syrup", "gulab jamun"),
+]]
 _THUMBS = {"👍": " yes ", "👌": " yes ", "✅": " yes ", "🆗": " ok ", "💯": " yes ", "👎": " no ", "❌": " no ", "🚫": " no "}
+
+
+_MEAT = re.compile(r"\b(?:chicken|mutton|fish|prawns?|crab|lamb|egg)\b")
+_BUT_VEG = re.compile(r"^(?:(?:i want|get me|give me|i'd like|can i get|order|a|the|some)[ ,]+)*(?:(?P<dish>(?:[a-z]+ ){0,2}(?:chicken|mutton|fish|prawns?|crab|lamb|egg)(?: [a-z]+){0,2}?),? (?:but (?:make it )?|in )(?:veg|vegetarian)(?: version| style)?"
+                      r"|(?:veg|vegetarian) (?:version|equivalent|alternative) (?:of|to|for) (?P<dish2>(?:[a-z]+ ){0,2}(?:chicken|mutton|fish|prawns?|crab|lamb|egg)(?: [a-z]+){0,2}))(?: please)?[ .!?]*$")
 
 
 @functools.lru_cache(2048)  # one turn asks for the same few texts some thirty times
@@ -163,6 +185,16 @@ def normalize(text: str) -> str:
     t = re.sub(r"\b(?:skip (?:all )?(?:the |your )?questions?|(?:with )?no questions?(?: asked)?|(?:don'?t|do not|stop) ask(?:ing)?(?: me)? (?:anything|(?:any |more |so many )*questions?))\b(?: and| just|,)*", " ", t)
     t = re.sub(r"\b(?:my )?(?:mom|mum|mommy|mummy|mother|maa|ma|grandma|nani|dadi)'?s? (?:cooking|home cooking|ke haath ka(?: khana)?)\b", "home food", t)
     t = re.sub(r"\bfrom the (?:sea|ocean)\b", "seafood", t)
+    t = re.sub(r"^(?:(?:haan|ok|okay|theek hai|acha|accha)[ ,]+)?(do|teen|char|chaar|paanch) (?:kar|bhej|de|laga|mangwa|mangva|daal) (?:do|de|dena|dijiye|dijiyega)[ .!]*$",
+               lambda m: f"make it {dict(do=2, teen=3, char=4, chaar=4, paanch=5)[m[1]]}", t)  # "do kar do" is two, not "do it"
+    if m := _BUT_VEG.search(t):  # "butter chicken but veg", "veg version of chicken biryani"
+        t = f"veg {re.sub(r'  +', ' ', _MEAT.sub(' ', m['dish'] or m['dish2'])).strip()}"
+    t = re.sub(r"^(?:hi+|he+y+|hello+|namaste|oye?|yo)[ ,]+(?:(?:bhai(?:ya|yya)?|yaar|bro|genie|dost|boss|there)[ ,]+)?(?=[a-z]+ [a-z]+)", "", t)  # "hii bhaiya, ..."
+    t = re.sub(r"^kuch (?:bhi )?(?:accha|acha|badhiya|mast)(?: sa)? (?:khila|bhej|de|mangwa|kha) ?(?:do|de|dena|dijiye|lo)?(?: (?:na|yaar|bhai|please))*[ .!]*$", "kuch bhi", t)
+    for sign, word in _FOOD_SIGNS.items():
+        t = t.replace(sign, f" {word} ")
+    for rx, dish in _DESCRIBED:
+        t = rx.sub(dish, t)
     t = re.sub(r"\b(?:whatever|whichever|anything that|jo bhi) (?:is |has )?(?:the )?(?:rated (?:the )?(?:highest|best)|(?:highest|best|top)[ -]?rat(?:ed|ing))\b", "something", t)
     t = re.sub(r"\b(?:take|leave|keep) (?:the |any |all )?([a-z]+) out\b(?! of)", r"without \1", t)  # "but take the egg out"
     t = re.sub(r"\bnot (?:with )?(?!that|this|it|the|again|you|me|now)([a-z]+) again\b", r"anything but \1", t)  # "surprise me, but not paneer again": tired of it, not allergic
