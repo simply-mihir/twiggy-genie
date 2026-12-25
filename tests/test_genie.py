@@ -826,8 +826,10 @@ def test_when_code_gets_nowhere_the_model_is_asked(fake_llm, monkeypatch):
     monkeypatch.setitem(vars(settings), "llm_always", False)
     c = Chat("auto", allergens=["dairy"])
     assert "Safe options instead" in c.say("butter chicken under 300") and not fake_llm["seen"]  # it had something to offer
+    assert "couldn't find butter chicken" in c.say("butter chicken under 10") and not fake_llm["seen"]  # a model could only say the same
     fake_llm["script"] = ["Nothing is that cheap, sorry."]
-    c.say("butter chicken under 10")
+    c = Chat("auto")
+    c.say("something for the monks next door under 10")
     assert fake_llm["seen"] and c.cart["items"] == []
 
 

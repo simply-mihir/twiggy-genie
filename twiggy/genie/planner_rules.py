@@ -9,6 +9,7 @@ import re
 from collections import Counter
 from dataclasses import replace
 
+from ..guardrails import dish_allergens
 from ..services.catalog import MADE_OF, answers_to, left_out, tokens
 from . import understand as u
 from .normalize import normalize
@@ -139,7 +140,7 @@ class RulePlanner:
         h = found["restaurants"][0]
         d = h["dishes"][0]
         self.state["offer"] = {"dish_id": d["id"], "quantity": 1, "replace_cart": False}
-        labels = ", ".join(a.replace("_", " ") for a in d["allergens"]) or self.say("no_labels")
+        labels = ", ".join(a.replace("_", " ") for a in sorted(dish_allergens(d["name"], d["allergens"]))) or self.say("no_labels")
         return self.say("details", dish=_say_dish(d, h["name"]), spice=d["spice_level"], rating=d["rating"], labels=labels)
 
     def _whereabouts(self, order: dict) -> str:
@@ -174,10 +175,10 @@ class RulePlanner:
             if "veg" in aspects:
                 about.append(self.say({"veg": "is_veg", "egg": "is_egg"}.get(d["veg_type"], "is_meat")))
             for a in asked if "labels" in aspects else []:
-                about.append(self.say("label_has" if a in d["allergens"] else "label_lacks", what=a.replace("_", " ")))
+                about.append(self.say("label_has" if a in d["allergens"] else "in_name" if a in dish_allergens(d["name"], []) else "label_lacks", what=a.replace("_", " ")))
             said.append(f"{d['name']}{f' ({place})' if place else ''}: {', '.join(about)}.")
         text = " ".join(said) + (" " + self.say("labels") if "labels" in aspects else "")
-        fit = next(((d, p) for d, p in dishes if d.get("safe_for_user", True) and not set(asked) & set(d["allergens"])), None)
+        fit = next(((d, p) for d, p in dishes if d.get("safe_for_user", True) and not set(asked) & dish_allergens(d["name"], d["allergens"])), None)
         if lines or not fit:
             return text
         if "spice" in aspects and fit[0]["spice_level"] >= 3 and u._FOR_A_CHILD.search(normalize(msg.text)):  # do not offer what they fear is too hot
@@ -738,14 +739,14 @@ class RulePlanner:
 
     async def search(self, msg: Message, qty: int, **over) -> dict:
         t = normalize(msg.text)
-        sort = "price" if u.CHEAPEST.search(t) else "eta" if u.FASTEST.search(t) else "relevance"
+        sort = "price" if u.CHEAPEST.search(t) and not (self.limits.max_total and u.FASTEST.search(t)) else "eta" if u.FASTEST.search(t) else "relevance"
         args = {"query": " ".join(msg.words), "sort": sort, "min_spice": msg.min_spice, "max_spice": msg.max_spice,
                 "min_rating" if u.RATED_PLACE.search(t) else "min_dish_rating": msg.min_rating, "exclude_words": msg.without or None, "veg_only": msg.dish_diet == "veg" or None}
         if self.limits.max_total:
             args["max_price"] = self.limits.max_total // qty
         if msg.not_from:  # a search cannot leave a place out, so ask for a few more
             args["limit"] = min(over.pop("limit", 5) + 6, 20)
-        meal = msg.meal and not (msg.words or sort == "price")
+        meal = (msg.meal or qty > 2) and not (msg.words or sort == "price")  # a party of twelve is not fed on sweets either
         if meal:  # nobody means a gulab jamun by "dinner"
             args["exclude_words"] = [*msg.without, "dessert"]
         found = (await self.act("search_restaurants", args | over)).data

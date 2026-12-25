@@ -907,3 +907,127 @@ def test_a_model_cannot_make_an_allergy_of_a_dislike():
     for text in ("paneer makes me ill, send dal", "I hate milk, it makes me throw up, send dal", "I'm allergic to paneer, send dal"):
         msg = understand.read(text)
         assert "dairy" in (*msg.allergens, *msg.maybe, *understand.with_hints(msg, "no dairy, dal", True).allergens), text
+
+
+@pytest.mark.parametrize("text,keys,rest", [
+    ("can you deliver to the railway platform? misal pav", ["address"], "misal pav"),
+    ("cancel my swiggy order and get me a vada pav here", ["no_cancel"], "get me a vada pav here"),
+    ("my last order was missing a chutney, anyway one idli please", ["sorry_only"], "one idli please"),
+    ("my order from yesterday never arrived, refund me and send vada pav", ["sorry_only"], "send vada pav")])
+def test_a_set_answer_does_not_cost_them_the_food(text, keys, rest):
+    assert asides.two_things(text, "Bengaluru", False) == (keys, rest)
+
+
+@pytest.mark.parametrize("text", ["one dosa, mild, no onions", "dosa and idli", "deliver to my mom who is allergic to nuts, one dosa", "refund my order", "where is my order?",
+                                  "can you deliver to the station?"])
+def test_one_thing_stays_one_thing(text):
+    assert asides.two_things(text, "Bengaluru", False) == ([], text)
+
+
+def test_an_order_on_its_way_is_not_said_to_be_missing():
+    assert asides.two_things("my order never came, send idli", "Bengaluru", True)[0] == []
+    assert asides.two_things("cancel my order and get me a dosa", "Bengaluru", True)[0] == []
+
+
+@pytest.mark.parametrize("text,rest", [
+    ("add a tip of 50 for the rider", ""), ("do you have any coupon for first order?", ""), ("I need a proper GST invoice in my company name, 2 masala dosa", "2 masala dosa"),
+    ("use my promo code SAVE20, one dosa", "one dosa"), ("add 20 rs tip and one dosa", "one dosa"), ("is there a coupon and is the dosa veg?", "is the dosa veg")])
+def test_no_coupons_tips_or_invoices(text, rest):
+    assert asides.beyond(text) == (["no_extras"], rest)
+
+
+@pytest.mark.parametrize("text", ["tip top biryani please", "any tips on what to eat?", "give me tips for a party"])
+def test_other_tips(text):
+    assert asides.beyond(text)[0] == []
+
+
+def test_reading_two_things_is_quick_on_any_input():
+    t = time.perf_counter()
+    for s in ("cancel my " * 24, ", a" * 80, "add a tip of " * 18, "give me any " * 20, "is the " + "river " * 38 + "or"):
+        asides.two_things(s, "Pune", False), asides.beyond(s), asides.asks_untold(s, understand.read("x"), False)
+    assert time.perf_counter() - t < 0.5
+
+
+def test_what_no_menu_tells_is_not_guessed(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("fish fry")
+    reply = c.say("is it river fish or sea fish?")
+    assert "menu doesn't say" in reply and "Shall I place this order?" in reply and "no fish" not in reply and not auto["seen"]
+
+
+def test_a_fish_fry_has_fish_whatever_its_label_leaves_out(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("fish fry")
+    reply = c.say("does it have fish in it?")
+    assert "no fish" not in reply and "contains fish, going by its name" in reply
+
+
+def test_six_people_two_of_them_veg(auto):
+    c = Chat("auto", city="Delhi")
+    c.say("I'm hosting 6 people, two are veg, budget 2500")
+    kinds = {d["id"]: d["veg_type"] for d in c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"]}
+    assert {kinds[i["dish_id"]]: i["quantity"] for i in c.cart["items"]} == {"veg": 2, "nonveg": 4} and not auto["seen"]
+
+
+def test_a_friend_who_hates_paneer_is_not_allergic_to_milk():
+    msg = understand.read("no wait, my friend hates paneer, change it")
+    assert msg.without == ["paneer"] and not (msg.maybe or msg.allergens)
+    assert understand.read("my friend nearly died of paneer once").allergens or understand.read("my friend nearly died of paneer once").maybe
+
+
+def test_taking_back_a_yes(auto):
+    c = Chat("auto")
+    c.say("masala dosa")
+    assert "until the kitchen starts" in c.say("can I change my mind after I say yes?") and c.orders == [] and not auto["seen"]
+
+
+def test_forget_takes_out_one_and_dont_forget_does_not(auto):
+    c = Chat("auto", city="Pune")
+    c.say("2 vada pav and 1 dabeli")
+    c.say("actually forget the dabeli")
+    assert [i["quantity"] for i in c.cart["items"]] == [2] and "Vada" in c.cart["items"][0]["name"] and not auto["seen"]
+    assert not understand.REMOVE.search("don't forget the dabeli") and understand.REMOVE.search("forget the dabeli")
+
+
+def test_double_it_then_half_of_that(auto):
+    c = Chat("auto", city="Mumbai")
+    for text, plates in (("2 vada pav", 2), ("double it", 4), ("actually half of that", 2)):
+        c.say(text)
+        assert [i["quantity"] for i in c.cart["items"]] == [plates]
+    assert not auto["seen"] and not asides.halve("half of that price") and not asides.halve("half biryani")
+
+
+def test_one_too_is_one_more_of_the_same(auto):
+    c = Chat("auto", city="Hyderabad")
+    c.say("egg biryani")
+    c.say("my flatmate just said he wants one too")
+    assert [i["quantity"] for i in c.cart["items"]] == [2] and not auto["seen"]
+    text = "she wants a dosa too"
+    assert not understand.one_for(text, understand.read(text))
+
+
+@pytest.mark.parametrize("text,asks", [("can I see a picture of the crab masala?", True), ("what does a dabeli look like?", True), ("show me biryani", False)])
+def test_there_are_no_pictures(text, asks):
+    assert asides.asks_picture(text) == asks
+
+
+@pytest.mark.parametrize("text,rest", [("butter chicken, half now half at 9", "butter chicken"), ("one now and one later, dosa", "dosa")])
+def test_part_of_it_later(text, rest):
+    assert asides.beyond(text) == (["only_now"], rest)
+
+
+@pytest.mark.parametrize("text", ["3 dosas", "biryani for 2 now", "one at 200 rupees", "dosa at 100"])
+def test_a_number_is_not_a_time(text):
+    assert asides.beyond(text) == ([], text)
+
+
+def test_losing_weight_takes_nothing_out_of_the_cart():
+    msg = understand.read("I want to eat but also lose weight")
+    assert msg.uncheckable == ["calories"] and not understand.REMOVE.search("i want to lose weight") and understand.REMOVE.search("lose the fries")
+
+
+def test_quick_and_under_a_limit_is_the_quickest(auto):
+    c = Chat("auto", city="Pune")
+    c.say("under 150, quick")
+    fastest = c.mcp.call("search_restaurants", sort="eta", max_price=150)["restaurants"][0]["dishes"][0]
+    assert c.cart["eta_minutes"] <= fastest["eta_minutes"] and c.cart["total"] <= 150

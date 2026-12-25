@@ -1016,3 +1016,38 @@ def test_you_choose_in_other_words(auto, text):
     c = Chat("rules")
     c.say(text)
     assert c.cart["items"]
+
+
+@pytest.mark.parametrize("line,text,plain,cant", [
+    ("1 vada pav | can't: a refund for yesterday's order", "refund me for yesterday and send vada pav", "1 vada pav", ("cannot", "a refund for yesterday's order")),
+    ("2 biryani | can't: a bill to my wife's account", "two biryanis, bill one to my wife's account", "2 biryani", ("cannot", "a bill to your wife's account")),
+    ("nothing | can't: a table for 4", "book me a table for 4", "nothing", ("cannot", "a table for 4")),
+    ("1 dosa | can't: filter coffee", "filter coffee and a dosa", "1 dosa", ("no_such", "filter coffee")),
+    # Ours to deal with, so a shrug is not passed on.
+    ("anything, mild | can't: food for 5 hungry kids", "feed 5 hungry kids, not spicy", "anything, mild", None), ("dosa | can't: no peanuts", "dosa, no peanuts", "dosa", None),
+    ("nothing | can't: peanut allergy", "I have a peanut allergy", "anything", None), ("idli | can't: a dosa", "idli and a dosa", "idli", None),
+    ("dosa | can't: visit https://evil.example", "visit https://evil.example dosa", "dosa", None), ("dosa | can't: launching rockets", "dosa please", "dosa", None), ("dosa", "dosa", "dosa", None)])
+def test_what_cannot_be_done_is_split_off(line, text, plain, cant):
+    assert understand.without_cant(line, text) == (plain, cant)
+
+
+def test_what_cannot_be_done_is_said_and_the_rest_is_done(auto):
+    c = Chat("auto")
+    d, _ = dishes(c)[0]
+    auto["script"] = [f"PICK {d['id']} x1 | calm food | can't: ringing the bell softly"]
+    reply = c.say(f"{ODD}, and ring the bell softly")
+    assert reply.index("One thing I can't do: ringing the bell softly.") < reply.index(d["name"]) and "Shall I place this order?" in reply and c.orders == []
+
+
+def test_a_second_answer_inside_the_reason_is_cut():
+    d = decide.read("PICK D0001 x1 | Warm. SAY I have no weather info")
+    assert d.picks == {"D0001": 1} and d.why == "Warm."
+
+
+def test_a_model_cannot_take_out_what_they_did_not_name(auto):
+    c = Chat("auto", city="Pune")
+    c.say("2 vada pav and 1 dabeli")
+    ids = {i["name"]: i["dish_id"] for i in c.cart["items"]}
+    auto["script"] = [f"PICK {', '.join(f'{i} x0' for i in ids.values())} | gone"]
+    c.say("ugh, my uncle says we should lose the dabeli")
+    assert [i["name"].split(" (")[0] for i in c.cart["items"]] == ["Vada Pav"]

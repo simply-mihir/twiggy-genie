@@ -22,6 +22,7 @@ _VEG, _NON = r"(?:pure )?(?:veg|vegetarians?)\b", r"non[ -]?veg(?:etarians?)?\b"
 _HALF = r"\b(?:half|aadh[ea]|adhe)(?: of (?:us|them|the \w+))?(?: (?:are|is|people|log|the|eat|want))* "
 _HALVES = re.compile(rf"{_HALF}{_VEG}.{{0,15}}?{_HALF}{_NON}|{_HALF}{_NON}.{{0,15}}?{_HALF}{_VEG}")
 _COUNTS = re.compile(rf"\b{u._N} (?:people |are |log |eat |want )*(?P<first>{_NON}|{_VEG}).{{0,12}}?\b{u._N} (?:people |are |log |eat |want )*(?P<second>{_NON}|{_VEG}|(?:is )?not\b)")
+_SOME_OF_THEM = re.compile(rf"\b{u._N} (?:of (?:them|us|whom) )?(?:are|is|eat|eats) (?:only |pure |strictly )?(?P<what>{_NON}|{_VEG})(?! ?(?:biryani|dish|food|items?)\b)")
 _TRIM = re.compile(r"\b(?:reduce|cut|trim|lower|bring|decrease|scale|kam|keep|stay|bill|total)\b")
 _NOT_TRIM = re.compile(r"\b(?:cheaper|swap|something|else|instead|another|replace|change)\b")
 _INSTEAD = re.compile(r"^(?:(?:no|nah|nahi|oh|hmm|sorry|wait)[ ,.]+)*(?:actually|sorry|wait)[ ,.]+(?:(?:make (?:it|that)|i want|get me|give me) )?(?:a |an |the )?(?P<what>[a-z ]+?)(?: please| instead)*[ .!]*$")
@@ -118,6 +119,9 @@ def veg_and_not(text: str, msg: u.Message) -> tuple[int, int] | None:
     if _HALVES.search(t):
         people = msg.quantity or 2
         return people - people // 2, people // 2
+    if (m := _SOME_OF_THEM.search(t)) and msg.quantity and 0 < (some := u._number(m[1]) or 0) < msg.quantity:  # "6 people, two are veg"
+        rest = msg.quantity - some
+        return (rest, some) if re.match(_NON, m["what"]) else (some, rest)
     if u.TWO_DIETS.search(t):
         return 1, 1
     m = _COUNTS.search(t)
@@ -324,6 +328,9 @@ _RIDER = r"(?:rider|driver|delivery (?:guy|boy|person|partner|man|agent))"
 _REST = r"(?:(?!,? ?\b(?:and|aur|then|also|plus)\b,? (?:please )?(?:add|send|get|give|order|make|bring|i want|remove)\b|, ?(?:add|send|get|give|order|make|bring|i want|remove)\b)[^.!?;]){0,150}"  # up to the next thing they ask for
 _BEYOND = [(key, re.compile(rf"\b(?:{rx})", re.I)) for key, rx in [
     ("no_split", rf"(?:split|divide|halve) (?:the |my |our |this )?(?:bill|cost|payment|amount|total|price)\b{_REST}|(?:go|going) dutch\b{_REST}"),
+    ("no_extras", r"(?:(?:do you|have you|is there|are there|there is|i have|give me|give|apply|use|add|leave|include|send me|i (?:need|want)|koi|any|got) )+(?:(?:got|have|my|the|a|an|any|some|proper|gst|tax) )*"
+                  r"(?:(?:coupons?|promo ?codes?|vouchers?|invoice)\b(?: (?!(?:and|aur|plus|also)\b)\w+){0,6}|(?:₹ ?|rs )?(?:\d+ (?:rs |rupees? )?)?tip\b(?! top)(?: of)?(?: ₹ ?\d+| rs \d+| \d+(?: rupees?| rs)?)?(?: (?:for|to) (?:the |my )?(?:rider|driver|delivery \w+|him|her|them))?)|(?:coupons?|promo ?codes?) (?:hai|milega|laga\w*)\b"),
+    ("only_now", r"(?:the )?(?:(?:half|one|some|\d|a few) (?:right )?now(?: and|,)? (?:the )?)?(?:half|rest|other(?: half| one)?|remaining|one|\d) (?:later|at \d{1,2}(?::\d\d)?(?: ?(?:am|pm))?(?! (?:rs|rupees))|after \d+ (?:hours?|hrs?)|tomorrow|tonight at \d+)\b"),
     ("no_reminder", rf"(?:remind (?:me|us)(?! (?:what|which|how|of|again))|set (?:a |an |me a )?(?:reminder|alarm)|(?:mujhe )?yaad (?:dila|kara)\w*)\b{_REST}"),
     ("no_rider", rf"(?:tell|ask|message|call|text|inform|contact) (?:the |my |your )?{_RIDER}\b{_REST}|(?:give me |what is |share )?(?:the |my )?{_RIDER}(?:'?s)? (?:ka |ki )?(?:phone |mobile |contact )?(?:number|details)\b{_REST}|{_RIDER} ko (?:bol|bata|call|phone|msg|keh)\w*{_REST}"),
     ("only_yours", rf"(?:to|for) (?:my |our |the |a )?(?:(?:next[ -]door|upstairs|downstairs) )?neighbou?r(?:s|'s)?\b|as a (?:surprise|gift)\b|anonymously|(?:but )?(?:don'?t|do not|without) tell(?:ing)? (?:them|him|her|anyone)\b{_REST}|(?:gift[ -]?wrap\w*|with a (?:note|card) saying)\b{_REST}"),
@@ -343,6 +350,40 @@ def beyond(text: str) -> tuple[list[str], str]:
     return keys, re.sub(r"\s+", " ", rest).strip(" ,.;!?") if keys else text
 
 
+_CLAUSE = re.compile(r"\s*[.!?;]+\s*|\s*,\s*(?:(?:and|aur|but|so|then|anyways?) )*|\s+(?:and|aur|but|so|then|anyways?)\s+(?=(?:please |pls )?(?:send|get|give|order|add|bring|i want|i need)\b)")
+_OTHER_APP = re.compile(r"\bcancel\b.*\b(?:swiggy|zomato|uber ?eats|eatsure|dominos?|other app)\b")
+
+
+def two_things(text: str, city: str, has_order: bool) -> tuple[list[str], str]:
+    """"Can you deliver to the station? Misal pav": what code has a set answer to, and the food, which must not be lost over it.
+    A part that says anything about what they can or cannot eat stays where it is."""
+    parts = [p for p in _CLAUSE.split(normalize(text)) if p and p.strip()]
+    if len(parts) < 2:
+        return [], text
+    keys, kept = [], []
+    for p in parts:
+        key = ("address" if u.ADDRESS.search(p) or u.for_another_city(p, city) else "sorry_only" if u.complains(p) or _MISSING.search(p) or not has_order and _NEVER_CAME.search(p) else
+               "no_cancel" if _OTHER_APP.search(p) or not has_order and re.search(r"\bcancel (?:my|the|that) (?:\w+ )?order\b", p) else "")
+        got = u.read(p)
+        if key and not (got.allergens or got.maybe or got.unlabelled or got.uncheckable or got.diet or got.has_limits or key == "address" and _names_food(got)):
+            keys.append(key)
+        else:
+            kept.append(p)
+    rest = ", ".join(kept)
+    return (list(dict.fromkeys(keys)), rest) if keys and _names_food(u.read(rest)) else ([], text)
+
+
+_MISSING = re.compile(r"\b(?:last|previous|yesterday'?s?|pichh?l[ai]) (?:order|time|delivery)\b.*\b(?:missing|forgot\w*|without|short|late|spilled|spilt|leaked)\b")
+_NEVER_CAME = re.compile(r"\brefund\b|\border\b.*\b(?:never|didn'?t|did not|hasn'?t|not) (?:arrived?|came?|reach(?:ed)?|show(?:ed)? up)\b")
+_UNTOLD = re.compile(r"^(?:is|are|was|will|does|do they|who|which|whose|what kind of)\b.*(?:\b(?:authentic|genuine|home ?made|hand ?made|hygienic|frozen|farmed|imported|staff|chef)\b|\b(?:river|sea|lake|farm|freshwater)\b.*\bor\b|\b(?:goat or lamb|lamb or goat|bone ?less or)\b"
+                     r"|\b(?:cutlery|spoons?|forks?|napkins?|packaging|chutney|sauce|pickle|papad)\b.*\b(?:included?|come|comes|with it|provided)\b)|^who (?:cooks|cooked|makes|made)\b")
+
+
+def asks_untold(text: str, msg: u.Message, empty: bool) -> bool:
+    """"Is it river fish or sea fish?", "is the biryani authentic?": nothing on a menu says so."""
+    return bool(_UNTOLD.search(normalize(text))) and (not empty or _names_food(msg)) and not (msg.allergens or msg.has_limits or msg.unlabelled)
+
+
 _AT_TIME = re.compile(r"\b(?:available|open|milega|milegi|milta|serve[ds]?|can i (?:get|order|have))\b.*\b(?:(?:after|till|until|past|before|at|by) (?:\d{1,2}(?::\d\d)? ?(?:am|pm|baje)?|midnight|night)|late(?: at)? night|raat (?:ko|mein))\b")
 
 
@@ -350,6 +391,27 @@ def asks_dish_hours(text: str, msg: u.Message) -> bool:
     """"Is vada pav available after 11 pm?": the hours of the places that sell it."""
     t = normalize(text)
     return bool(_AT_TIME.search(t)) and ("?" in text or re.match(r"(?:is|are|can|will|do|does|kya)\b", t) is not None) and _names_food(msg) and not msg.restaurant
+
+
+_PICTURE = re.compile(r"\b(?:see|show|send|have|share|is there|any|dikhao|dikha)\b.{0,20}\b(?:pictures?|photos?|pics?|images?|video)\b|\bwhat does .{2,40} look like\b")
+_HALF_OF_THAT = re.compile(r"^(?:(?:no|actually|oh|wait|hmm|ok|sorry|make it|just|only|give me)[ ,]+)*(?:half (?:of )?(?:that|it|as many|them)|(?:make it )?half|aadha (?:kar do|kardo))[ .!]*$")
+
+
+def asks_picture(text: str) -> bool:
+    return bool(_PICTURE.search(normalize(text)))
+
+
+def halve(text: str) -> bool:
+    """"Double it", then "actually half of that": the number of plates."""
+    return bool(_HALF_OF_THAT.match(normalize(text)))
+
+
+_AFTER_YES = re.compile(r"\b(?:can|could|may) i (?:still |also |even )?(?:change my mind|cancel|change it|change the order|back out|take it back)\b.{0,20}\b(?:after|later|once|when)\b|\border ke baad cancel\b.*\b(?:sakta|sakti|sakte|hoga)\b")
+
+
+def asks_after_yes(text: str) -> bool:
+    """"Can I change my mind after I say yes?\""""
+    return bool(_AFTER_YES.search(normalize(text)))
 
 
 _HALF_PRICE = re.compile(r"\b(?:half|aadh[ei]) (?:of )?(?:the |that |this |its )?(?:price|cost|amount|money|daam|rate|paise)\b|\bhalf (?:of )?(?:that|as much)\b")

@@ -64,7 +64,8 @@ Reply in {language}. Their message follows."""
 RESTATE = """You turn what someone typed to an Indian food delivery app (English, Hindi or Hinglish) into one short, plain English order line. It is read by a simple program, so use only these words for a requirement, and only for one the message states or clearly implies:
 "no <food>" for a food that makes someone ill (an allergy, or a story in which a food hurt them), and exactly that food: "no tree nuts" for cashews or almonds, "no peanuts", "no shellfish" for prawns or crab, "no fish"; "vegetarian" when meat is out (religion, a fast, a puja, a principle); "mild" for a sore, sick, old or very young eater, or someone who cannot take chillies; "spicy" for wanting heat; "cheap" for little money, or "under <n> rupees" if they gave a number; "quick" when it must come soon, or "in <n> minutes" if they gave one.
 Keep every dish, restaurant, number and quantity they gave. Do not add anything they did not say: a food, festival, illness or person mentioned in passing is not a requirement. If there is no requirement, just say the order plainly, or "anything". If eaters differ, give each a dish: "1 biryani and 1 veg biryani".
-Examples: "moo juice and I are enemies lol, noodles" -> noodles, no dairy. "saas aa rahi hai, she never touches meat" -> anything, vegetarian. "my cab lands in 25, biryani" -> biryani, in 25 minutes. "Eid mubarak! two biryanis" -> 2 biryani."""
+The app only finds dishes and brings them now to the person's own address. Anything else they ask it to do or tell (a table, another address or time, a bill, refund, recipe, the weather, a word to the cook, rider or a friend) is left out of the line and named after " | can't: " in 2 to 6 words, as a noun. If that is all they ask, the line is "nothing". Never do this for a feeling, joke, reason, eater, taste, diet, budget or speed.
+Examples: "moo juice and I are enemies lol, noodles" -> noodles, no dairy. "saas aa rahi hai, she never touches meat" -> anything, vegetarian. "my cab lands in 25, biryani" -> biryani, in 25 minutes. "Eid mubarak! two biryanis" -> 2 biryani. "refund yesterday's order, and one vada pav" -> 1 vada pav | can't: a refund for yesterday's order. "is it hot in Goa now?" -> nothing | can't: the weather in Goa."""
 _RESTATE_S = 4  # all the time it gets: the rules are waiting to answer
 _LINE_S = 1.5  # then another model is asked as well; most take half a second
 
@@ -344,7 +345,7 @@ def situation(user: User, limits, cart: dict, shown: list[dict], hinglish: bool 
 
 
 _PERIODS = {"minute": 60, "hour": 3600, "day": 86400}
-_RESTATE_TOKENS = 750
+_RESTATE_TOKENS = 900
 
 
 def _fits_a_little(model: str, tokens: int = _RESTATE_TOKENS) -> bool:
@@ -393,7 +394,7 @@ async def restate(text: str, usage: Usage) -> str | None:
 async def _ask_for_a_line(text: str, usage: Usage) -> str | None:
     line = await one_line([{"role": "system", "content": RESTATE + "\nAnswer with that one line and nothing else."},
                            {"role": "user", "content": without_contacts(text)}], usage, _RESTATE_TOKENS)
-    return line if line and len(line) <= 200 else None
+    return line if line and len(line) <= 260 else None
 
 
 async def one_line(messages: list[dict], usage: Usage, tokens: int, patience: float = 1) -> str | None:

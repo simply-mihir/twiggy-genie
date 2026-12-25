@@ -32,7 +32,7 @@ from ..config import settings
 from ..db import Conversation, User, new_id, write
 from ..errors import TwiggyError
 from ..services import auth, suggest
-from ..services.catalog import answers_to, dish_names, left_out
+from ..services.catalog import answers_to, dish_names, left_out, tokens
 from . import asides, planner_llm, understand
 from . import decide as decide_
 from .normalize import normalize
@@ -319,6 +319,7 @@ class Ctx:
     place: Place | None = None
     line: str | None = None  # the message in plain words, if a model was asked for that
     line_asked: bool = False
+    cant: tuple[str, str] | None = None  # what else they asked for, that nobody here can do. Said once
     until: float = field(default_factory=lambda: time.monotonic() + settings.llm_turn_s)  # when the models have had their time
     instead: str | None = None  # the dish we had just suggested something else for
     hurry: bool = False  # they want the confirmation skipped. It never is
@@ -343,6 +344,10 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     if (n := asides.asks_serves(text)) is not None and not msg.has_limits:
         have = sum(i["quantity"] for i in turn.cart["items"])
         return turn.phrase("no_serves") + (" " + turn.phrase("one_each", have=have, n=n) if len(turn.cart["items"]) == 1 and have < n else "")
+    if asides.asks_picture(text):
+        return turn.phrase("no_pictures")
+    if asides.asks_after_yes(text):
+        return turn.phrase("until_kitchen")
     if asides.asks_dish_hours(text, msg) and (said := await planner.dish_hours(msg)):
         return said
     if place := asides.which_place(text, places):
@@ -393,6 +398,10 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     if asides.asks_what_comes_with(text) and not msg.has_limits:
         return turn.phrase("comes_with")
     if not empty:
+        if asides.halve(text) and len(turn.cart["items"]) == 1 and (n := turn.cart["items"][0]["quantity"]) > 1:
+            old = turn.cart["items"][0]
+            if (await turn.act("update_cart_item", {"dish_id": old["dish_id"], "quantity": n // 2})).ok:
+                return turn.phrase("quantity", what=f"{n // 2} × {old['name']}")
         if asides.half_price(text, msg):
             return await planner.half_price()
         if asides.trims(text, msg):
@@ -495,6 +504,12 @@ async def route(_: State, runtime: Run) -> dict:
             return {"next": END}
     if simple and not empty and understand.back_to_order(text):
         return {"next": "preview"}
+    if simple and asides.asks_untold(text, msg, empty):
+        c.engine = "rules"
+        turn.say(turn.phrase("not_listed"))
+        if state.get("pending"):
+            await turn.show_preview()
+        return {"next": END}
     if simple and not empty and understand.for_the_kitchen(text, msg):
         turn.say(turn.phrase("as_listed"))
         await turn.show_preview()
@@ -834,6 +849,8 @@ async def decide(_: State, runtime: Run) -> dict:
         return long_way("needs the past")
     places, found = await _what_there_is(c)
     if not any(ds for _, ds in places):
+        if not c.had_cart and any(map(understand.is_food_word, c.msg.words)):  # code says that just as well, and says what comes near
+            return {"next": "rules"}
         return long_way("nothing found")
     if (turn.blocked and not turn.exact or turn.elsewhere) and not doubtful and not (c.had_cart and understand.SWAP.search(normalize(c.text))):  # we do sell it, only not to them. That is for code to say, and to say why
         food = [w for w in c.msg.words if understand.is_food_word(w)]
@@ -865,12 +882,15 @@ async def decide(_: State, runtime: Run) -> dict:
         if not guest or turn.changed or not (decision := _for_the_guest(c, places)) or not await _do(c, decision):
             return long_way("not to be done")
     c.engine = "llm"
+    if decision.picks:
+        c.cant = c.cant or (understand.cannot(decision.cant, c.text) if decision.cant else None)
+        _own_what_cannot(c)
     named = turn.named or turn.offered()
     if decision.say and c.had_cart and "?" not in turn.reply and any(d["id"] not in {i["dish_id"] for i in c.before} and d["name"].split(" (")[0].lower() in turn.reply.lower() for d in named):
         turn.say(turn.phrase("pick"))
         if len(c.before) == 1 and re.search(r"\b(?:instead|rather than|ki jagah|ke bajaye)\b", decision.say, re.I):
             turn.state["instead"] = c.before[0]["dish_id"]
-    first = named[0] if len(named) == 1 else None if named else next((d for _, ds in places for d in ds if turn.exact), None)
+    first = named[0] if len(named) == 1 else None if named else next((d for _, ds in places for d in ds if turn.exact and any(map(understand.is_food_word, c.msg.words))), None)
     if decision.say and not c.had_cart and first:
         # So that "ok, one please" has something to mean. A dish they were told of before may not have been looked up again.
         place = first.get("restaurant") or next(s["restaurant"] for s in turn.seen if s["id"] == first["id"])
@@ -982,6 +1002,10 @@ async def _tell(c: Ctx, text: str) -> bool:
         text = re.sub(r"(?<=[.!])\s*(?:which one would you like|inmein se kaunsa chahiye)\?$", "", text, flags=re.I)
     text += "" if text[-1:] in ".!?…" else "."
     little = _says_little(text)
+    if little and c.had_cart and understand.is_question(c.text):  # "it is made with goat meat": no menu says so
+        turn.reply = ""
+        turn.say(turn.phrase("not_listed"))
+        return True
     turn.reply = text = _only_known(text)
     wrong = (little or not text or (_HEALTH.search(text) or _INVENTED.search(text)) and not _DENIES.search(text) or _not_for_people(text) or _wrong_fact(c) or _CLAIMS_ADDED.search(text) or _CLAIMS_PLACED.search(text) or not ((ids or any(d["name"].split(" (")[0].lower() in text.lower() for d in known.values())) and _LACKS.search(text)) and _asked_needlessly(c)
              or not c.had_cart and _ADDED.search(text) and not _DENIES.search(text))
@@ -1051,6 +1075,11 @@ async def _do(c: Ctx, decision: decide_.Decision) -> bool:
         turn.state["offer"] = {"dish_id": new[0], "quantity": 1, "replace_cart": False}
         turn.say(turn.phrase("prices", what=what))
         return True
+    foods = [w for w in (*c.msg.words, *c.msg.without) if understand.is_food_word(w)]
+    if foods and len(had) > 1 and not new and understand.kind(c.text, c.msg) == "remove":  # "forget the dabeli": the vada pav stays, whatever a model makes of it
+        named = {i for i, v in had.items() if set(foods) & set(tokens(v["name"]))}
+        if named and len(named) < len(had):
+            picks = {i: n for i, n in picks.items() if n or i in named} or {i: 0 for i in named}
     left = {i: n for i, n in {**{k: v["quantity"] for k, v in had.items()}, **picks}.items() if n}
     if not left and not (understand.REMOVE.search(normalize(c.text)) or c.msg.without):
         return False  # "keep only the chicken", when chicken is all there is
@@ -1111,6 +1140,7 @@ async def _look_ahead(c: Ctx) -> list[dict]:
 
 _INTERNAL = re.compile(r"\b(?:search_restaurants|get_menu|add_to_cart|update_cart_item|view_cart|preview_order|place_order|track_order|cancel_order|get_past_orders"
                        r"|start_group_order|exclude_allergens|user_said_max_\w+|max_eta_minutes|confirmation_id|dish_id|restaurant_id)\b|\[app\]|```")
+_BY_TOOLS = re.compile(r" (?:through|with|using|from|in) (?:the|my) (?:\w+ )?tools?\b(?: results?)?", re.I)
 _LINK = re.compile(r"\bhttps?://\S+|\bwww\.\S+", re.I)
 
 
@@ -1129,6 +1159,8 @@ def _not_for_people(text: str) -> bool:
 
 def _hint(c: Ctx) -> str:
     """The plain line was not one code could act on alone, but it may still help the model that takes over."""
+    if c.cant:
+        return f"\nThe message in plain words: {c.line}. Also tell them that you cannot help with this: {c.cant[1]}."
     if not c.line or understand.at_odds(c.msg, understand.read(c.line)):
         return ""
     return f"\nThe message in plain words, as another model read it: {c.line}"
@@ -1266,7 +1298,7 @@ def _why(c: Ctx, why: str | None, dish: dict) -> str:
     """The model's own words on why, when there was more to the message than the name of a dish, and only if they fit the dish."""
     if not isinstance(why, str) or not why.strip() or _not_for_people(why) or understand.only_names_food(c.text, c.msg) or len(why) > 200 or re.search(r"[?₹\n]", why):
         return ""
-    if re.search(r"\b(?:they|they'\w+|their|them|the user)\b", why, re.I):  # said about them, not to them
+    if re.search(r"\b(?:they|they'\w+|their|them|the user)\b|^\W*you(?::| said| asked| want)", why, re.I):  # said about them, not to them
         return ""
     if _LIGHTER.search(why) or _LIGHT.search(why) and (dish["spice_level"] > 2 or answers_to(dish["name"], "") & {"crispy", "dessert"}):
         return ""
@@ -1322,7 +1354,7 @@ _CLAIM = re.compile(r"\b(\w+)[ -]free\b|\b(?:no|without(?: any)?|free (?:of|from
 _INVENTED = re.compile(r"\b(?:boneless|bone[ -]in|organic|free[ -]range|locally sourced|preservatives?)\b", re.I)  # nothing on a menu says so
 # "A lighter option": a menu has a price, a rating, a spice level and labels. How light, oily or fresh a dish is, nobody told us.
 _FEEL = (r"(?:(?:much |far |slightly |a bit |a little )?(?:lighter|healthier|fresher|crispier|softer|juicier|creamier|heavier)|(?:less|not (?:too |so |very |as )?|non[ -]?|low[ -])(?:oily|greasy|creamy|heavy|oil|fatty|salty)"
-         r"|(?:prepared|cooked|made|fried) (?:with|in|using) [^.!?,]{0,15}\b(?:oil|ghee)|zyada halk[aei]|kam (?:tel|oily)\w*)")
+         r"|(?:prepared|cooked|made|fried) (?:with|in|using) [^.!?,]{0,15}\b(?:oil|ghee)|made (?:with|of|from|using) (?![^.!?]*\b(?:dairy|gluten|eggs?|peanuts?|nuts?|soy|shellfish|fish)\b)|authentic|home-?made|hygienic|zyada halk[aei]|kam (?:tel|oily)\w*)")
 _A_LIGHTER = re.compile(rf"\ban? {_FEEL}(?:,| and)? (?=[a-z])", re.I)
 _LIGHTER = re.compile(rf"\b{_FEEL}\b", re.I)
 _LIGHT = re.compile(r"\b(?:light|halk[aei]|(?:easy|easier|gentle|gentler) (?:on|to|for) (?:the |your )?(?:stomach|tummy|digest\w*))\b", re.I)  # fair of a mild dish
@@ -1354,7 +1386,7 @@ def _false_label(turn: Turn) -> str | None:
         claimed = {a for m in _CLAIM.finditer(sentence) for a in understand.read(f"no {m[1] or m[2]}").allergens} if not _DENIES.search(sentence) else set()
         named = {d["name"] for d in turn.dishes.values() if d["name"].split(" (")[0].lower() in sentence.lower()} if claimed else set()
         for name in named:
-            if wrong := claimed & set.intersection(*(set(d["allergens"]) for d in turn.dishes.values() if d["name"] == name)):
+            if wrong := claimed & set.intersection(*(guardrails.dish_allergens(d["name"], d["allergens"]) for d in turn.dishes.values() if d["name"] == name)):
                 return f"{name} is labelled {', '.join(sorted(wrong))}"
     return None
 
@@ -1392,7 +1424,7 @@ async def check(state: State, runtime: Run) -> dict:
             return {"next": "rules"}
         return {"next": "think", "retried": True, "messages": [{"role": "user", "content": (
             "[app] Your reply was withdrawn: no tool says how light, oily or fresh a dish is. Answer again with the price, rating, time and spice level the tools returned.")}]}
-    tidy = _NOT_MONEY.sub(r"\1", _IDS.sub("", _only_known(turn.reply.replace(_BY_TOOL, "")))).strip()  # "under ₹15 minutes"
+    tidy = _NOT_MONEY.sub(r"\1", _IDS.sub("", _BY_TOOLS.sub("", _only_known(turn.reply.replace(_BY_TOOL, ""))))).strip()  # "under ₹15 minutes"
     if tidy != turn.reply.strip():
         turn.withdraw()
         turn.say(tidy)
@@ -1512,8 +1544,18 @@ async def _plain_words(c: Ctx) -> str | None:
     if not c.line_asked:
         c.line_asked = True
         async with c.place.lent():
-            c.line = await planner_llm.restate(c.text, c.usage)
+            c.line, c.cant = understand.without_cant(await planner_llm.restate(c.text, c.usage), c.text)
     return c.line
+
+
+def _own_what_cannot(c: Ctx) -> None:
+    """They asked for a refund too, or a table. Dropped without a word, they would count on it. Said before the order, which ends in a question."""
+    if c.cant:
+        note, said, c.cant = c.turn.phrase(c.cant[0], what=c.cant[1]), c.turn.reply, None
+        c.turn.withdraw()
+        c.turn.say(note)
+        if said:
+            c.turn.say(said)
 
 
 def _take(c: Ctx, msg: understand.Message) -> None:
@@ -1527,6 +1569,10 @@ async def brief(_: State, runtime: Run) -> dict:
     something code does not know, or leads nowhere, the message gets a whole conversation after all."""
     c, turn = runtime.context, runtime.context.turn
     line = await _plain_words(c)
+    if c.cant and normalize(line or "").strip(" .") == "nothing":
+        c.engine = "llm"
+        _own_what_cannot(c)
+        return {"next": END}
     apart = understand.for_each(line) if line else ""
     known = {*c.msg.uncheckable, *(("onion", "garlic") if c.msg.diet == "jain" else ())}
     if (line and understand.usable(line, c.msg) and (msg := understand.with_hints(c.msg, line, True)) and (apart or not understand.mixed(c.text))
@@ -1542,6 +1588,7 @@ async def brief(_: State, runtime: Run) -> dict:
             c.engine = "llm"
             if "wish" in turn.state and not msg.without:
                 turn.state["wish"]["plain"] = True  # code acted on all of it, so "something cheaper" needs no model either
+            _own_what_cannot(c)
             turn.say(reply)
             if turn.changed and turn.cart["items"]:
                 if heard := _heard(msg):
@@ -1578,6 +1625,7 @@ async def rules(_: State, runtime: Run) -> None:
             await turn.show_preview()
         return
     c.engine = "rules" if c.engine == "host" else c.engine
+    _own_what_cannot(c)
     await _plan_with_rules(turn, c.msg, c.asked, _own_up(c))
 
 
@@ -1706,7 +1754,8 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
             text = rest
             msg = await to_thread.run_sync(understand.read, text)
         beyond, rest = asides.beyond(text)
-        if beyond:
+        apart, rest = asides.two_things(rest, user.city, bool(state.get("last_order")))
+        if beyond := [*beyond, *apart]:
             text = rest
             msg = await to_thread.run_sync(understand.read, text)
         if msg.diet == "veg" and not msg.allergens and state.get("shown") and understand.one_more_eater(text):
