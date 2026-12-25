@@ -1,13 +1,14 @@
 """The one-line decision that stands in for a conversation with tools: what it may do, and what sends it the long way."""
 
+import json
 import re
 
 import pytest
 from test_genie import Chat
 from test_genie import fake_llm as fake_llm  # noqa: PLC0414
 
-from twiggy.config import settings
-from twiggy.genie import decide, understand
+from twiggy.config import ROOT, settings
+from twiggy.genie import decide, host, understand
 
 ODD = "something for the monks next door"
 
@@ -1059,3 +1060,29 @@ def test_a_peanut_free_version_reads_well(auto):
     auto["script"] = [f"SAY {c.cart['items'][0]['dish_id']} may come as a peanut-free version."]
     reply = c.say("could the owner make it some other way for my aunt?")
     assert "a version with no peanut on the label" in reply or "peanut-free" not in reply
+
+
+def test_a_sum_is_done_again_and_less_oily_is_not_said():
+    assert host._right_sums("Two Dabeli at ₹143 each is cheaper than one Dabeli (Combo) at ₹170. Ok?") == "That is ₹286 against ₹170. Ok?"
+    assert host._right_sums(fine := "Two at ₹80 each is cheaper than one at ₹170.") == fine
+    assert host._only_known("I swapped it for this egg biryani, which is much milder and less oily.") == ""
+
+
+def test_something_non_veg_is_meat_or_fish(auto):
+    kind = {d["id"]: d["veg_type"] for d in json.loads((ROOT / "data/dishes.json").read_text())}
+    for text in ("something non veg", "kuch non veg khilao", "veg nahi, non veg chahiye", "mild non veg under 300"):
+        c = Chat("auto")
+        auto["script"] = ["mild, under 300"]  # what a model wrote, leaving the point out
+        c.say(text)
+        assert len(c.cart["items"]) == 1 and c.cart["items"][0]["quantity"] == 1 and {kind[i["dish_id"]] for i in c.cart["items"]} == {"nonveg"}, text
+    for line in ("mild, under 300", "vegetarian, mild", "mild, veg", "mild, non-veg"):
+        got = understand.with_hints(understand.read("no spicy non-veg no boring"), line, True)
+        assert got.words == ["meat"] and got.max_spice == 2 and not got.dish_diet, line
+    for text in ("no non veg please", "one veg and one non veg", "I am non vegetarian", "is this non veg?", "non veg bhi chalega"):
+        assert "meat" not in understand.read(text).words, text
+
+
+def test_a_vegetarian_who_asks_for_non_veg_gets_none(auto):
+    c = Chat("auto", diet="veg")
+    c.say("something non veg")
+    assert not c.cart["items"] and not auto["seen"]

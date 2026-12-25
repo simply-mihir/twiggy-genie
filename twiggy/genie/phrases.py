@@ -226,6 +226,7 @@ _PHRASES = {
     "sorry_only": ("I'm sorry about that. I can't fix or refund a past order from here.", "Iske liye maaf kijiye. Pichhla order main yahan se theek ya refund nahi kar sakta."),
     "no_cancel": ("You have no order here to cancel, and I can't reach other apps.", "Yahan aapka koi order nahi hai jo cancel ho, aur doosre apps tak main nahi pahunch sakta."),
     "no_pictures": ("I have no pictures to show, only the name, price, rating, spice level, delivery time and allergen labels.", "Mere paas photo nahi hai, sirf naam, price, rating, spice level, delivery time aur allergen labels hain."),
+    "estimate": ("It's an estimate: the restaurant's cooking time plus the ride. It can take a little longer.", "Yeh andaaza hai: restaurant ka pakane ka time aur raasta. Thoda zyada bhi lag sakta hai."),
     "until_kitchen": ("Yes. After you say yes, you can still cancel until the kitchen starts cooking. After that it can't be stopped or changed.", "Haan. Order hone ke baad bhi kitchen shuru hone tak cancel kar sakte hain. Uske baad nahi."),
     "no_split": ("I can't split a bill: one person pays for the whole order.", "Main bill split nahi kar sakta: poore order ka payment ek hi insaan karta hai."),
     "no_extras": ("I have no coupons, tips or invoices here: you pay the menu price and nothing else.", "Yahan coupon, tip ya invoice nahi hota: sirf menu ka price dena hota hai."),

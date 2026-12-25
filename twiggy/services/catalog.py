@@ -49,19 +49,20 @@ MADE_OF = {k: frozenset(v.split()) for k, v in {
 
 
 _BREADS = frozenset("paratha bhature naan roti kulcha chapati".split())
+_OF_MEAT = frozenset("chicken mutton prawn crab fish rogan".split())
 _FROM_THE_SEA = frozenset("prawn crab fish lobster squid".split())
 
 
 def described(name: str) -> set[str]:
     """The words a dish answers to: those in its name, and what kind of food it is. A brownie is a dessert wherever it is sold."""
     words = set(tokens(name))
-    return words | ({"crispy"} if words & MADE_OF["fried"] else set()) | ({"seafood"} if words & _FROM_THE_SEA else set()) \
+    return words | ({"crispy"} if words & MADE_OF["fried"] else set()) | ({"seafood"} if words & _FROM_THE_SEA else set()) | ({"meat"} if words & _OF_MEAT else set()) \
         | ({"dessert"} if words & MADE_OF["dessert"] else set()) | ({"bread"} if words & _BREADS else set())
 
 
 def answers_to(name: str, cuisine: str) -> set[str]:
     """A dish is found by its place's cuisine too, but the veg thali of a seafood place is not seafood."""
-    return described(name) | set(tokens(cuisine)) - {"seafood"}
+    return described(name) | set(tokens(cuisine)) - {"seafood", "meat"}
 
 
 def left_out(name: str, without: list[str], wanted: list[str] | tuple = ()) -> bool:
@@ -168,7 +169,7 @@ def restaurant_names() -> frozenset[str]:
 
 
 def is_food_word(word: str) -> bool:
-    return word in _food_words()
+    return word == "meat" or word in _food_words()
 
 
 _MEATS = {"chicken", "mutton", "prawn", "fish", "crab", "meat", "kebab", "tandoori", "nonveg"}

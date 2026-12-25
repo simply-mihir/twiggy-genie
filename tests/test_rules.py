@@ -86,7 +86,7 @@ def test_no():
     ("mujhe kuch teekha chahiye 300 ke andar, bina dairy", dict(max_total=300, allergens=["dairy"], min_spice=3)),
     ("no nuts, no dairy", dict(allergens=["dairy", "peanut", "tree_nut"])),
     ("vegan thali", dict(diet="veg", allergens=["dairy", "egg"])),
-    ("non-veg biryani", dict(diet=None, words=["biryani"])),
+    ("non-veg biryani", dict(diet=None, words=["biryani", "meat"])),
     ("chicken biryani for two", dict(quantity=2, words=["chicken", "biryani"])),
     ("order 10 paneer biryanis for the office", dict(quantity=10, words=["paneer", "biryani"])),
     ("order from Spice House 7, whatever they recommend", dict(restaurant="spice house 7", words=[])),

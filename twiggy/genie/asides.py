@@ -13,7 +13,8 @@ _BYE = re.compile(r"^(?:(?:ok|okay|no|nothing|nahi|kuch nahi|thanks|thank you|fi
                   r"(?:bye(?: bye)?|goodbye|good night|see (?:you|ya)|alvida|tata|cya)(?: (?:then|for now|genie|later|tomorrow))*[ .!]*$")
 _HOURS = re.compile(r"\b(?:opening|closing|working|business) (?:hours?|times?|timings?)\b|\b(?:what|which) time (?:do|does|are|is)\b.{0,40}\b(?:open|close|shut)\w*|"
                     r"\bwhen (?:do|does|will|are) (?:you|they|the restaurants?|restaurants?|kitchens?)(?: guys| all)? (?:open|close|shut|stop)\w*|\bhow late (?:are|is|do)\b|\b(?:what are|your|restaurant) (?:hours|timings?)\b|\bopen (?:till |until |so |very )?(?:late|midnight|at night|after \d)|\bkab (?:tak )?(?:khul\w*|band hot\w*)")
-_PLACES = re.compile(r"\b(?:show|list|which|what|see|find|any|give|dikha\w*|batao|kaun\w*)\b.{0,30}\b(?:restaurants?|eateries|outlets|joints)\b|\b(?:restaurants?|eateries) (?:near|around|nearby|close|in my)\b|\b(?:which|what|any|show|list)\b.{0,12}\bplaces\b.{0,10}\b(?:near|nearby|around|close by|open)\b|^(?:restaurants?|nearby restaurants?)[ ?.!]*$")
+_PLACES = re.compile(r"\b(?:show|list|which|what|see|find|any|give|dikha\w*|batao|kaun\w*)\b.{0,30}\b(?:restaurants?|eateries|outlets|joints)\b|\b(?:restaurants?|eateries) (?:near|around|nearby|close|in my)\b|\b(?:which|what|any|show|list)\b.{0,12}\bplaces\b.{0,10}\b(?:near|nearby|around|close by|open)\b|^(?:restaurants?|nearby restaurants?)[ ?.!]*$|"
+                     r"^(?:(?:so|and|ok|hey|hi)[ ,]+)*what(?: ?'?s| is| all is|ever is)? open(?: right)?(?: now| today| tonight| at this hour)?(?: near(?:by| me)?| around(?: me| here)?)?[ ?.!]*$")
 _AGAIN = re.compile(r"\b(?:re-?order|(?:order|get|send|place|bring|want|do|have) (?:me )?(?:it|that|this|the same(?: thing| one| order)?|(?:my |the )?(?:last|previous|same) (?:one|order))"
                     r"(?: \w+)? (?:again|once more)|repeat (?:it|that|(?:my |the )?(?:last|previous|same)?(?: order)?)$|(?:wahi|same) (?:phir se|dobara|wapas) (?:order|mangwa|bhej|kar))\b|\b(?:phir se|dobara) (?:wahi )?(?:order|mangwa\w*|bhej\w*)\b")
 _NTH = re.compile(r"\b(?P<n>second|2nd|next|doosr[aei]|dusr[aei]|third|3rd|teesr[aei]) (?:sabse )?(?:most )?"
@@ -332,7 +333,7 @@ _BEYOND = [(key, re.compile(rf"\b(?:{rx})", re.I)) for key, rx in [
                   r"(?:(?:coupons?|promo ?codes?|vouchers?|invoice)\b(?: (?!(?:and|aur|plus|also)\b)\w+){0,6}|(?:₹ ?|rs )?(?:\d+ (?:rs |rupees? )?)?tip\b(?! top)(?: of)?(?: ₹ ?\d+| rs \d+| \d+(?: rupees?| rs)?)?(?: (?:for|to) (?:the |my )?(?:rider|driver|delivery \w+|him|her|them))?)|(?:coupons?|promo ?codes?) (?:hai|milega|laga\w*)\b"),
     ("only_now", r"[a-z ]{2,30}? (?:tomorrow|kal)(?= (?:and|aur)\b.{1,40}\b(?:now|abhi)\b)|(?<=now )(?:and|aur) [a-z ]{2,30} (?:tomorrow|kal)\b|(?:the )?(?:(?:half|one|some|\d|a few) (?:right )?now(?: and|,)? (?:the )?)?(?:half|rest|other(?: half| one)?|remaining|one|\d) (?:later|at \d{1,2}(?::\d\d)?(?: ?(?:am|pm))?(?! (?:rs|rupees))|after \d+ (?:hours?|hrs?)|tomorrow|tonight at \d+)\b"),
     ("no_reminder", rf"(?:remind (?:me|us)(?! (?:what|which|how|of|again))|set (?:a |an |me a )?(?:reminder|alarm)|(?:mujhe )?yaad (?:dila|kara)\w*)\b{_REST}"),
-    ("no_rider", rf"(?:tell|ask|message|call|text|inform|contact) (?:the |my |your )?{_RIDER}\b{_REST}|(?:give me |what is |share )?(?:the |my )?{_RIDER}(?:'?s)? (?:ka |ki )?(?:phone |mobile |contact )?(?:number|details)\b{_REST}|{_RIDER} ko (?:bol|bata|call|phone|msg|keh)\w*{_REST}"),
+    ("no_rider", rf"(?:tell|ask|message|call|text|inform|contact) (?:the |my |your )?{_RIDER}\b{_REST}|(?:give me |what is |share )?(?:the |my )?{_RIDER}(?:'?s)? (?:ka |ki )?(?:phone |mobile |contact )?(?:number|details)\b{_REST}|(?:(?:can|could) you )?(?:please )?(?:make sure |see that )?(?:(?:it is|it's|its|i get|there is|send|with|get|want) )?(?:a |an )?(?:different|another|other|new|better|same|female|lady) {_RIDER}{_REST}|(?:can|could|will|would) (?:the |my |your )?{_RIDER} (?!still\b|be\b|reach|arrive|come$){_REST}|{_RIDER} ko (?:bol|bata|call|phone|msg|keh)\w*{_REST}"),
     ("only_yours", rf"(?:to|for) (?:my |our |the |a )?(?:(?:next[ -]door|upstairs|downstairs) )?neighbou?r(?:s|'s)?\b|as a (?:surprise|gift)\b|anonymously|(?:but )?(?:don'?t|do not|without) tell(?:ing)? (?:them|him|her|anyone)\b{_REST}|(?:gift[ -]?wrap\w*|with a (?:note|card) saying)\b{_REST}"),
 ]]
 
@@ -411,6 +412,14 @@ def halve(text: str) -> bool:
 
 
 _AFTER_YES = re.compile(r"\b(?:can|could|may) i (?:still |also |even )?(?:change my mind|cancel|change it|change the order|back out|take it back)\b.{0,20}\b(?:after|later|once|when)\b|\border ke baad cancel\b.*\b(?:sakta|sakti|sakte|hoga)\b")
+
+
+_IF_EXACT = re.compile(r"\b(?:\d+ ?min\w*|time|eta)\b.{0,30}\b(?:real|exact|accurate|guarantee\w*|guess|estimate\w*|promise[ds]?|for sure|pakka)\b|\b(?:real|exact|accurate|guaranteed?|estimated?) (?:time|eta)\b")
+
+
+def asks_if_exact(text: str) -> bool:
+    """"Is 60 minutes the real time or a guess?\""""
+    return "?" in text and bool(_IF_EXACT.search(normalize(text)))
 
 
 def asks_after_yes(text: str) -> bool:

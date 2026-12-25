@@ -530,7 +530,18 @@ def readyz():
 
 
 DIST = ROOT / "web/dist"  # the React build
-app.mount("/assets", StaticFiles(directory=DIST / "assets", check_dir=False), name="assets")
+
+
+class Hashed(StaticFiles):
+    """The build puts a hash of each file in its name, so a browser never has to ask for one twice."""
+
+    def file_response(self, *args, **kwargs):
+        r = super().file_response(*args, **kwargs)
+        r.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return r
+
+
+app.mount("/assets", Hashed(directory=DIST / "assets", check_dir=False), name="assets")
 
 
 @app.get("/", include_in_schema=False)

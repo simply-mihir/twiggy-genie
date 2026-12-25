@@ -139,3 +139,15 @@ def test_health_and_suggestions():
     assert httpx.get(f"{BASE}/healthz").json()["ok"]
     web, _ = account()
     assert web.get("/api/suggestions").json()["ideas"]
+
+
+def test_files_with_a_hash_in_their_name_are_kept_by_the_browser(tmp_path):
+    from starlette.applications import Starlette
+    from starlette.testclient import TestClient
+
+    from twiggy.api import Hashed
+    (tmp_path / "index-abc123.js").write_text("1")
+    app = Starlette()
+    app.mount("/assets", Hashed(directory=tmp_path))
+    r = TestClient(app).get("/assets/index-abc123.js")
+    assert r.status_code == 200 and "immutable" in r.headers["cache-control"]

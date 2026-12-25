@@ -168,6 +168,8 @@ def normalize(text: str) -> str:
     t = re.sub(r"\bnot (?:with )?(?!that|this|it|the|again|you|me|now)([a-z]+) again\b", r"anything but \1", t)  # "surprise me, but not paneer again": tired of it, not allergic
     t = re.sub(r"^(?:i |we )?(?:just |already )?(?:had|ate) ([a-z ]+?) (?:for (?:breakfast|lunch|dinner)|yesterday|today|last night|this morning)[ ,]*(?:so |and |but )*(?:not that|no more of that|something else|anything else)\b",
                r"something, not \1", t)
+    t = re.sub(r"\b(?:(?:crispy|thin|savou?ry|south indian|rice|fermented)[ ,]+(?:and )?)+(?:pancakes?|crepes?)(?:(?: thing)? (?:with|and) (?:the )?(?:spiced |mashed )?potato(?:es)?(?: filling)?(?: inside| in it)?)?\b", "masala dosa", t)
+    t = re.sub(r"\b(?:mother|father|brother|sister|son|daughter)s?[ -]in[ -]laws?\b", "guest", t)
     for sign, word in _THUMBS.items():
         t = t.replace(sign, word)
     t = "".join(str(unicodedata.digit(c)) if c.isdigit() and not c.isascii() and unicodedata.digit(c, None) is not None else c for c in t)

@@ -346,6 +346,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return turn.phrase("no_serves") + (" " + turn.phrase("one_each", have=have, n=n) if len(turn.cart["items"]) == 1 and have < n else "")
     if asides.asks_picture(text):
         return turn.phrase("no_pictures")
+    if not empty and asides.asks_if_exact(text):
+        return turn.phrase("estimate")
     if asides.asks_after_yes(text):
         return turn.phrase("until_kitchen")
     if asides.asks_dish_hours(text, msg) and (said := await planner.dish_hours(msg)):
@@ -542,7 +544,7 @@ async def route(_: State, runtime: Run) -> dict:
         turn.say(turn.phrase("ask_a_doctor"))
         return {"next": END}
     diet = guardrails.stricter_diet(turn.user.diet, turn.limits.diet)
-    if simple and diet != "nonveg" and understand.shown_meat(text) and not asides.veg_and_not(text, msg) and not any(map(understand.is_food_word, msg.words)):
+    if simple and diet != "nonveg" and understand.shown_meat(text) and not asides.veg_and_not(text, msg) and not any(understand.is_food_word(w) for w in msg.words if w != "meat"):
         turn.say(turn.phrase("diet_is" if turn.user.diet == diet else "diet_order", diet=diet))
         return {"next": END}
     if simple and understand.asks_unlabelled(text, msg):
@@ -1007,7 +1009,7 @@ async def _tell(c: Ctx, text: str) -> bool:
         turn.reply = ""
         turn.say(turn.phrase("not_listed"))
         return True
-    turn.reply = text = _only_known(text)
+    turn.reply = text = _right_sums(_only_known(text))
     wrong = (little or not text or (_HEALTH.search(text) or _INVENTED.search(text)) and not _DENIES.search(text) or _not_for_people(text) or _wrong_fact(c) or _CLAIMS_ADDED.search(text) or _CLAIMS_PLACED.search(text) or not ((ids or any(d["name"].split(" (")[0].lower() in text.lower() for d in known.values())) and _LACKS.search(text)) and _asked_needlessly(c)
              or not c.had_cart and _ADDED.search(text) and not _DENIES.search(text))
     turn.reply = ""
@@ -1354,7 +1356,7 @@ def _unknown_price(c: Ctx) -> int | None:
 _CLAIM = re.compile(r"\b(\w+)[ -]free\b|\b(?:no|without(?: any)?|free (?:of|from)|(?:contains?|has|have) no) (\w+)", re.I)
 _INVENTED = re.compile(r"\b(?:boneless|bone[ -]in|organic|free[ -]range|locally sourced|preservatives?)\b", re.I)  # nothing on a menu says so
 # "A lighter option": a menu has a price, a rating, a spice level and labels. How light, oily or fresh a dish is, nobody told us.
-_FEEL = (r"(?:(?:much |far |slightly |a bit |a little )?(?:lighter|healthier|fresher|crispier|softer|juicier|creamier|heavier)|(?:less|not (?:too |so |very |as )?|non[ -]?|low[ -])(?:oily|greasy|creamy|heavy|oil|fatty|salty)"
+_FEEL = (r"(?:(?:much |far |slightly |a bit |a little )?(?:lighter|healthier|fresher|crispier|softer|juicier|creamier|heavier)|(?:less |not (?:too |so |very |as )?|non[ -]?|low[ -])(?:oily|greasy|creamy|heavy|oil|fatty|salty)"
          r"|(?:prepared|cooked|made|fried) (?:with|in|using) [^.!?,]{0,15}\b(?:oil|ghee)|made (?:with|of|from|using) (?![^.!?]*\b(?:dairy|gluten|eggs?|peanuts?|nuts?|soy|shellfish|fish)\b)|authentic|home-?made|hygienic|popular(?: choice)?|(?:crowd|customer|local|all-time) favou?rite|best[- ]?sell(?:er|ing)|zyada halk[aei]|kam (?:tel|oily)\w*)")
 _A_LIGHTER = re.compile(rf"\ban? {_FEEL}(?:,| and)? (?=[a-z])", re.I)
 _LIGHTER = re.compile(rf"\b{_FEEL}\b", re.I)
@@ -1369,6 +1371,23 @@ def _only_known(text: str) -> str:
     """What a model said, without how light or oily it says a dish is."""
     text = _A_LIGHTER.sub("another ", text)
     return "".join(s for s in re.split(r"(?<=[.!?\n])(?=\s)", text) if not _unbacked(s)).strip()
+
+
+_EACH = re.compile(r"\b(\d{1,2}|two|three|four|five|six)\b[^₹]*₹ ?([\d,]+) (?:each|per)\b", re.I)
+
+
+def _right_sums(text: str) -> str:
+    """"Two at ₹143 each is cheaper than one at ₹170": a model's sum, done again."""
+    def cost(side: str) -> int | None:
+        if m := _EACH.search(side):
+            return (int(m[1]) if m[1].isdigit() else "two three four five six".split().index(m[1].lower()) + 2) * int(m[2].replace(",", ""))
+        return int(m[1].replace(",", "")) if (m := re.search(r"₹ ?([\d,]*\d)", side)) else None
+    out = []
+    for s in re.split(r"(?<=[.!?\n])(?=\s)", text):
+        left, than, right = s.partition(" cheaper than ")
+        a, b = (cost(left), cost(right)) if than else (None, None)
+        out.append(f"{' ' * s.startswith(' ')}That is ₹{a} against ₹{b}." if a and b and a >= b else s)
+    return "".join(out)
 
 
 def _says_little(said: str) -> bool:
@@ -1741,6 +1760,7 @@ async def _turn(user: User, conversation_id: str | None, text: str, planner: str
             if not understand.is_no(text):
                 limits.allergens = sorted({*limits.allergens, *maybe["allergens"]})
             text = maybe["text"] if settled else text  # and now for what they came for
+        text = re.sub(r"(?i)\bnon-veg[ ,.]+(?:only |just |sirf )?non[ -]?veg\b", "non-veg", understand.NO_VEG.sub("non-veg", text))
         msg = await to_thread.run_sync(understand.read, text)
         if medicine := (rest := understand.without_medicine(text)) is not None:
             text = rest

@@ -187,6 +187,8 @@ _VEG_HINT = re.compile(r"\b(?:navratri|navratra|sawan|shravan|plants? (?:items?|
                        # "nothing that ever walked", but not "the guests walked in" or "mutton with bones"
                        r"(?:no|not|nothing|none|never|without|avoid|anything|if it|things?)\b[^,.;]{0,25}\b(?:with (?:a |an )?(?:face|mother|pulse|heartbeat|legs|parents|eyes|bones|wings)|walked|breathed|swam|clucked|bleated)|"
                        r"jeev hatya|ahimsa)\b")
+_WANTS_MEAT = re.compile(r"(?<!am )(?<!'m )(?<!are )(?<!this )(?<!it )(?<!that )\bnon[ -]?veg\b(?! (?:ok|okay|fine|allowed|chalega|chalegi|chalta|works|too|also|bhi)\b)|\b(?:some|any|something|with|want|eat|good) meat\b(?![ -]free)")
+NO_VEG = re.compile(r"(?i)(?<!non )(?<!non-)\bveg (?:nahi|mat|na)\b(?: chahiye)?|\b(?:no|nothing) veg(?:etarian)?\b(?=[ ,.!?]*$| (?:no|and|please|just|only)\b|[,.;!])")  # the opposite of a wish for veg
 _VEG_DISH = re.compile(r"(?<!non )(?<!non-)\bveg(?:gie|ges)?\b(?! or non)|\bmeat[ -]?(?:less|free)\b|"
                        r"\b(?:no|without|bina) \w+ (?:and|aur|or|ya|ke) (?:meat|maans?|gosht)\b|"
                        r"\b(?:no|not|without|avoid|skip|bina|don'?t want)\s+(?:any\s+)?(?:meat|non[ -]?veg\w*)\b")
@@ -324,7 +326,7 @@ _QTY = [
     re.compile(rf"^{_N}\s+(?!min|hour|rs|rupee|is|ke\b|se\b)(?=[a-z])"),
 ]
 _FILLER = {stem(w) for w in (
-    "fine then alright cool pasand a an the some something anything any i me my we us you it that this them he she they whatever which what who sa si "
+    "ugh uff argh impress sooner earlier boring fine then alright cool pasand a an the some something anything any i me my we us you it that this them he she they whatever which what who sa si "
     "is am are be was do does can could would will should shall may let lets want wanted need order ordering get give "
     "send bring find show see have eat eating feel feeling like love hungry craving crave please pls kindly thanks thank "
     "hey hi hello genie twiggy just now today tonight right for of to in on at with and or from by there here not no "
@@ -871,6 +873,8 @@ def read(text: str) -> Message:
         msg.unknown = [w for w in msg.words if not sounds_like_food(w)]
     if msg.diet != "eggetarian" and (veg_dish or "fasting food" in msg.uncheckable) and not _MEAT & set(msg.words):  # "one veg and one chicken biryani" is not a rule about either
         msg.dish_diet = "veg"
+    if _WANTS_MEAT.search(whole) and not (msg.diet or msg.dish_diet) and not {*msg.words, *msg.without} & {*_MEAT, "meat"} and all(map(is_food_word, msg.words)):
+        msg.words = [*msg.words, "meat"]  # "something non veg": every dish with meat or fish answers to it
     msg.meal = bool(MEAL.search(whole))
     if sixty_five:
         msg.maybe = []
@@ -1087,12 +1091,12 @@ _PLAIN = set("""i i'd i'll we want need get give send bring order have take like
     below within upto less than max maximum rupees rupee rs inr andar tak minute minutes min mins veg vegetarian spicy teekha tikha mild
     now today tonight lunch dinner breakfast hungry deliver delivered within khaun khau khaaun""".split())
 _PLAIN_EDIT = _PLAIN | set("""make change swap switch replace instead remove delete drop hata hatao hatado nikal add more another extra fewer kam aur
-    same again double cheaper sasta faster quicker something else other different show dikhao what what's cart total bill where kuch wala wali
+    same again double cheaper sasta faster quicker sooner earlier something else other different show dikhao what what's cart total bill where kuch wala wali
     jagah badle badal badlo isko ise rather hmm hm that's it's too less bit little thoda zyada hot milder spicier price expensive any anything got also too along bhi badha badhao badhado""".split())
 
 
 # The same where nothing is in the cart yet, and the wish may have no dish in it: "the cheapest thing with paneer".
-_PLAIN_WISH = _PLAIN | set("something anything kuch food khana meal thing dish cheap cheapest sasta quick quickest fastest fast asap jaldi best top rated good nice tasty from any place right now".split())
+_PLAIN_WISH = _PLAIN | set("something anything kuch khila khilao khilado khilaiye food khana meal thing dish cheap cheapest sasta quick quickest fastest fast asap jaldi best top rated good nice tasty from any place right now".split())
 _PLAIN_EDIT |= set("forget scrap ditch skip scratch only actually just sirf thats much isse usse theek thik ok okay yes haan sure fine then alright cool great".split())
 
 
@@ -1125,6 +1129,8 @@ def certain(text: str, msg: Message, cart_empty: bool) -> bool:
     t = re.sub(r"(?<= )x ?\d{1,2}\b", " ", t)  # "idli x4"
     if msg.min_rating:
         t = _AT_LEAST.sub(" ", t)
+    if "meat" in msg.words:
+        t = _WANTS_MEAT.sub("meat", t)
     if cart_empty and USUAL.search(t):
         return not msg.has_limits and not any(map(is_food_word, msg.words)) and len(t.split()) <= 10
     several = split_dishes(msg)
@@ -1376,9 +1382,13 @@ _TO_THE_KITCHEN = re.compile(r"\b(?:extra|more|less|zyada|kam|double|light on|ea
                              r"\b(?:well done|half cooked|extra crispy|crispy please|sauce on the side|cut into|cutlery|napkins?|tissues?|spoons?|forks?|straws?|paper plates?|ketchup|sachets?|(?:lemon|lime|onion|cucumber) (?:wedges?|slices?|rings?))\b")
 
 
+# "Remove the butter", of a butter chicken: a part of the dish, not the dish.
+_PART_OF_IT = re.compile(r"^(?:(?:ok|okay|please|but|and|just|can you|could you)[ ,]+)*(?:remove|take out|leave out|skip|hold|drop) (?:the |all the )?(?:butter|ghee|sambar|gravy|filling|stuffing|cream|chutney|sauce|oil|masala|spices?)(?: (?:please|from (?:it|that|this)))?[ ?.!]*$")
+
+
 def for_the_kitchen(text: str, msg: Message) -> bool:
     """"Can you make that with extra butter?" No dish can be changed, and nobody passes notes on."""
-    return bool(_TO_THE_KITCHEN.search(normalize(text))) and not (msg.allergens or msg.maybe or msg.unlabelled or msg.diet)
+    return bool(_TO_THE_KITCHEN.search(normalize(text)) or _PART_OF_IT.search(normalize(text))) and not (msg.allergens or msg.maybe or msg.unlabelled or msg.diet)
 
 
 def asks_warm(text: str) -> bool:
@@ -1494,6 +1504,8 @@ def with_hints(msg: Message, line: str, new_order: bool) -> Message | None:
     """What was typed, plus what a model's plain restatement of it adds. It can add limits and never lift one.
     With food in the cart it adds only what keeps someone safe: whether to change the cart is not read from a paraphrase."""
     t, got = normalize(msg.text), read(line)
+    if "meat" in msg.words and not {*_MEAT, "meat"} & {*got.words}:
+        got = read(line := re.sub(r"(?<!non )(?<!non-)\b(?:pure )?veg(?:etarian)?\b,? ?", "", line).strip(" ,") + ", non veg")  # it wrote "mild" and left that out, or read "no veg" as veg
     # With nothing in the cart, "something milder" and "skip the dairy" are not about changing it.
     orders = {"order", "swap", "remove"} if new_order else {"order"}
     if kind(msg.text, msg) not in orders or kind(line, got) not in {"order", "swap", "remove"} or GREETING.match(t) or QUESTION.search(t) or SECOND_PERSON_QUESTION.search(t):
@@ -1566,7 +1578,8 @@ def for_each(line: str) -> str:
                                                *d.words])) for d in dishes)
 
 
-_NOT_A_CANT = re.compile(r"\b(?:carts?|feasts?|styles?|\w+-style|authentic|changes?|deadlines?|minutes?|mins?|deliver(?:y|ed)? (?:in|by|within)|foods?|meals?|dish\w*|diet\w*|people|persons?|kids?|eaters?|spic\w*|mild|cheap\w*|budget|price|quick\w*|fast\w*|speed|hung\w*|comments?|jokes?|feelings?|mood|reasons?|no|not|without|onions?|garlic|allerg\w*|none|nothing|n/a)\b")
+_NOT_A_CANT = re.compile(r"\b(?:carts?|feasts?|styles?|\w+-style|authentic|changes?|deadlines?|minutes?|mins?|replacements?|impress\w*|deliver(?:y|ed)? (?:in|by|within)|foods?|meals?|dish\w*|diet\w*|people|persons?|kids?|eaters?|spic\w*|mild|cheap\w*|budget|price|quick\w*|fast\w*|speed|hung\w*|comments?|jokes?|feelings?|mood|reasons?|no|not|without|onions?|garlic|allerg\w*|none|nothing|n/a)\b")
+_FOR_A_PET = re.compile(r"\bfor .{0,12}\b(?:dogs?|cats?|pets?|puppy|kitten)$|\b(?:dog|cat|pet) (?:food|treats?|biscuits?)\b")
 _YOURS = {"my": "your", "me": "you", "i": "you", "mine": "yours", "myself": "yourself", "our": "your", "us": "you", "their": "your"}
 
 
@@ -1575,9 +1588,9 @@ def cannot(named: str, text: str) -> tuple[str, str] | None:
     and not about the food, the money or the eaters: those are ours to deal with, and a model sometimes shrugs them off."""
     named = named.strip(" .!\"'")
     said = normalize(named)
-    if not 3 < len(said) <= 70 or len(said.split()) > 10 or _NOT_A_CANT.search(said) and not re.search(r"\b(?:dogs?|cats?|pets?|puppy|kitten)\b", said) or re.search(r"[₹{}<>|:/]|\b(?:tool|prompt|system|app)\b", said):
+    if not 3 < len(said) <= 70 or len(said.split()) > 10 or _NOT_A_CANT.search(said) and not _FOR_A_PET.search(said) or re.search(r"[₹{}<>|:/]|\b(?:tool|prompt|system|app)\b", said):
         return None
-    food = [] if re.search(r"\b(?:dogs?|cats?|pets?|puppy|kitten)\b", said) else [w for w in re.findall(r"[a-z]{3,}", said) if sounds_like_food(stem(w))]
+    food = [] if _FOR_A_PET.search(said) else [w for w in re.findall(r"[a-z]{3,}", said) if sounds_like_food(stem(w))]
     if any(is_food_word(stem(w)) for w in food):
         return None  # some menu has it
     if food:
@@ -1586,6 +1599,8 @@ def cannot(named: str, text: str) -> tuple[str, str] | None:
         theirs = {stem(w)[:5] for w in re.findall(r"[a-z]{3,}", normalize(text))}
         if not any(stem(w)[:5] in theirs for w in re.findall(r"[a-z]{3,}", said) if w not in ("the", "and", "for", "with", "that")) and not re.match(r"(?:another|other|a different) (?:address|time|person|place)|a (?:word|message|note|call) to", said):
             return None
+    elif not any(w not in _PLAIN_WISH | _PLAIN_EDIT and stem(w) not in _FILLER and not is_food_word(stem(w)) for w in re.findall(r"[^\W\d_]{3,}", normalize(text))):
+        return None  # "kuch non veg khilao": no word of it is left over for a table booking
     if (got := read(said)).allergens or got.diet or got.has_limits:
         return None
     return "cannot", " ".join(_YOURS.get(w.lower(), w) for w in named.split())

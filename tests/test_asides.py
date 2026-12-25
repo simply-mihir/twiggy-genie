@@ -1067,3 +1067,49 @@ def test_lemon_wedges_are_not_lemon_rice(auto):
 def test_no_street_food_takes_out_all_of_it():
     from twiggy.services.catalog import left_out
     assert all(left_out(d, ["street"]) for d in ("Vada Pav", "Pani Puri (Large)", "Chicken Kathi Roll", "Dabeli")) and not left_out("Masala Dosa", ["street"])
+
+
+def test_a_part_of_a_dish_is_not_the_dish(auto):
+    c = Chat("auto", city="Delhi")
+    c.say("butter chicken")
+    assert "kitchen" in c.say("remove the butter") and len(c.cart["items"]) == 1
+    c.say("remove the butter chicken")
+    assert c.cart["items"] == [] and not auto["seen"]
+
+
+@pytest.mark.parametrize("text", ["can you make sure it's a different rider this time", "can the rider bring change for 500?"])
+def test_a_wish_about_the_rider_leaves_the_order_alone(auto, text):
+    c = Chat("auto", city="Mumbai")
+    c.say("vada pav")
+    before = c.cart["items"]
+    assert "can't reach the rider" in c.say(text) and c.cart["items"] == before and not auto["seen"]
+
+
+def test_what_is_open_and_how_exact_the_time_is(auto):
+    c = Chat("auto", city="Pune")
+    assert "Open near you now" in c.say("what's open right now")
+    c.say("bhel puri")
+    assert "It's an estimate" in c.say("is 34 minutes the real time or a guess?") and not auto["seen"]
+    assert not asides.asks_places("what's open and has biryani", understand.read("what's open and has biryani"))
+
+
+def test_no_veg_is_the_opposite_of_veg(auto):
+    auto["script"] = ["mild non-veg"]
+    Chat("auto").say("no spicy no veg no boring")
+    assert "non-veg" in str(auto["seen"]) and "no veg" not in str(auto["seen"])
+    assert not understand.NO_VEG.search("no veg biryani for me") and not understand.NO_VEG.search("no non veg")
+
+
+def test_the_thin_crispy_pancake_with_potato_is_a_masala_dosa():
+    assert understand.read("the thing with the crispy thin pancake and potato inside").words == ["masala", "dosa"]
+
+
+def test_a_pet_gets_no_food_here_but_its_owner_does():
+    assert understand.cannot("food for my dog", "food for my dog, paneer tikka")[0] == "cannot"
+    assert understand.cannot("a replacement for your cat's lunch", "my cat ate my lunch. replacement please, chicken") is None
+
+
+def test_what_cannot_be_done_is_in_a_hinglish_message_too():
+    assert understand.cannot("table booking", "kuch non veg khilao") is None
+    assert understand.cannot("pay later", "ek vada pav, paise kal dunga") == ("cannot", "pay later")
+    assert understand.cannot("a refund", "mujhe kal ka refund do aur ek dosa") == ("cannot", "a refund")
