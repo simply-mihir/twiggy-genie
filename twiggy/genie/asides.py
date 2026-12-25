@@ -30,6 +30,9 @@ _PLACED = re.compile(r"^(?:(?:so|ok|is|has|was|did|kya)[ ,]+)*(?:(?:my|the|you|m
 _ONE_OF_THEM = re.compile(rf"^(?:make|change|swap|turn|do) (?P<count>{u._N}) of (?:them|those|these|it) (?:(?:to|into|for|as) )?(?:a |an )?(?P<what>[a-z ]+?)(?: instead| please)*[ .!]*$")
 _AFRESH = re.compile(r"\b(?:start (?:over|again|afresh|fresh)|(?:clear|cancel|empty|scrap|forget) (?:it all|everything|all|the cart|my cart))\b.*?\b(?:with|and (?:just )?(?:get|order|add|give)(?: me)?|and want)\s+(?P<what>.+)$")
 _THEIRS = re.compile(r"\b(?:their|they|there|unka|wahan)\b.*\b(?:best|top|special\w*|popular|good|famous|have|serve|menu|achha|accha)\b|\bbest (?:thing|dish) (?:they|there)\b")
+_UNLISTED = re.compile(r"\b(?:bones?|boneless|bone[ -]in|fresh|freshly|frozen|reheated|leftover|stale|organic|msg|ajinomoto|preservatives?|palm oil|oily|greasy|farm|artificial colou?rs?)\b")
+_TWO_PLACES = re.compile(r"\b(?:from|at|se) (?:(?:two|2|do|three|3) )?(?:different|separate|alag(?: alag)?|multiple|two|2|do) (?:restaurants?|places?|outlets?|jagah)\b")
+_MORE_BUT = re.compile(r"^(?:(?:and|ok|okay|also|aur|please|add|get)[ ,]+)*(?:one|1|ek|another)(?: (?:more|aur|extra|one))*[ ,]+(?:but|par|lekin|magar|that is|that's|which is|jo)?[ ,]*(?:make it |a )?(?:mild|milder|not (?:so |too )?spicy|less spicy|spicy|spicier|kam (?:teekha|spicy)|teekha)(?: one| wala| please)*[ .!]*$")
 _DRINK = re.compile(r"\b(?:something|anything|kuch|what) (?:\w+ )?(?:to drink|pee?ne (?:ko|ka|ke liye))\b|\b(?:drinks?|beverages?|soft drinks?|mocktails?|pee?ne ko)\b")
 _AND_DRINK = re.compile(r"[ ,]*\b(?:and|with|plus|aur|also)\b (?:something|anything|some|any|a|kuch|get me)? ?(?:cold |hot |soft )?(?:to drink|drinks?|beverages?|pee?ne (?:ko|ka|ke liye))\b")
 _NO_DRINK = re.compile(r"\b(?:no|not|without|don'?t) (?:\w+ ){0,2}(?:drinks?|beverages?)\b|\bi (?:don'?t )?drink\b")
@@ -112,6 +115,8 @@ def veg_and_not(text: str, msg: u.Message) -> tuple[int, int] | None:
     if _HALVES.search(t):
         people = msg.quantity or 2
         return people - people // 2, people // 2
+    if u.TWO_DIETS.search(t):
+        return 1, 1
     m = _COUNTS.search(t)
     if not m:
         return None
@@ -168,6 +173,27 @@ def wants_top(text: str) -> int | None:
 def asks_drink(text: str, msg: u.Message) -> bool:
     t = normalize(text)
     return bool(_DRINK.search(t)) and not (_names_food(msg) or msg.restaurant or _NO_DRINK.search(t))
+
+
+def asks_unlisted(text: str, msg: u.Message) -> bool:
+    """"Does it have bones?", "is it fresh?": no menu says, and a model once made it up."""
+    t = normalize(text)
+    return bool(_UNLISTED.search(t) and (re.match(r"(?:is|are|do|does|will|kya|how)\b", t) or "?" in text)) and not (msg.has_limits or msg.restaurant)
+
+
+def two_places(text: str) -> bool:
+    return bool(_TWO_PLACES.search(normalize(text)))
+
+
+def more_but(text: str) -> bool:
+    """"One more but mild", with food in the cart: a second dish, not another in its place."""
+    return bool(_MORE_BUT.match(normalize(text)))
+
+
+def asks_for_unsold(text: str, msg: u.Message) -> bool:
+    """"Will I get raita with it?": food by the sound of it, and on no menu."""
+    return bool(msg.words) and all(u.sounds_like_food(w) and not u.is_food_word(w) for w in msg.words) and bool(re.search(r"\b(?:do you|have|is there|any|milega|milegi|hai|available|got)\b", normalize(text))) and not (
+        msg.has_limits or msg.maybe or msg.unlabelled or msg.uncheckable or msg.restaurant)
 
 
 def without_drink(text: str) -> str | None:

@@ -542,3 +542,78 @@ def test_to_a_friends_place(auto):
     c.say("masala dosa")
     assert "address" in c.say("send the same dosa to my friend's place") and c.cart["items"][0]["quantity"] == 1
     assert not understand.for_another_city("party at my friend's place, dosa for 4", "Mumbai")
+
+
+# --- 20 more new chats on the live site ---
+
+@pytest.mark.parametrize("text", ["does it have bones?", "is it fresh or frozen?", "is it oily?"])
+def test_what_no_menu_says(auto, text):
+    """A model answered: "Rogan Josh is boneless mutton"."""
+    c = Chat("auto", city="Delhi", diet="nonveg")
+    c.say("rogan josh")
+    assert "menu doesn't say" in (r := c.say(text)) and "Shall I place this order?" in r and len(c.cart["items"]) == 1 and not auto["seen"]
+
+
+def test_boneless_in_an_order_is_no_question():
+    assert not asides.asks_unlisted("get me boneless chicken biryani", understand.read("get me boneless chicken biryani"))
+
+
+@pytest.mark.parametrize("text", ["mera dost veg hai main nonveg, dono ke liye kuch", "my friend is veg and I am non veg, something for both", "my wife is vegetarian, I eat everything, something for both"])
+def test_a_friend_who_is_veg(auto, text):
+    """"Your diet is veg", it told someone who had just said that they are not."""
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    reply = c.say(text)
+    assert "diet" not in reply and sorted(DISHES[i["dish_id"]]["veg_type"] == "nonveg" for i in c.cart["items"]) == [False, True] and not auto["seen"]
+
+
+def test_two_diets_never_lift_a_veg_profile(auto):
+    c = Chat("auto", city="Hyderabad", diet="veg")
+    c.say("my friend is veg and I am non veg, something for both")
+    assert all(DISHES[i["dish_id"]]["veg_type"] == "veg" for i in c.cart["items"])
+    assert understand.read("I'm vegetarian and allergic to nuts").diet == "veg" and understand.read("my wife and I are both vegetarian").diet == "veg"
+
+
+def test_veg_in_this_chat_is_not_the_profile(auto):
+    c = Chat("auto", city="Hyderabad", diet="nonveg")
+    c.say("I'm veg, biryani")
+    assert "in this chat" in c.say("show me non veg")
+    c = Chat("auto", city="Hyderabad", diet="veg")
+    assert "Your diet is set to veg" in c.say("show me non veg")
+
+
+def test_one_more_but_mild_is_added(auto):
+    """It took the curry out and put a thali in its place."""
+    c = Chat("auto", city="Chennai", diet="nonveg")
+    c.say("prawn curry")
+    c.say("one more but mild")
+    first, second = c.cart["items"]
+    assert "Prawn Curry" in first["name"] and DISHES[second["dish_id"]]["spice_level"] <= 2 and not auto["seen"]
+
+
+def test_make_it_for_tomorrow(auto):
+    c = Chat("auto")
+    c.say("idli")
+    assert "right now" in (r := c.say("actually make that for tomorrow morning")) and "Shall I place this order?" in r and c.orders == []
+
+
+def test_raita_is_on_no_menu(auto):
+    c = Chat("auto", city="Pune", diet="nonveg")
+    assert "raita nahi mila" in c.say("dahi ya raita milega saath mein?") and c.cart["items"] == [] and not auto["seen"]
+
+
+def test_from_different_restaurants(auto):
+    c = Chat("auto", city="Hyderabad")
+    assert "two orders" in c.say("two biryanis from different restaurants") and not auto["seen"]
+
+
+def test_swap_for_something_with_rice(auto):
+    """There was none, and a fish fry came instead."""
+    c = Chat("auto", city="Chennai", diet="nonveg")
+    c.say("veg thali")
+    assert "left the cart as it is" in c.say("swap for something with rice") and "Thali" in c.cart["items"][0]["name"] and not auto["seen"]
+
+
+def test_small_is_about_the_portion():
+    assert understand.read("small biryani").uncheckable == ["portion size"]
+    for text in ("small group of 3, biryani", "a small snack", "small kid, something mild"):
+        assert "portion size" not in understand.read(text).uncheckable

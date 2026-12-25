@@ -438,7 +438,7 @@ class RulePlanner:
         if not after and msg.without:
             old, new = Message(text="", words=msg.without), replace(msg)
             after = msg.text
-        if not after and re.search(r"\bmake (?:it|that|mine|this|them)\b|\b(?:isko|ise|usko|instead|rather|prefer|second thought|changed my mind|jagah)\b", t) and not re.search(r"\binstead of\b", t):
+        if not after and re.search(r"^(?:(?:please|ok|actually|can you)[ ,]+)*(?:swap|change|switch|replace|exchange) (?:for|to|with|into)\b|\bmake (?:it|that|mine|this|them)\b|\b(?:isko|ise|usko|instead|rather|prefer|second thought|changed my mind|jagah)\b", t) and not re.search(r"\binstead of\b", t):
             old, new = Message(text=""), replace(msg)  # "get me fish instead", "I'd rather have fish": only the new one is named
         line = self._line(old.words)
         if not line:
@@ -470,6 +470,7 @@ class RulePlanner:
             others = self.cart["total"] - line["line_total"]
             options = [d for d in options if d["price"] * line["quantity"] + others <= cap]
         if not options:
+            self.settled = any(w in MADE_OF for w in new.words)  # "something with rice", where there is none: a model once swapped in a fish fry
             return self.say("no_swap", restaurant=self.cart["restaurant_name"])
         was = next((d for d in menu.data.get("dishes", []) if d["id"] == line["dish_id"]), None)
 
@@ -647,6 +648,18 @@ class RulePlanner:
         h = found["restaurants"][0]
         self.state["offer"] = {"dish_id": h["dishes"][0]["id"], "quantity": line["quantity"], "replace_cart": True}
         return self.say("next_one", what=_say_dish(h["dishes"][0], h["name"]), old=line["name"])
+
+    async def one_more_but(self, msg: Message) -> str | None:
+        """"One more but mild": the same dish if it comes milder, else what is most like it, next to what is there."""
+        line = self.cart["items"][0]
+        menu = (await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})).data
+        base = line["name"].split(" (")[0]
+        fits = [d for d in menu.get("dishes", []) if wanted(Message(text="", max_spice=msg.max_spice, min_spice=msg.min_spice), d) and d["id"] != line["dish_id"]]
+        if not fits:
+            return self.say("no_swap", restaurant=self.cart["restaurant_name"])
+        d = min(fits, key=lambda d: (d["name"].split(" (")[0] != base, not _tokens(d["name"]) & _tokens(base), bool(answers_to(d["name"], "") & {"dessert"}), -d["rating"]))
+        r = await self.act("add_to_cart", {"dish_id": d["id"], "quantity": 1})
+        return self.say("one_more", what=d["name"], spice=d["spice_level"]) if r.ok else r.message
 
     async def drop_sweet(self) -> str:
         sweet = [i for i in self.cart["items"] if answers_to(i["name"], "") & {"dessert"}]

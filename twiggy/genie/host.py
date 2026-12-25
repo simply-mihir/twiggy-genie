@@ -349,6 +349,14 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
         return await planner.run(understand.read(what))
     if len(named := {d["restaurant"] for d in c.asked}) == 1 and empty and asides.about_that_place(text, msg):
         return await planner.facts(understand.read(f"what does {named.pop()} have?"))
+    if asides.asks_unlisted(text, msg):
+        food = " ".join(w for w in msg.words if understand.is_food_word(w))
+        found = await planner.top(understand.read(food), 3, least=1) if empty and food else None
+        return f"{turn.phrase('not_listed')} {found}" if found else turn.phrase("not_listed")
+    if empty and asides.two_places(text):
+        return turn.phrase("two_places")
+    if empty and asides.asks_for_unsold(text, msg):
+        return await planner._order(msg)
     if asides.asks_drink(text, msg) and not (await turn.act("search_restaurants", {"query": "drink", "limit": 1})).data.get("match") == "exact":
         return turn.phrase("no_drinks")
     if empty and (both := asides.beside(text)):
@@ -371,6 +379,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     if not empty:
         if asides.trims(text, msg):
             return await planner.trim(msg.max_total)
+        if asides.more_but(text) and len(turn.cart["items"]) == 1:
+            return await planner.one_more_but(msg)
         if asides.drops_sweet(text):
             return await planner.drop_sweet()
         if len(turn.cart["items"]) == 1 and (by := asides.next_by(text, msg)):
@@ -454,6 +464,8 @@ async def route(_: State, runtime: Run) -> dict:
         return {"next": END}
     if understand.for_later(text):
         turn.say(turn.phrase("only_now"))
+        if not empty:
+            await turn.show_preview()
         return {"next": END}
     if understand.for_another_city(text, turn.user.city):
         return {"next": "address"}
@@ -474,8 +486,8 @@ async def route(_: State, runtime: Run) -> dict:
         turn.say(turn.phrase("ask_a_doctor"))
         return {"next": END}
     diet = guardrails.stricter_diet(turn.user.diet, turn.limits.diet)
-    if simple and diet != "nonveg" and understand.shown_meat(text) and not any(map(understand.is_food_word, msg.words)):
-        turn.say(turn.phrase("diet_is", diet=diet))
+    if simple and diet != "nonveg" and understand.shown_meat(text) and not asides.veg_and_not(text, msg) and not any(map(understand.is_food_word, msg.words)):
+        turn.say(turn.phrase("diet_is" if turn.user.diet == diet else "diet_order", diet=diet))
         return {"next": END}
     if simple and understand.asks_unlabelled(text, msg):
         turn.say(turn.phrase("unlabelled", what=", ".join(msg.uncheckable)))
@@ -929,7 +941,7 @@ async def _tell(c: Ctx, text: str) -> bool:
         text = re.sub(r"(?<=[.!])\s*(?:which one would you like|inmein se kaunsa chahiye)\?$", "", text, flags=re.I)
     text += "" if text[-1:] in ".!?…" else "."
     turn.reply = text
-    wrong = (_HEALTH.search(text) and not _DENIES.search(text) or _not_for_people(text) or _wrong_fact(c) or _CLAIMS_ADDED.search(text) or _CLAIMS_PLACED.search(text) or not ((ids or any(d["name"].split(" (")[0].lower() in text.lower() for d in known.values())) and _LACKS.search(text)) and _asked_needlessly(c)
+    wrong = ((_HEALTH.search(text) or _INVENTED.search(text)) and not _DENIES.search(text) or _not_for_people(text) or _wrong_fact(c) or _CLAIMS_ADDED.search(text) or _CLAIMS_PLACED.search(text) or not ((ids or any(d["name"].split(" (")[0].lower() in text.lower() for d in known.values())) and _LACKS.search(text)) and _asked_needlessly(c)
              or not c.had_cart and _ADDED.search(text) and not _DENIES.search(text))
     turn.reply = ""
     log.debug("say: %s", wrong or "fine")
@@ -1263,6 +1275,7 @@ def _unknown_price(c: Ctx) -> int | None:
 
 
 _CLAIM = re.compile(r"\b(\w+)[ -]free\b|\b(?:no|without(?: any)?|free (?:of|from)|(?:contains?|has|have) no) (\w+)", re.I)
+_INVENTED = re.compile(r"\b(?:boneless|bone[ -]in|organic|free[ -]range|locally sourced|preservatives?)\b", re.I)  # nothing on a menu says so
 _PROMISES = re.compile(r"(?:\b100 ?%|\b(?:completely|totally|absolutely|guaranteed?|perfectly)\b)[^.!?]{0,40}\b(?:safe|free)\b", re.I)
 _SAFE_FOR = re.compile(r"\b(?:sugar|carb|keto|diabet\w*|halal|oil|salt|msg|onion|garlic)[ -](?:safe|free|friendly) ", re.I)  # no label says so
 _DENIES = re.compile(r"\b(?:can(?:no|['’])t|cannot|not|never|unable|nahi)\b", re.I)
@@ -1502,7 +1515,7 @@ async def certain(_: State, runtime: Run) -> dict:
     reply = await planner.run(c.msg)
     before, turn.reply = turn.reply, turn.reply + reply
     # "No pizza here. There is this, or this": a model would only take longer to say the same.
-    told = not c.had_cart and (turn.offered() or len(understand.split_dishes(c.msg)) > 1 or planner.settled)
+    told = planner.settled or not c.had_cart and (turn.offered() or len(understand.split_dishes(c.msg)) > 1)
     turn.reply = before
     if c.msg.restaurant and any(reply == turn.phrase("closed", restaurant=r) for r in turn.closed):
         told = True  # the place they named is closed: that settles it

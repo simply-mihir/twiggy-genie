@@ -222,8 +222,13 @@ _AT_LEAST = re.compile(r"\brated (?=\d(?:\.\d)? (?:or|and) (?:more|above|higher|
                        r"\b(?:above|over|at least|minimum|more than)\s*(\d(?:\.\d)?)\s*(?:stars?|rat\w+)\b|"
                        r"\b(\d(?:\.\d)?)\s*(?:\+\s*(?:stars?|rat\w+)|stars?\s*(?:and|or) (?:above|up|more|higher))")
 # Someone unwell wants something gentle. This is about them, not about a dish.
-PORTION = re.compile(r"\b(?:in |but |with )*(?:a |an |the |only )*(?:(?:small|smaller|smallest|little|mini|tiny|lesser|chhot[aei]|half|aadh[aei]|quarter)[ -](?:sized? )?(?:portions?|plates?|servings?|sizes?|size)|half[ -]?plates?)\b(?: size)?(?: (?:of|for)\b)?(?: please)?")
+PORTION = re.compile(r"\b(?:in |but |with )*(?:a |an |the |only )*(?:(?:small|smaller|smallest|little|mini|tiny|lesser|chhot[aei]|half|aadh[aei]|quarter)[ -](?:sized? )?(?:portions?|plates?|servings?|sizes?|size)|half[ -]?plates?|(?:^|(?<=get me )|(?<=i want ))(?:a |one )?(?:small|smaller|mini)(?= (?!group|party|family|budget|snack|bite|order|meal|something|kid|child)[a-z]+(?: [a-z]+)?[ .!]*$))\b(?: size)?(?: (?:of|for)\b)?(?: please)?")
 _HEAT_LEVEL = re.compile(r"\b(?:spic\w*|heat)(?: level| rating)?(?: of| at least| is| =)? (?P<n>[0-5])(?!\d|\.\d)(?: ?/ ?5)?(?:(?P<more> ?(?:or (?:more|above|higher|up)|and above|plus|\+))|(?P<less> (?:or (?:less|below|lower|under)|max(?:imum)?)))?(?! (?:plates?|portions?|people|of|x|[a-z]+s\b))")
+_SOMEONE = r"\b(?:friend|dost|wife|husband|biwi|pati|girlfriend|boyfriend|gf|bf|partner|brother|sister|bhai|behen|mom|mother|mummy|dad|father|papa|roommate|colleague|cousin|other one|she|he)\b"
+_EATS_MEAT = r"(?:non[ -]?veg\w*|eats? (?:everything|meat|anything|non[ -]?veg\w*)|not (?:veg\w*|a vegetarian))"
+TWO_DIETS = re.compile(rf"{_SOMEONE}.{{0,12}}(?<!non )(?<!non-)\b(?:veg|vegetarian)\b.{{0,14}}\b(?:main|mai|mein|me|i|i'm)\b.{{0,8}}\b{_EATS_MEAT}\b|"
+                       rf"\b(?:main|mai|i|i'm)\b.{{0,8}}\b{_EATS_MEAT}\b.{{0,14}}{_SOMEONE}.{{0,12}}(?<!non )(?<!non-)\b(?:veg|vegetarian)\b|"
+                       rf"\b(?:main|mai|i|i'm)\b.{{0,8}}(?<!non )(?<!non-)\b(?:veg|vegetarian)\b.{{0,14}}{_SOMEONE}.{{0,12}}\b{_EATS_MEAT}\b")
 _LEAST_HOT = re.compile(r"\b(?:least (?:spicy|hot)|mildest|lowest spice|sabse kam (?:teekh\w*|spicy|mirch\w*)|sabse (?:mild|feek[aei]))\b")
 _MILD_ALLERGY = re.compile(r"\b(?:mild|slight|small)(?:ly)? (?=(?:\w+ )?(?:allerg|intoleran|reaction))|(?<=allergy )(?:is|was|isn't)(?: \w+)? (?:mild|slight|small)\b")
 _MEAT_IS_FINE = re.compile(r"\b(?:fish|eggs?|chicken|mutton|prawns?|meat|non[ -]?veg)\b[^,.;]{0,12}\b(?:ok|okay|fine|allowed|chalega|chalegi|chalta|works)\b")
@@ -757,6 +762,8 @@ def read(text: str) -> Message:
     veg_dish = bool(_VEG_DISH.search(rest) or _VEG_HINT.search(rest) or _VEG_REASON.search(rest))
     rest = _VEG_REASON.sub(" . ", _VEG_HINT.sub(" . ", rest))
     msg.uncheckable = [name for rx, name in _UNCHECKABLE if rx.search(rest)]
+    if TWO_DIETS.search(whole):  # "my friend is veg and I am not": one of each, and no rule for the whole order
+        msg.diet = None
     if msg.diet == "jain" and "jain" not in whole and _MEAT_IS_FINE.search(whole):  # "no onion no garlic but fish is ok"
         msg.diet, msg.uncheckable = None, [*msg.uncheckable, "onion", "garlic"]
     for rx, _ in _UNCHECKABLE:
@@ -1190,7 +1197,7 @@ _NUTRITION = re.compile(r"\b(?:health(?:y|ier)|unhealthy|calori?es?|calorie|nutr
 def asks_nutrition(text: str) -> bool:
     """"Is it healthy?", "how many calories?": no menu says, and a guess about someone's health is worse than none."""
     t = normalize(text)
-    return bool(_NUTRITION.search(t) and (is_question(text) or re.match(r"(?:how (?:many|much|healthy)|kitn[aei]|will (?:it|this)|can a)\b", t) or re.search(r"\b(?:kitn[aei]|kya)\b.*\?|^(?:is|are) ", t)))
+    return bool(_NUTRITION.search(t) and (is_question(text) or re.match(r"(?:how (?:many|much|healthy)|kitn[aei]|will (?:it|this)|can a)\b", t) or re.search(r"\b(?:kitn[aei]|kya)\b.*(?:\?|$)|^(?:is|are) ", t)))
 
 
 _LAST_TIME = re.compile(r"\b(?:(?:my|the|show(?: me)?|what (?:is|was|were)) (?:\w+ ){0,2}(?:last|past|previous|old|earlier|recent) orders?|order history|what (?:did|have) (?:i|we) (?:\w+ )?(?:order|get|eat|have|buy)\w*(?: \w+)? (?:last|before|yesterday|earlier)|"
@@ -1353,7 +1360,7 @@ _CITY_NAMES = {c.lower(): c for c in CITIES} | CITY_ALIASES | {c: c.title() for 
 _TO_CITY = re.compile(r"\b(?:to|in|at)\s+(" + "|".join(_CITY_NAMES) + r")\b")
 
 
-_LATER = re.compile(r"\b(?:order\w*|deliver\w*) (?:it |this |food |now (?:and|or|vs) )?later\b|\b(?:order|send|deliver\w*|schedule|bhej\w*|mangwa\w*|repeat|get me|bring)\b.*\b(?:every ?(?:day|morning|evening|night|week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|daily|roz(?:ana|aana)?|each day|for tomorrow|tomorrow (?:at|morning|afternoon|evening|night|for)|kal ke liye|kal (?:subah|dopahar|shaam|raat) (?:ko|ke liye|\d+))\b|"
+_LATER = re.compile(r"\b(?:make|do|have|want|need|keep|book) (?:it|that|this|them)\b.{0,8}\b(?:tomorrow|kal ke liye|for later)\b|\b(?:order\w*|deliver\w*) (?:it |this |food |now (?:and|or|vs) )?later\b|\b(?:order|send|deliver\w*|schedule|bhej\w*|mangwa\w*|repeat|get me|bring)\b.*\b(?:every ?(?:day|morning|evening|night|week|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|daily|roz(?:ana|aana)?|each day|for tomorrow|tomorrow (?:at|morning|afternoon|evening|night|for)|kal ke liye|kal (?:subah|dopahar|shaam|raat) (?:ko|ke liye|\d+))\b|"
                     r"\bschedule (?:an? |my |this |the )?(?:order|delivery|lunch|dinner|breakfast|meal)\b")
 
 
