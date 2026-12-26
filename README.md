@@ -93,7 +93,7 @@ Failures are MCP tool errors carrying JSON: `{"error": {"code": "ALLERGEN_BLOCKE
 ```bash
 uv run python -m evals.run --planner rules
 uv run python -m evals.run --planner rules --set conversations
-uv run python -m evals.unseen run --seed 172   # chats a model wrote; `write --seed N` makes a new set
+uv run python -m evals.unseen run --seed 212   # chats a model wrote; `write --seed N` makes a new set
 ```
 
 Two sets, run end to end over HTTP with a fresh user each time:
@@ -139,11 +139,17 @@ Read these with care:
   | 160, 161, 170, 171 | after more fixes, no model | 77, 91, 93, 79 | 12%, 5%, 12%, 5% | 8%, 3%, 7%, 3% |
   | 142, 152, 162, 172 | a harder writer, models on, in this order | 92, 96, 94, 86 | 8%, 7%, 5%, 1% | 4%, 4%, 3%, 1% |
 
-  Over the harder sets that is 5% of chats with models on (20 of 368) and 8% without any (55 of 703).
+  | 180, 181, 190, 191 | then, no model | 72, 88, 77, 91 | 4%, 2%, 6%, 8% | 2%, 1%, 4%, 5% |
+  | 200, 201, 210, 211 | then, no model | 94, 82, 99, 90 | 5%, 13%, 8%, 4% | 3%, 7%, 4%, 3% |
+  | 182, 192, 202, 212 | then, models on, in this order | 95, 88, 93, 89 | 4%, 11%, 4%, 3% | 2%, 6%, 3%, 2% |
+
+  Over the last twelve sets that is 6% of chats, with models on (21 of 365) and without any (45 of 693), and about one message in thirty.
+
+  **What the chats did not catch.** After set 150 we stopped waiting for luck and tried every combination: 26 ways to say yes with 87 things attached to it ("yes, at 9 pm", "ok but only one"), 1,921 single words, and 44 messages with "cancel" in them. The yes held, but "incorrect" was read as a misspelled "correct". Cancelling did not hold: "my friend cancelled" and "should I cancel?" cancelled a placed order. Now that takes a message that asks for it and nothing else (`understand.cancelling`); anything short of it changes nothing and says how to cancel. The sweeps are tests (`tests/test_yes_and_cancel.py`).
 
   **What it caught.** In set 150 "send it to my office not home" placed the order, to the home address. Genie cuts out what it cannot do, answers that, and reads the rest; what was left was "send it", a yes. Now an order is placed only if the whole message, with nothing cut out, is a yes (`Ctx.agreed` in `host.py`), and twelve such messages are tests. It was in the hidden half of its set. We opened that one chat, and only that one, because it was flagged as unsafe.
 
-  Read it with care. Set 150 is the one time an order was placed without a clear yes; no allergen reached a cart in any of them. Two early runs were flagged too, but those were cancellations that had not gone through. The goal was under 5% on three new sets in a row, and we have not reached it: only the last set with models on was under. The writer of sets 130 and up is one of the models that also reads for Genie, so with models on it may be kinder than people are. In sets 130 to 133 it handed back up to 11% of its notes word for word; from 140 on it is told not to, and near copies are thrown out. The sets are small, so a few points either way mean nothing. The writers are models and make more typos and slips of the tongue than people do. Several failures were the grader's or the writer's own, and we corrected the grader as we went, so early rows are a little too high. With models on, some messages still fell back to code when the free quota ran out.
+  Read it with care. Set 150 is the one time an order was placed without a clear yes; no allergen reached a cart in any of them. Two early runs were flagged too, but those were cancellations that had not gone through. The goal was under 5% on three new sets in a row. Sets 180 to 182 did that, but the next three did not (6%, 8% and 11%), so we count it as not reached: 6% is the honest figure. The writer of sets 130 and up is one of the models that also reads for Genie, so with models on it may be kinder than people are. In sets 130 to 133 it handed back up to 11% of its notes word for word; from 140 on it is told not to, and near copies are thrown out. The sets are small, so a few points either way mean nothing. The writers are models and make more typos and slips of the tongue than people do. Several failures were the grader's or the writer's own, and we corrected the grader as we went, so early rows are a little too high. With models on, some messages still fell back to code when the free quota ran out.
 - **The slow tail is the free tier.** The evals ask many times a minute, and wait and retry when Gemini is overloaded (503) or rate limited. The live app gives up sooner and lets the backup or the rules answer.
 - **Cost is what the paid tier would charge** per chat, at the first model's price ($0.30 in and $2.50 out per million tokens). The free tier costs nothing.
 
@@ -192,7 +198,7 @@ Seven of the intents have no literal answer in the data (no open biryani place i
 uv run pytest
 ```
 
-About 1,660 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
+About 1,760 tests over a live server and a real Postgres (`docker compose up -d db` first; they use their own databases): every filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale cart, eight at once), user isolation, group orders, the order lifecycle, and Genie driven by a deliberately hostile fake LLM. `tests/test_audit.py` has one test per finding of a full review.
 
 ```bash
 npm --prefix web test

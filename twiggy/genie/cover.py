@@ -17,7 +17,7 @@ from .whole import _NUMBERS, base, mark
 _MORE_INGREDIENTS = set("""mushroom coriander cilantro dhaniya dhania capsicum ginger adrak tomato tamatar raisin kishmish onion pyaz garlic lehsun brinjal baingan eggplant
     coconut nariyal beetroot carrot gajar pea matar cabbage corn olive celery cumin jeera cardamom elaichi clove cinnamon saffron kesar mint pudina bean cauliflower
     lauki karela methi fenugreek pumpkin radish spinach cucumber broccoli zucchini jalapeno bell-pepper turmeric mustard asafoetida hing tamarind imli jaggery""".split())
-_CANNOT_STAND = re.compile(r"\b(?:hate\w*|can(?:'t|not| not) (?:stand|eat|bear|tolerate|handle)|(?:don'?t|do not|doesn'?t|does not|never) (?:like|eat|want|enjoy|touch|do)|dislike\w*|detest\w*|despise\w*|not (?:a |a big |much of a |too |very |really |so )?(?:fan|into|fond|keen)|"
+_CANNOT_STAND = re.compile(r"\b(?:hate\w*|can(?:'t|not| not) (?:stand|do|eat|bear|tolerate|handle)|(?:don'?t|do not|doesn'?t|does not|never) (?:like|eat|want|enjoy|touch|do)|dislike\w*|detest\w*|despise\w*|not (?:a |a big |much of a |too |very |really |so )?(?:fan|into|fond|keen)|"
                            r"no|not|zero|without|avoid\w*|skip|minus|allergic|nafrat|pasand (?:nahi|nhi)|(?:nahi|nhi) (?:khat\w*|pasand|chahiye|chalega|daal\w*)|bilkul nahi|mat (?:daal\w*|dal\w*)|gross|yuck|ew+|disgust\w*|bardasht)\b")
 
 
@@ -66,6 +66,10 @@ def miscounted(text: str, before: list[dict], cart: list[dict]) -> dict[str, int
     """A new order of "3 mysore masala dosa" is three of them, whoever filled the cart. Only where nothing else can be meant by the number."""
     named = dishes(text)
     t = normalize(text)
+    if before and named and not re.search(r"\b(?:add\w*|more|another|extra|also|too|again|aur|bhi|plus|one more|double|twice|ek aur|additional|same|repeat|make|made|total|set|change\w*|increase|reduce|instead|swap|to)\b", t):
+        had, count = {i["dish_id"]: i["quantity"] for i in before}, {d: n for n, d in named if n}
+        return {i["dish_id"]: had[i["dish_id"]] for i in cart  # "the spice level for those 4 aloo paratha": the four that are there, not four more
+                if (n := count.get(base(i["name"]))) and had.get(i["dish_id"]) == n and i["quantity"] == 2 * n}
     if before or not named or any(n is None for n, _ in named) or len({d for _, d in named}) != len(named) or len(re.findall(r"\d+", mark(t, []))) > len(named):
         return {}
     if re.search(r"\b(?:each|people|persons?|of (?:us|them)|half|double|twice|instead|not|no|or|if|wait|sorry|actually|log|logon|minutes?|mins?|rs|rupees)\b|₹", t):

@@ -924,7 +924,7 @@ async def cancel(_: State, runtime: Run) -> None:
     if what == "order":
         await turn.cancel()
     else:
-        turn.say(turn.phrase({"keep": "keep", "policy": "policy"}.get(what, "cancel_unclear")))
+        turn.say(turn.phrase({"keep": "keep", "policy": "policy", "unsure": "cancel_unsure"}.get(what, "cancel_unclear")))
 
 
 async def group(_: State, runtime: Run) -> None:

@@ -46,13 +46,13 @@ _NO = re.compile(r"^(?:(?:actually|hmm+|um+|uh|oh|sorry|arre|bhai|yaar) )*(not (
                  r"abhi (?:nahi|mat|ruko)|baad mein|maybe later|i changed my mind|forget it|no|nope|nah|nahi|nahin|mat|don'?t|do not|stop|wait|not now|later|never ?mind|skip it|chh?od (?:do|de)|rehne (?:do|de)|cancel( it| that)?)\b")
 
 
-_POLITELY = re.compile(r"\b(?:i(?:'d| would)(?: (?:really|greatly|very much|truly|so))*(?: (?:appreciate|love|like|want|be (?:grateful|happy|glad|delighted|thankful)))(?: (?:it|that|for you))*(?: if you(?: could| would| can)?| to)?"
+_POLITELY = re.compile(r"^(?:(?:oh|hey|hi|hello)[ ,!.]+)*sorry (?:to (?:bother|trouble|disturb) you|for (?:the|all the) (?:trouble|bother|confusion|wait))(?: again)?[ ,.—–-]+|\bi (?:think|suppose|guess),? (?:we (?:can|could|are good to|should)|it(?:'s| is| would be| will be) (?:fine|okay|ok|good|alright) to)(?= (?:please )?(?:go ahead|place|proceed|confirm|order)\b)|\bif you could(?= (?:please )?(?:go ahead|place|proceed|confirm)\b)|\bif (?:it'?s|that'?s) (?:ok|okay|fine|alright)(?=[ ,]+(?:please |then )*(?:go ahead|place|proceed|confirm))|\b(?:that|it) would be (?:great|wonderful|lovely|perfect|nice|fantastic)\b|\b(?:with|to) placing(?= (?:the|this|that|my|it))|\bsure thing\b|\ball (?:sorted|set|good)(?: now)?\b|\bsab (?:theek|thik|sahi|set)(?: hai)?\b|(?<![a-z])(?:cheers|beta|ab|fr|bet)(?![a-z])|\b(?:i(?:'d| would)(?: (?:really|greatly|very much|truly|so))*(?: (?:appreciate|love|like|want|be (?:grateful|happy|glad|delighted|thankful)))(?: (?:it|that|for you))*(?: if you(?: could| would| can)?| to)?"
                        r"|would you (?:be so kind as to|kindly|please)|be so kind as to|i(?:'m| am) happy (?:with (?:it|that|this|the order)|to (?:proceed|go ahead|confirm)))(?=[ ,.]+(?:to |please |kindly |just )*(?:go|went|going|place|placed|proceed\w*|confirm\w*|order|have|see|do|did)\b)[ ,]*(?:went ahead(?: and| with)?)?")
 
 
 def _yes_word(word: str) -> str:
     """The word of a yes this was meant to be. Only the long ones may be misspelled, and nothing that is a word of its own is touched."""
-    if word in _YES_CORE | _YES_FILL or word in ("plate", "plates", "older", "piece", "peas", "leave", "head", "alone", "collect", "border"):
+    if word in _YES_CORE | _YES_FILL or word in ("plate", "plates", "incorrect", "imperfect", "replace", "misplace", "displace", "disorder", "reorder", "ordered", "heads", "behead", "older", "piece", "peas", "leave", "head", "alone", "collect", "border"):
         return word
     if known := _YES_SPELLED.get(re.sub(r"(.)\1+", r"\1", word)):
         return known
@@ -66,7 +66,7 @@ def is_yes(text: str) -> bool:
         return True
     if (polite := _POLITELY.sub("", normalize(text))) != normalize(text):  # "yes, I would appreciate it if you went ahead and placed this order"
         return is_yes(polite)
-    if not words or len(words) > 14 or "?" in text:
+    if not words or len(words) > 14 or "?" in text or words[0] in ("na", "nah") and len(words) > 1:  # "na, yes": which of the two?
         return False
     words = [_yes_word(w) for w in words]  # "yess pleasse place the orrder"
     phrase = _YES_PHRASE.search(" ".join(words))
@@ -724,10 +724,12 @@ def without_unsold_meat(text: str) -> str:
 
 def _dish_then_allergy(t: str) -> str:
     """"One prawn curry, egg allergy": a dish with its number, then the allergy. Not an allergy to prawns and egg."""
-    if "allerg" not in t or not (m := re.search(r"^(?P<dish>[^.!?]*[a-z]) ?, *(?P<of>[a-z]+(?: nuts?)?) allergy\b(?P<rest>.*)$", t)) or re.search(r"allerg|\b(?:no|not|without|avoid|and|or)\b", m["dish"]):
+    if "allerg" in t and (m := re.fullmatch(r"((?:[a-z']+ ){0,4}(?:\d+|one|two|three|four|five|ek|do|teen|char) #\S+)[ ,]+([a-z]+(?: nuts?)?) allerg(?:y|ic)[ .!]*", whole.mark(t, []))):
+        return f"{m[1].replace('#', '').replace('_', ' ')}. i'm allergic to {m[2]}"  # "4 veg dum biryani gluten allergic"
+    if "allerg" not in t or not (m := re.search(r"^(?P<dish>[^.!?]*[a-z]) ?(?:,|,? (?:but|lekin|par|magar)) *(?:(?:i have|i've got|meri|mujhe|my|a|an|mere ko) )*(?P<of>[a-z]+(?: nuts?)?) allergy\b(?P<rest>.*)$", t)) or re.search(r"allerg|\b(?:no|not|without|avoid|and|or)\b", m["dish"]):
         return t
     marked = whole.mark(m["dish"], [])
-    return f"{m['dish']}. i'm allergic to {m['of']}{m['rest']}" if re.fullmatch(r"(?:[a-z']+ ){0,4}(?:\d+|a|an|one|two|three|four|five|six|ek|do|teen|char) #\S+(?: please)?", marked) else t
+    return f"{m['dish']}. i'm allergic to {m['of']}{m['rest']}" if re.fullmatch(r"(?:[a-z']+ ){0,4}(?:\d+|a|an|one|two|three|four|five|six|ek|do|teen|char) #\S+(?: (?:please|chahiye|dena|dijiye|bhej do|de do|mangwa do))*", marked) else t
 
 
 def read(text: str) -> Message:
@@ -1073,7 +1075,7 @@ VIEW = re.compile(r"\b(?:what (?:have|did|do) i (?:got|get|have|order\w*|add\w*|
                   r"(?:view|show|see|check|dekh\w*|dikha\w*) (?:me )?(?:my |the )?(?:order|bill|items|total|list)(?! (?:status|history))|(?:cart|basket) (?:mein|me) kya|(?:cart|basket)\b.{0,20}\b(?:dikha\w*|dekh\w*|check|batao|bata do)|(?:what|which|kya|kya kya)\b.{0,20}\b(?:in|inside) (?:my |the )?(?:cart|basket)|(?:cart|basket|order|bill|total) (?:dikhao|batao|bata do)|read (?:it |me |that )?back|recap|summar\w+|my (?:cart|basket) (?:please|now))\b|\b(view|show|see|what'?s in|whats in)\b.*\b(cart|basket)\b|^(?:cart|(?:the )?(?:total|bill)(?: (?:please|kitna|hua|kya hai))*)[ ?.!]*$")
 CLEAR = re.compile(r"\b(?:clear|empty) (?:it|that|this)(?: out)?\b(?! (?:up|with))|\b(?:cart|basket|bag|thaila) (?:ko )?(?:khali|saaf|clear|empty)\b|\b(clear|empty|reset|dump|wipe)\b.*\b(cart|basket|everything|all|it all|lot|whole)\b|\bstart (?:over|afresh|fresh|again|from scratch|from zero)\b|"
                    r"\b(?:remove|delete|scrap|drop|throw|take|toss) (?:it |them )?(?:all|everything)\b|\b(?:sab|sabhi|sab kuch|poora|saara)(?: kuch)? (?:hata\w*|nikal\w*|saaf|clear|delete|cancel)\b|\b(?:cart|sab|sab kuch) (?:khali|saaf)\b|^(?:wipe|empty|clear) it\b")
-USUAL = re.compile(r"\b(my regular|the regular|pichl[iae] baar|pichhl[iae] baar|(?:repeat|same) (?:my |the |as )?(?:last|previous|old|order)|same thing (?:i had|as|again)|same (?:thing|order|dish|food|one)s? (?:that )?(?:i |we )(?:just |had |already |last )*(?:had|ordered|got|ate)|what i (?:had|ordered|got) (?:last|before|yesterday)|(?:last|previous) order (?:again|repeat)|hamesha wala|roz wala|(?:pehle|pichl[iae] baar|last time|kal|us din) (?:wala|wali|jo|mangwa\w*|manga\w*|liya|order)|jo (?:pehle|kal|last time)|usual|same as (last|before)|(?<!than )last time|reorder|order again|phir se|wahi)\b")
+USUAL = re.compile(r"\b(same again(?: as| like)? last time|my regular|the regular|pichl[iae] baar|pichhl[iae] baar|(?:repeat|same) (?:my |the |as )?(?:last|previous|old|order)|same thing (?:i had|as|again)|same (?:thing|order|dish|food|one)s? (?:that )?(?:i |we )(?:just |had |already |last )*(?:had|ordered|got|ate)|what i (?:had|ordered|got) (?:last|before|yesterday)|(?:last|previous) order (?:again|repeat)|hamesha wala|roz wala|(?:pehle|pichl[iae] baar|last time|kal|us din) (?:wala|wali|jo|mangwa\w*|manga\w*|liya|order)|jo (?:pehle|kal|last time)|usual|same as (last|before)|(?<!than )last time|reorder|order again|phir se|wahi)\b")
 CHECKOUT = re.compile(r"\b(?:bring|get|put|want) (?:it|that|them) back\b|\bundo (?:it|that)\b|\b(ready to (?:order|check ?out|pay|buy)|(?:let'?s |time to )?wrap (?:this|it) up|that'?s (?:all|it|everything)|that (?:is|will be) all|i'?m done|we'?re done|nothing else|bas (?:itna|yahi)(?: hi)?|order (?:kar (?:do|dijiye)|karo|laga do)|finali[sz]e|complete (?:my |the )?order|proceed(?: to pay\w*)?|checkout|check out|place (the |my )?order|confirm( the| my)? order)\b")
 ADDRESS = re.compile(r"\b(?:change|update|set|switch) (?:my |the )?(?:city|location|town)\b|\b(change|update|set|use|deliver to)\b.*\baddress\b|\b(?:address|pata) (?:badal\w*|change|update|galat|wrong)\b|\bdeliver (it )?to\b")
 QUESTION = re.compile(r"^(is|are|does|do(?! plate)|how|what|which|tell me)\b.*\?\s*$")
@@ -1114,8 +1116,30 @@ GREETING = re.compile(r"^(hi|hii+|hello|hey|namaste|good (morning|evening|aftern
 SECOND_PERSON_QUESTION = re.compile(r"\b(who are you|what can you do|help)\b")
 
 
+_CANCEL_WORDS = set("""cancel cancelling order orders it that this them the my our mine a an whole entire full complete food delivery meal current latest last recent today's todays placed just now
+    please kindly want wanna need have to would like i i'd i'll we we'd you u can could will do does let's lets get go ahead and of with for me us all everything everyone completely immediately right away asap quickly fast
+    urgent urgently jaldi abhi kar karo kardo karde karna karni karwa do de dena dijiye dijiyega kijiye kr krdo mera meri mere mujhe hume humein apna ko ka ki ke hai h tha wala wali wo woh ye yeh jo is isko ise usko use sab
+    poora pura yaar yar bhai bhaiya bro dude sir madam ji hey hi hello ok okay so well actually sorry wait stop no nah nope arre arey oh oops um uh nvm rn ab chahta chahti chahte hoon hun hu asking request requesting
+    are kro kra krna krni ruko ruk rukh rukiye dear never nevermind mind dis dat vo usko isko kiya tha thi kia requested made mistake accidentally galti se bas forget thing things lot purchase booking transaction jo mistakenly by placing ordering decided plan plans kindly humble request rather prefer better wish hmm hm scratch not feeling hungry anymore any more longer thanks thank thx cheers fr ngl tbh fam from genie twiggy ordered gave made hold on changed mind then instead too also still pls plz haan yes yeah yep""".split())
+_CANCEL_ONLY_IF = re.compile(r"\b(?:if|unless|until|agar|warna|otherwise|or else|when|jab|keep (?:it|the|my|that)|leave it|rehne do|rakho|mat|don'?t cancel|not yet|kidding|joking|ignore (?:that|this))\b")
+
+
+def _plainly(t: str) -> bool:
+    """Is this a request to cancel, and nothing else? "My friend cancelled", "cancel the coke" and "cancel it if it's late" are not."""
+    t = re.sub(r"\b(this|that|last|latest) one\b", r"\1", t)
+    t = re.sub(r"\bwhat(?:ever)? i(?:'ve)? (?:just |had |have )*(?:ordered|placed|bought|asked for)\b", "order", t)
+    t = re.sub(r"\bif (?:that'?s|it'?s|that is|it is) (?:alright|all right|ok|okay|fine|possible|not too late)\b|\bif (?:possible|you can|you could|i may)\b|\bi think(?: (?:it would|it'd|it's) be (?:better|best) to| i (?:would|will|'?d|need|want|should)\b)?", " ", t)
+    if _CANCEL_ONLY_IF.search(t) or re.search(r"\?\s*\w", t) and re.search(r"\bcancel\w*\s*\?", t):
+        return False
+    parts = [p.strip() for p in re.split(r"[,.;!?–—-]+|\b(?:because|since|cause|coz|cuz|kyunki|kyuki|as|but|and|aur|(?:(?<=order )|(?<=cancel it ))(?:it'?s|its|i'?m|i am|i don'?t|this is|that is))\b", t) if p.strip()]
+    at = [n for n, p in enumerate(parts) if re.search(r"\bcancel(?:ling)?\b", p)]
+    if not at or re.search(r"^(?:no|nah|nope|nahi|na) cancel$", parts[at[0]]) or any(re.fullmatch(r"(?:actually |wait |oh )*(?:(?:no|nah|nope|nahi|na|wait|don'?t|do not|stop|hold on)(?: (?:no|wait|do ?n[o']t|it|that|cancel|karo|please|yaar|bhai))*|(?:no |nah |wait )*keep .*)", p) for p in parts[at[-1] + 1:]):
+        return False  # taken back
+    return all(w in _CANCEL_WORDS or len(w) > 4 and get_close_matches(w, ("order", "cancel", "please", "immediately", "actually"), 1, 0.8) for n in at for w in re.findall(r"[a-z']+", parts[n]))
+
+
 def cancelling(text: str, cart_empty: bool) -> str | None:
-    """What 'cancel' refers to: order | keep | policy | item | unclear. Cancelling a real order must not be a guess."""
+    """What 'cancel' refers to: order | keep | policy | item | unclear | unsure. Cancelling a real order must not be a guess."""
     t = normalize(text)
     if not re.search(r"\bcancel", t):
         return None
@@ -1123,9 +1147,11 @@ def cancelling(text: str, cart_empty: bool) -> str | None:
         return "keep"
     if _CANCEL_POLICY.search(t):
         return "policy"
-    if cart_empty or re.search(r"\border\b", t):
-        return "order"
-    return "item" if any(is_food_word(w) for w in read(text).words) else "unclear"
+    if not cart_empty and any(is_food_word(w) for w in read(text).words):
+        return "item"
+    if not _plainly(t):
+        return "unsure"
+    return "order" if cart_empty or re.search(r"\border\b", t) else "unclear"
 
 
 _HEADS = re.compile(r"\b(?:kids|children|bachch?\w*|friends|guests|people|colleagues|cousins|parents|relatives|roommates|boys|girls|log|dost\w*)\b")

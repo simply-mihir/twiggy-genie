@@ -341,3 +341,71 @@ def test_the_count_after_a_second_message(city, first, then, n):
     c.say(first)
     c.say(then)
     assert [i["quantity"] for i in c.cart["items"]] == [n] and c.orders == []
+
+
+KADAI = [{"dish_id": "A", "name": "Kadai Paneer (Regular)", "quantity": 1}, {"dish_id": "B", "name": "Chole Bhature (Regular)", "quantity": 1}]
+
+
+@pytest.mark.parametrize("text,counts", [
+    ("Ek aur Kadai Paneer jodo, Chole Bhature wahi rehne do.", {"A": 2, "B": 1}),
+    ("I need two Kadai Paneer, keep the Chole Bhature the same.", {"A": 2, "B": 1}),
+    ("hmm can i add one more kadai paneer? still just the one chole bhature tho", {"A": 2, "B": 1}),
+    ("add 2 kadai paneer, keep the chole bhature", {"A": 3, "B": 1})])
+def test_one_changes_and_the_other_stays(text, counts):
+    assert whole.change(text, KADAI).counts == counts
+
+
+@pytest.mark.parametrize("text,again", [("Just confirming — could you tell me the spice level for those 4 Aloo Paratha? No changes needed otherwise.", 4), ("4 aloo paratha", 4), ("add 4 aloo paratha", 8), ("4 more aloo paratha", 8)])
+def test_naming_what_is_in_the_cart_does_not_double_it(text, again):
+    c = Chat(city="Bengaluru")
+    c.say("4 aloo paratha")
+    c.say(text)
+    assert [i["quantity"] for i in c.cart["items"]] == [again] and c.orders == []
+
+
+@pytest.mark.parametrize("text,allergens", [("mujhe 4 Peanut Chikki chahiye, lekin meri tree nuts allergy hai", ["tree_nut"]), ("peanut but also dairy allergy", ["dairy", "peanut"]), ("2 prawn curry and egg allergy", ["egg", "shellfish"])])
+def test_the_dish_and_then_the_allergy(text, allergens):
+    assert understand.read(text).allergens == allergens
+
+
+def test_more_ways_to_say_the_same():
+    assert whole.asks_price("Helo, how much dose Masala Dosa cost? Im not ordring it just curious.") == "how much is masala dosa?"
+    assert whole.asks_price("Masala Dosa ki kimat kya hai? Bas puch raha hoon, order nahi kar raha.") == "how much is masala dosa?"
+    assert whole.veg_and_meat("biryani for two one each veg and meat") == (1, 1)
+    assert whole.veg_and_meat("um can i get biryani for four one plate each two vegetarian and two meat") == (2, 2)
+    assert cover.opening("I would like to try one Dabeli, but could you keep it mild, please?") == "1 dabeli, not spicy"
+    assert cover.opening("Could I order four Egg Fried Rice, sorry, Egg Fried Rice portions? Actually, four Egg Fried Rice.") == "4 egg fried rice"
+    assert understand.is_yes("Oh, hey, sorry to bother you again—yes, go ahead and place this order.")
+
+
+def test_a_last_batch_of_slips():
+    assert cover.opening("I'll have 1 Chettinad Chicken... no wait, 1 Chicken Chettinad?") == "1 chettinad chicken"
+    assert whole.change("One egg biryani only.", [{"dish_id": "A", "name": "Egg Biryani (Regular)", "quantity": 2}]).counts == {"A": 1}
+    assert whole.change("That sounds great. Could you add one more of the same item and please go ahead and place the order now?", [{"dish_id": "A", "name": "Rava Upma (Combo)", "quantity": 4}]).counts == {"A": 5}
+    assert cover.disliked("could i get 1 millet khichdi? i really can't do tomatoes")
+    assert cover.opening("i want 2 masala dosa, how much?") is None
+
+
+def test_two_in_total_is_not_put_back_to_one():
+    c = Chat(city="Delhi")
+    c.say("3 pani puri and 1 vada pav")
+    c.say("Long day getting longer lol, can you make that Vada Pav two in total? Keep the Pani Puri as is")
+    assert sorted((i["name"].split(" (")[0], i["quantity"]) for i in c.cart["items"]) == [("Pani Puri", 3), ("Vada Pav", 2)]
+
+
+@pytest.mark.parametrize("text,counts", [("I meant to change the Kadai Paneer to two total, keeping the Chole Bhature same.", {"A": 2, "B": 1}), ("Could you raise the quantity of Kadai Paneer to three, please?", {"A": 3, "B": 1})])
+def test_the_quantity_of_a_dish(text, counts):
+    assert whole.change(text, KADAI).counts == counts
+
+
+def test_a_drink_asked_for_in_a_sentence_of_its_own():
+    c = Chat(city="Hyderabad")
+    reply = c.say("I'm thinking of having one Sprouts Chaat today. Could I also get a cold coke to go with it, please?")
+    assert [i["quantity"] for i in c.cart["items"]] == [1] and "drink" in reply.lower()
+
+
+def test_an_allergy_right_after_the_dish():
+    got = understand.read("4 Veg Dum Biryani gluten allergic")
+    assert got.allergens == ["gluten"] and "biryani" in got.words
+    assert understand.read("prawn egg allergic").allergens == ["egg", "shellfish"]
+    assert cover.opening("one chettinad chicken and a veg dish") == "one chettinad chicken for me and something veg for my wife"

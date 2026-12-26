@@ -140,6 +140,8 @@ _PHRASES = {
                "Kitchen mein khana banna shuru hone tak cancel kar sakte hain. 'Cancel my order' bol dein."),
     "cancel_unclear": ("Do you want to empty your cart, or cancel the order you already placed?",
                        "Cart khaali karun, ya jo order ho chuka hai use cancel karun?"),
+    "cancel_unsure": ("I haven't cancelled anything. To cancel your whole order, say \"cancel my order\". You can do that until the kitchen starts cooking.",
+                      "Maine kuch cancel nahi kiya. Poora order cancel karna ho to \"cancel my order\" bol dein. Kitchen shuru hone tak ho sakta hai."),
     "cancel_none": ("You have no order to cancel.", "Cancel karne ke liye koi order nahi hai."),
     "cancel_already": ("Your latest order is already cancelled.", "Aapka pichla order pehle hi cancel ho chuka hai."),
     "cancelled": ("Cancelled your order from {restaurant}.", "{restaurant} ka order cancel kar diya."),

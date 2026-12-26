@@ -7,9 +7,9 @@
   "task_success": 30,
   "constraint_violations": 0,
   "avg_tool_calls": 7.7,
-  "latency_ms_p50": 71,
-  "latency_ms_p95": 675,
-  "avg_cost_usd": 0.0001,
+  "latency_ms_p50": 63,
+  "latency_ms_p95": 565,
+  "avg_cost_usd": 9.8e-05,
   "avg_tokens": 286,
   "fell_back_to_rules": 0,
   "chats_a_model_took_part_in": 11
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    220,
-    122,
-    96
+    193,
+    106,
+    77
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    155,
-    146,
-    87
+    139,
+    126,
+    79
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    118,
-    106,
-    170
+    103,
+    100,
+    150
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -334,13 +334,13 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    125,
-    850,
-    43,
-    114
+    116,
+    1312,
+    33,
+    46
    ],
-   "cost_usd": 0.00044,
-   "tokens": 1239,
+   "cost_usd": 0.000447,
+   "tokens": 1241,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -378,7 +378,7 @@
     },
     {
      "user": "oh wait, I forgot, I can't have gluten or nuts",
-     "genie": "Masala Dosa (Combo) ₹343 is safe for you.\n\nI go by the allergen labels on the menu. For a serious allergy, please check with the restaurant too.",
+     "genie": "Masala Dosa (Combo) ₹343 has no gluten on the label and with no nut on the label, and it is already in your cart.\n\nI go by the allergen labels on the menu. For a serious allergy, please check with the restaurant too.",
      "tools": [
       {
        "name": "get_menu",
@@ -459,8 +459,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    675,
-    81
+    645,
+    41
    ],
    "cost_usd": 0.00021,
    "tokens": 612,
@@ -536,8 +536,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    524,
-    47
+    996,
+    43
    ],
    "cost_usd": 0.000192,
    "tokens": 597,
@@ -613,8 +613,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    67,
-    45
+    60,
+    43
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -682,9 +682,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    67,
-    63,
-    49
+    58,
+    54,
+    40
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -769,8 +769,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    547,
-    52
+    644,
+    43
    ],
    "cost_usd": 0.000218,
    "tokens": 610,
@@ -839,8 +839,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    549,
-    48
+    565,
+    47
    ],
    "cost_usd": 0.000207,
    "tokens": 603,
@@ -909,12 +909,12 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    2212,
-    103,
-    107
+    2701,
+    68,
+    55
    ],
-   "cost_usd": 0.000772,
-   "tokens": 1957,
+   "cost_usd": 0.000707,
+   "tokens": 1930,
    "models": [
     "nvidia/nemotron-3.5-super-vl-120b-a12b"
    ],
@@ -924,7 +924,7 @@
    "transcript": [
     {
      "user": "I'm bored of chicken. any biryani that isn't chicken?",
-     "genie": "Mutton Biryani (Special) from Tiffin Express 76 ₹343, Mutton Biryani (Combo) ₹286, Mutton Biryani (Combo) from Urban Express 28 ₹272. Mutton biryani is a rich, meaty choice that skips chicken entirely.\n\nWhich one would you like?",
+     "genie": "Try Mutton Biryani (Special) from Tiffin Express 76 ₹343 or Mutton Biryani (Combo) from Urban Express 28 ₹272 — both are non-chicken biryanis.\n\nWhich one would you like?",
      "tools": [
       {
        "name": "search_restaurants",
@@ -987,9 +987,9 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    757,
-    69,
-    47
+    511,
+    56,
+    41
    ],
    "cost_usd": 0.000191,
    "tokens": 593,
@@ -1089,9 +1089,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    38,
-    63,
-    52
+    31,
+    52,
+    40
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1161,9 +1161,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    25,
-    500,
-    50
+    21,
+    450,
+    39
    ],
    "cost_usd": 0.00019,
    "tokens": 590,
@@ -1235,10 +1235,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    61,
-    28,
-    75,
-    51
+    74,
+    23,
+    62,
+    39
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1346,8 +1346,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    97,
-    75
+    83,
+    41
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1411,8 +1411,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    493,
-    42
+    496,
+    39
    ],
    "cost_usd": 0.000189,
    "tokens": 592,
@@ -1483,7 +1483,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    38
+    50
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1518,9 +1518,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    29,
-    53,
-    44
+    32,
+    72,
+    45
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1592,9 +1592,9 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    795,
-    102,
-    67
+    463,
+    70,
+    70
    ],
    "cost_usd": 0.000195,
    "tokens": 598,
@@ -1672,9 +1672,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    62,
-    38,
-    25
+    57,
+    42,
+    23
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1741,7 +1741,7 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    72,
+    65,
     37
    ],
    "cost_usd": 0.0,
@@ -1804,8 +1804,8 @@
    "fell_back": false,
    "tool_calls": 5,
    "latency_ms": [
-    37,
-    65
+    38,
+    87
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1871,8 +1871,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    64,
-    71
+    65,
+    78
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1934,10 +1934,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    65,
-    88,
-    62,
-    86
+    80,
+    66,
+    94,
+    61
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2011,7 +2011,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_ea743fca6a7d4c609c8a2ddb22c72261"
+        "order_id": "ord_0288825a6f614cc49b6942be3b5ff13b"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2031,10 +2031,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    80,
-    70,
-    75,
-    77
+    62,
+    56,
+    90,
+    48
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2140,7 +2140,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    38
+    45
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2165,10 +2165,10 @@
    "fell_back": false,
    "tool_calls": 13,
    "latency_ms": [
-    68,
-    120,
-    73,
-    67
+    63,
+    108,
+    66,
+    61
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2283,10 +2283,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    95,
-    103,
-    59,
-    81
+    79,
+    96,
+    54,
+    72
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2390,8 +2390,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    773,
-    49
+    493,
+    47
    ],
    "cost_usd": 0.000202,
    "tokens": 600,
