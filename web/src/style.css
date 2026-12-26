@@ -276,8 +276,11 @@ hr { border: 0; border-top: 1px solid var(--line); }
   aside h2 { font-size: 1.2rem; }
   .composer input { padding-inline: .3rem; min-width: 0; }
   .composer .primary { padding-inline: 1rem; }
-  .who { visibility: hidden; }
+  .who { visibility: hidden; margin: 0; }
 }
+
+@media (max-width: 375px) { header { gap: 0; } header .brand { letter-spacing: .16em; } }
+@media (max-width: 340px) { header .quiet { padding-inline: .3rem; } }
 
 @media (prefers-reduced-motion: reduce) {
   .stream { width: auto; } .stream ul { flex-wrap: wrap; justify-content: center; row-gap: .6rem; } .stream ul + ul { display: none; }
