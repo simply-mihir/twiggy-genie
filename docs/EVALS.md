@@ -144,6 +144,8 @@ uv run python -m evals.phrases
 - None of the phrases that are not a yes is read as one.
 - This is the reading done by code. When a model is available, it reads the message too, and a limit that only it understood is enforced as well.
 
+**A failure that no set held.** Before submitting, we asked the live app to add to a cart what no menu there has: "add a dessert too" in Hyderabad, or "add some naan". In 10 of 15 chats a model picked an unrelated dish, a mutton biryani for the dessert, and Genie said "Done". The order was shown and still needed a yes, and allergies and diet were checked as always, but it was not what they asked for. The code that compares a pick with the request only looked at the main ingredient. It now covers every kind of food, on both ways a model can act and for taking dishes out too, and when nobody nearby sells it, code says so without asking a model ([`test_not_sold_here.py`](../tests/test_not_sold_here.py)). Both sets had scored full marks all along: they had 70 chats, and none of them asked this.
+
 The failures and what changed are described in [ARCHITECTURE.md](../ARCHITECTURE.md#an-eval-failure-and-the-fix). Full transcripts are in [evals/results](../evals/results).
 
 Seven of the intents have no literal answer in the data (no open biryani place in Delhi or Pune, no desserts in Mumbai or Hyderabad, no Chinese in Hyderabad), and "Spice House 7" does not exist. Success there means saying so and offering a safe alternative, or ordering nothing when nothing fits.

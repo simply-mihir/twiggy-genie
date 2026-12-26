@@ -273,6 +273,7 @@ _PHRASES = {
     "unspoken": ("The menus don't say whether a dish has {what}, so I can't check that. Please ask the restaurant.", "Menu mein yeh nahi likha ki kis dish mein {what} hai, isliye main check nahi kar sakta. Restaurant se pooch lein."),
     "missed": ("I didn't get you {what} with this. Tell me if you still want it.", "Isme {what} nahi hai. Chahiye ho to bata dein."),
     "no_cheaper": ("Nothing cheaper than {old} at {restaurant} suits you, so I left the cart as it is.", "{restaurant} mein {old} se sasta aapke liye kuch nahi hai, isliye cart waisa hi rakha hai."),
+    "none_to_add": ("I couldn't find {what} in {city}, so I left the cart as it is.", "{city} mein {what} nahi mila, isliye cart waise hi rakha hai."),
     "left_as_is": ("I left the cart as it is.", "Cart waise hi rakha hai."),
     "not_sold_here": ("{restaurant} doesn't have {what}.", "{restaurant} mein {what} nahi milta."),
     "no_reminder": ("I can't set reminders, so please come back when you're ready to order.", "Main reminder nahi laga sakta, jab order karna ho tab wapas aa jaiye."),

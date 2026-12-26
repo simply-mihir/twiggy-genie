@@ -517,6 +517,11 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
                 return await planner.run(understand.read(f"make it {n}"))
             if new := asides.instead(text) or asides.keeps(text, [turn.cart["items"][0]["name"]], here=False):
                 return await planner.run(understand.read(f"change {turn.cart['items'][0]['name'].split(' (')[0]} to {new}"))
+        if food := understand.adds(text, msg, names):
+            found = await planner.search(replace(msg, without=[]), 1, limit=3)
+            if found.get("match") != "exact" and not found.get("blocked_for_user"):  # nobody near sells it. Code can say so, and a model might bring something else
+                turn.exact = {}
+                return turn.phrase("none_to_add", what=" ".join(w for w in msg.words if w in food), city=turn.user.city)
         return None
     if understand.wants_back(text):
         order = (await turn.act("track_order", {})).data
@@ -1364,7 +1369,9 @@ async def _do(c: Ctx, decision: decide_.Decision) -> bool:
         new = [i for i in new if i in near] if many else new[:1]
         picks = {i: picks[i] for i in new}
     if not picks or any(i not in known and i not in had for i in picks) or any(
-            understand.other_meat(c.msg, known[i]["name"]) or c.msg.dish_diet == "veg" and had and known[i].get("veg_type") == "nonveg" for i in new):
+            understand.other_meat(c.msg, known[i]["name"]) or understand.not_asked_for(c.text, c.msg, known[i]["name"], [v["name"] for v in had.values()]) or c.msg.dish_diet == "veg" and had and known[i].get("veg_type") == "nonveg" for i in new):
+        return False
+    if not new and not all(picks.values()) and understand.takes_out_nothing(c.text, c.msg, [v["name"] for v in had.values()]):
         return False
     where = {d["id"]: d["restaurant_id"] for d in [*turn.state.get("shown", []), *turn.seen]}
     if len({where.get(i) for i in new} | ({turn.cart["restaurant_id"]} if had else set())) > 1:
@@ -1559,9 +1566,11 @@ async def tools(state: State, runtime: Run) -> dict:
                 call["function"]["name"] == "add_to_cart" and args.get("replace_cart") and c.had_cart and understand.one_more_eater(c.text)):
             content = {"error": {"code": "INVALID_CALL", "message": "Someone else is eating too: what is in the cart stays. Add a dish for them from the same restaurant."}}
         elif (call["function"]["name"] == "add_to_cart" and (dish := c.turn.dishes.get(str(args.get("dish_id"))))
-              and understand.other_dish(c.text, c.msg, dish["name"])):
+              and (understand.other_dish(c.text, c.msg, dish["name"]) or understand.not_asked_for(c.text, c.msg, dish["name"], [i["name"] for i in c.before]))):
             content = {"error": {"code": "NOT_WHAT_THEY_ASKED", "message": f"They asked for {' '.join(c.msg.words)}, and this is {dish['name']}. "
                                  "Add what they named, or if there is none, say so and ask before adding something else."}}
+        elif call["function"]["name"] == "update_cart_item" and args.get("quantity") == 0 and understand.takes_out_nothing(c.text, c.msg, [i["name"] for i in c.turn.cart["items"]]):
+            content = {"error": {"code": "NOT_WHAT_THEY_ASKED", "message": "Nothing in the cart is what they want taken out. Leave the cart as it is and say so."}}
         else:
             for limit in understand.made_up(c.text, c.msg, args):
                 del args[limit]
