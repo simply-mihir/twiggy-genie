@@ -6,6 +6,7 @@ import { Chat, type ChatHandle } from "./Chat";
 import { ProfileDialog } from "./ProfileDialog";
 import { DIETS } from "./ProfileFields";
 import { photoOf } from "./Dish";
+import { ThemeToggle } from "./theme";
 import { plates, toCart, toScooter, turn, type Spot } from "./motion";
 
 const EMPTY: Cart = { restaurant_name: null, items: [], total: 0, eta_minutes: null };
@@ -104,6 +105,7 @@ function Home({ me, setMe, options }: { me: Profile; setMe: (p: Profile) => void
         <strong className="brand">Twiggy</strong>
         <span className="who">{[DIETS[me.diet], me.allergens.length > 0 && "no " + me.allergens.map((a) => a.replace("_", " ")).join(", "),
           me.area ? `${me.area}, ${me.city}` : me.city].filter(Boolean).join(" · ")}</span>
+        <ThemeToggle />
         <button type="button" className="quiet" onClick={() => chat.current?.restart()}>New chat</button>
         <button type="button" className="quiet" onClick={() => setProfileOpen(true)}>Profile</button>
       </header>

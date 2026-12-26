@@ -86,9 +86,9 @@ This India AI Open case study is a food-ordering platform built for AI agents: a
 | **Can friends add dishes?** | **What does my friend see?** |
 | [![The owner's cart with a friend's dish in it](docs/images/group-order-owner.webp)](docs/images/group-order-owner.webp) | [![The group page with only dishes safe for everyone](docs/images/group-order-friend.webp)](docs/images/group-order-friend.webp) |
 | One shared link. Each line carries a name, and the split is shown under the total. | No account needed. Only dishes that are safe for both people, and never the owner's address or budget. |
-| **Who decides what is safe?** | **Does it work in light mode?** |
+| **Who decides what is safe?** | **Dark or light?** |
 | [![The profile dialog with diet, allergies and budget](docs/images/profile.webp)](docs/images/profile.webp) | [![The chat in the light theme](docs/images/light-theme.webp)](docs/images/light-theme.webp) |
-| Diet, allergies, area and budget are set once and apply to every order, from any assistant. | The app follows the device. Motion stops for anyone who asked for less of it. |
+| Diet, allergies, area and budget are set once and apply to every order, from any assistant. | A switch at the top of every page, remembered for the next visit. Until it is used, the opening page is dark and the app follows the device. Motion stops for anyone who asked for less of it. |
 
 <details>
 <summary><strong>On a phone</strong></summary>
@@ -633,7 +633,7 @@ uv run pytest
 npm --prefix web test
 ```
 
-About 2,100 Python tests run against a live server and a real Postgres, in databases of their own (`docker compose up -d db` first). They cover every search filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale, eight at once), user isolation, group orders, the order lifecycle, a count of SQL statements per message, and Genie driven by a deliberately hostile fake model. The web tests cover the chat stream, the yes and no buttons, errors, refreshes and voice.
+About 2,100 Python tests run against a live server and a real Postgres, in databases of their own (`docker compose up -d db` first). They cover every search filter, a diet and allergen matrix, confirmation misuse (forged, reused, expired, stolen, stale, eight at once), user isolation, group orders, the order lifecycle, a count of SQL statements per message, and Genie driven by a deliberately hostile fake model. The web tests cover the chat stream, the yes and no buttons, errors, refreshes, voice and the dark and light switch.
 
 ```mermaid
 flowchart LR
@@ -713,6 +713,7 @@ twiggy-genie/
 │   ├── Chat.tsx             Stream, tool trace, order card
 │   ├── Genie.tsx, genie/    The genie and his lamp
 │   ├── kitchen.ts           Dishes that build themselves
+│   ├── theme.tsx            Dark and light mode
 │   └── GroupPage.tsx        What friends see
 ├── evals/                   Runner, grader, chats and results
 ├── tests/                   About 2,100 tests

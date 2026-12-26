@@ -5,6 +5,7 @@ import { DishPhoto } from "./Dish";
 import examples from "./examples.json";
 import { kitchen, type Dish, type Kitchen } from "./kitchen";
 import { glide, still } from "./motion";
+import { ThemeToggle, useStage } from "./theme";
 
 const FILES = import.meta.glob<string>("./stage/*", { eager: true, query: "?url", import: "default" });
 const photos = (name: string) => ({ whole: FILES[`./stage/${name}.webp`], empty: FILES[`./stage/${name}-empty.webp`], pieces: FILES[`./stage/${name}-pieces.png`], under: FILES[`./stage/${name}-under.webp`] });
@@ -83,6 +84,7 @@ export function Tour({ onEnter, onDemo, opening, paused }: Props) {
   const main = useRef<HTMLElement>(null), table = useRef<HTMLCanvasElement>(null), air = useRef<HTMLCanvasElement>(null);
   const cook = useRef<Kitchen>(null), at = useRef(0), held = useRef(paused);
   held.current = paused;
+  useStage();
   const [active, setActive] = useState(0);
   const [runs, setRuns] = useState<number[]>(() => DISHES.map(() => (plainly() ? 1 : 0)));
 
@@ -165,6 +167,7 @@ export function Tour({ onEnter, onDemo, opening, paused }: Props) {
       <nav aria-label="Dishes">
         <div className="bar">
           <strong className="brand">Twiggy</strong>
+          <ThemeToggle />
           <button type="button" className="quiet" onClick={() => onEnter(false)}>Log in</button>
         </div>
         <div className="tabs" style={{ "--n": TABS.length, "--on": active } as CSSProperties}>

@@ -3,6 +3,7 @@ import { api, messageOf, pretty, rupees, type Dish, type GroupView, type Options
 import { DishPhoto } from "./Dish";
 import { Split, Stepper } from "./Panels";
 import { DietFields } from "./ProfileFields";
+import { ThemeToggle } from "./theme";
 
 /** What a friend sees after opening a shared link. No account, and no way to place the order. */
 export function GroupPage({ code }: { code: string }) {
@@ -45,7 +46,7 @@ export function GroupPage({ code }: { code: string }) {
 
   return (
     <div className="group">
-      <strong className="brand">Twiggy</strong>
+      <div className="top"><strong className="brand">Twiggy</strong><ThemeToggle /></div>
       <h1>{group.host}'s order from {group.restaurant_name}</h1>
       {!group.open ? (
         <section>

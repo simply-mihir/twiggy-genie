@@ -97,8 +97,8 @@ async function prepare(dish: Dish, seed: number): Promise<Ready> {
   return { whole, empty, pieces, bits, landed, layers: !!under };
 }
 
-const HEAT = `precision highp float; uniform vec2 r; uniform vec3 m; uniform float t,f,s;
-float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+const HEAT = `precision highp float; uniform vec2 r; uniform vec3 m; uniform float t,f,s,l;
+float h(vec2 p){vec3 q=fract(vec3(mod(p,97.).xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);} // small numbers: with large ones, rounding cut hard edges into the steam
 float n(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(h(i),h(i+vec2(1,0)),u.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),u.x),u.y);}
 float b(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*n(p);p=mat2(1.6,1.2,-1.2,1.6)*p+vec2(17.,9.2);a*=.5;}return v;}
 void main(){
@@ -108,11 +108,11 @@ void main(){
     float reach=.3+2.1*f, y=max(p.y,0.)/reach, side=abs(p.x+(w-.5)*.5)*(.86+.75*y);
     float k=max(0.,1.-side*side)*(1.2-y)+(w-.5)*2.-.36;
     k=clamp(k*1.25,0.,1.)*smoothstep(-.42,.22,p.y+(w-.5)*.7+side*.1)*smoothstep(1.35,.95,y)*smoothstep(1.7,1.05,abs(p.x))*smoothstep(0.,.14,f);
-    c=vec4(vec3(1.3*k,.92*pow(k,2.),.5*pow(k,4.6)),k*k*.7);
+    c=vec4(vec3(1.3*k,.92*pow(k,2.),.5*pow(k,4.6)),k*k*.7); c=mix(c,vec4(k,k*(.3+.56*k*k),k*(.04+.5*pow(k,6.)),k)*smoothstep(0.,.45,k),l); // light cannot be added to a light page, so there it covers
   }
   if(s>.004&&p.y>-.35){
     float y=p.y; vec2 q=vec2(p.x*1.5+sin(y*2.4+t*.45)*.22,y*.85-t*.34); float w=b(q+b(q*1.7-t*.12)*1.25);
-    float a=smoothstep(.43,.86,w)*exp(-p.x*p.x*1.7)*smoothstep(-.3,.25,y)*(1.-smoothstep(.7,2.3,y))*s; c+=vec4(vec3(1.,.95,.88)*a,a)*(1.-c.a);
+    float a=smoothstep(.43,.86,w)*exp(-p.x*p.x*1.7)*smoothstep(-.3,.25,y)*(1.-smoothstep(.7,2.3,y))*s; c+=mix(vec4(vec3(1.,.95,.88)*a,a),vec4(.56,.48,.41,1.)*a*.42,l)*(1.-c.a);
   }
   gl_FragColor=min(c,1.);
 }`;
@@ -134,12 +134,12 @@ function heat(canvas: HTMLCanvasElement) {
   const corner = g.getAttribLocation(program, "a");
   g.enableVertexAttribArray(corner);
   g.vertexAttribPointer(corner, 2, g.FLOAT, false, 0, 0);
-  const at = Object.fromEntries(["r", "m", "t", "f", "s"].map((k) => [k, g.getUniformLocation(program, k)]));
+  const at = Object.fromEntries(["r", "m", "t", "f", "s", "l"].map((k) => [k, g.getUniformLocation(program, k)]));
   return {
-    draw(t: number, x: number, y: number, half: number, fire: number, steam: number) {
+    draw(t: number, x: number, y: number, half: number, fire: number, steam: number, light: boolean) {
       g.viewport(0, 0, canvas.width, canvas.height);
       g.uniform2f(at.r, canvas.width, canvas.height); g.uniform3f(at.m, x, canvas.height - y, half);
-      g.uniform1f(at.t, t % 600); g.uniform1f(at.f, fire); g.uniform1f(at.s, steam);
+      g.uniform1f(at.t, t % 600); g.uniform1f(at.f, fire); g.uniform1f(at.s, steam); g.uniform1f(at.l, light ? 1 : 0);
       g.drawArrays(g.TRIANGLES, 0, 3);
     },
     clear() { g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); },
@@ -173,7 +173,7 @@ export function kitchen(table: HTMLCanvasElement, air: HTMLCanvasElement, sectio
   const start = (k: number) => { began[k] = undefined; if (ready[k]) { began[k] = performance.now() / 1000 + 0.55; onBuild(k); } };
 
   function draw(ms: number) {
-    const now = ms / 1000, y0 = scrollY, tall = W <= 820 || W / H < 0.95;
+    const now = ms / 1000, y0 = scrollY, tall = W <= 820 || W / H < 0.95, light = document.documentElement.dataset.theme === "light";
     g!.setTransform(sharp, 0, 0, sharp, 0, 0);
     g!.clearRect(0, 0, W, H);
     sx += (px - sx) * 0.06; sy += (py - sy) * 0.06;
@@ -230,7 +230,7 @@ export function kitchen(table: HTMLCanvasElement, air: HTMLCanvasElement, sectio
       const fire = clamp(blaze(since) * dish.fire + stoked) * near;
       sparks(now, mx, my, half, near * dish.fire * rise(since, 0, 1) * (0.55 + stoked));
       const k2 = air.width / W;
-      fumes.draw(now, mx * k2, my * k2, half * k2, fire, rise(since, -0.2, 1.4) * dish.steam * near);
+      fumes.draw(now, mx * k2, my * k2, half * k2, fire, rise(since, -0.2, 1.4) * dish.steam * near, light);
     });
     if (!hot) fumes?.clear();
   }
