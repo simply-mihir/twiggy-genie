@@ -1,18 +1,18 @@
 {
  "summary": {
   "engine": "llm",
-  "model": "nvidia/nemotron-3.5-lightning-30b-a3b, nvidia/nemotron-3.5-super-vl-120b-a12b",
+  "model": "nvidia/nemotron-3.5-lightning-30b-a3b",
   "set": "conversations",
   "intents": 30,
   "task_success": 30,
   "constraint_violations": 0,
-  "avg_tool_calls": 7.7,
-  "latency_ms_p50": 63,
-  "latency_ms_p95": 659,
-  "avg_cost_usd": 9.9e-05,
-  "avg_tokens": 286,
+  "avg_tool_calls": 7.8,
+  "latency_ms_p50": 62,
+  "latency_ms_p95": 721,
+  "avg_cost_usd": 0.000255,
+  "avg_tokens": 719,
   "fell_back_to_rules": 0,
-  "chats_a_model_took_part_in": 11
+  "chats_a_model_took_part_in": 10
  },
  "intents": [
   {
@@ -26,9 +26,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    140,
-    107,
-    109
+    152,
+    111,
+    110
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -113,9 +113,9 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    195,
-    125,
-    85
+    209,
+    128,
+    80
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -218,9 +218,9 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    111,
-    96,
-    157
+    98,
+    100,
+    143
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -332,17 +332,17 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 12,
+   "tool_calls": 14,
    "latency_ms": [
-    112,
-    873,
-    37,
-    75
+    111,
+    13164,
+    52,
+    46
    ],
-   "cost_usd": 0.000435,
-   "tokens": 1237,
+   "cost_usd": 0.004021,
+   "tokens": 11447,
    "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
    "ordered": [],
    "transcript": [
@@ -378,7 +378,7 @@
     },
     {
      "user": "oh wait, I forgot, I can't have gluten or nuts",
-     "genie": "Masala Dosa (Combo) ₹343 is safe for you — no gluten or nuts.\n\nI go by the allergen labels on the menu. For a serious allergy, please check with the restaurant too.",
+     "genie": "That took more steps than it should. Could you say it a bit more simply?",
      "tools": [
       {
        "name": "get_menu",
@@ -407,13 +407,37 @@
        },
        "ok": true,
        "summary": "Chaat Hub 1: 18 dishes"
-      }
-     ]
-    },
-    {
-     "user": "clear the cart",
-     "genie": "Your cart is empty. What would you like?",
-     "tools": [
+      },
+      {
+       "name": "search_restaurants",
+       "args": {
+        "query": "masala dosa",
+        "exclude_allergens": [
+         "gluten",
+         "peanut",
+         "tree_nut"
+        ],
+        "max_spice": 3,
+        "max_eta_minutes": 30,
+        "limit": 5
+       },
+       "ok": true,
+       "summary": "3 safe dishes at 1 places"
+      },
+      {
+       "name": "get_menu",
+       "args": {
+        "restaurant_id": "R085",
+        "only_safe": true,
+        "exclude_allergens": [
+         "gluten",
+         "peanut",
+         "tree_nut"
+        ]
+       },
+       "ok": true,
+       "summary": "Sweet Corner 85: 18 dishes"
+      },
       {
        "name": "update_cart_item",
        "args": {
@@ -424,6 +448,11 @@
        "summary": "0 items, ₹0"
       }
      ]
+    },
+    {
+     "user": "clear the cart",
+     "genie": "Your cart is empty. What would you like?",
+     "tools": []
     },
     {
      "user": "get me some noodles instead",
@@ -469,25 +498,23 @@
    "success": true,
    "failures": [],
    "violations": [],
-   "engine": "llm",
+   "engine": "rules",
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    709,
-    74
+    87,
+    41
    ],
-   "cost_usd": 0.00021,
-   "tokens": 612,
-   "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
-   ],
+   "cost_usd": 0.0,
+   "tokens": 0,
+   "models": [],
    "ordered": [
     "2 x Paneer Biryani (Special)"
    ],
    "transcript": [
     {
      "user": "मुझे मूंगफली से एलर्जी है। दो पनीर बिरयानी चाहिए",
-     "genie": "Tiffin Express 76 se 2 × Paneer Biryani (Special) chuna hai: rating 4.6, spice 4/5, lagbhag 22 min.\n\nMain yeh samjha: no peanut. Kuch chhoot gaya ho to bata dein.\n\nTiffin Express 76\n• 2 × Paneer Biryani (Special): ₹686\nTotal ₹686, lagbhag 22 min, City centre, Hyderabad par.\nDhyan dein: yeh aapke usual ₹500 budget se zyada hai.\nOrder kar doon? (haan / nahi)",
+     "genie": "Tiffin Express 76 se 2 × Paneer Biryani (Special) chuna hai: rating 4.6, spice 4/5, lagbhag 22 min.\n\nTiffin Express 76\n• 2 × Paneer Biryani (Special): ₹686\nTotal ₹686, lagbhag 22 min, City centre, Hyderabad par.\nDhyan dein: yeh aapke usual ₹500 budget se zyada hai.\nOrder kar doon? (haan / nahi)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -550,13 +577,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    665,
-    40
+    696,
+    38
    ],
    "cost_usd": 0.000192,
    "tokens": 597,
    "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
    "ordered": [
     "1 x Egg Fried Rice (Large)"
@@ -627,8 +654,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    59,
-    38
+    57,
+    35
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -696,9 +723,9 @@
    "fell_back": false,
    "tool_calls": 9,
    "latency_ms": [
-    63,
-    55,
-    50
+    62,
+    71,
+    39
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -783,13 +810,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    659,
-    39
+    721,
+    40
    ],
-   "cost_usd": 0.000218,
-   "tokens": 610,
+   "cost_usd": 0.000226,
+   "tokens": 613,
    "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
    "ordered": [
     "6 x Hyderabadi Chicken Biryani (Special)"
@@ -853,13 +880,13 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    600,
-    45
+    565,
+    40
    ],
-   "cost_usd": 0.000207,
-   "tokens": 603,
+   "cost_usd": 0.000217,
+   "tokens": 607,
    "models": [
-    "nvidia/nemotron-3.5-super-vl-120b-a12b"
+    "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
    "ordered": [
     "1 x Pav Bhaji (Regular)"
@@ -921,23 +948,23 @@
    "violations": [],
    "engine": "llm",
    "fell_back": false,
-   "tool_calls": 6,
+   "tool_calls": 7,
    "latency_ms": [
-    1752,
-    71
+    9104,
+    36
    ],
-   "cost_usd": 0.000687,
-   "tokens": 1923,
+   "cost_usd": 0.001972,
+   "tokens": 5303,
    "models": [
     "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
    "ordered": [
-    "1 x Mutton Biryani (Special)"
+    "1 x Paneer Biryani (Special)"
    ],
    "transcript": [
     {
      "user": "I'm bored of chicken. any biryani that isn't chicken?",
-     "genie": "I picked 1 × Mutton Biryani (Special) from Tiffin Express 76: rated 4.7, spice 5/5, about 27 min. Mutton biryani is the better choice: it has more flavor and a shorter wait than the combo.\n\nTiffin Express 76\n• 1 × Mutton Biryani (Special): ₹343\nTotal ₹343, about 27 min, to City centre, Hyderabad.\nShall I place this order? (yes / no)",
+     "genie": "I picked 1 × Paneer Biryani (Special) from Tiffin Express 76: rated 4.6, spice 4/5, about 22 min. Paneer biryani fits your non‑veg diet and avoids chicken.\n\nTiffin Express 76\n• 1 × Paneer Biryani (Special): ₹343\nTotal ₹343, about 22 min, to City centre, Hyderabad.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -953,17 +980,33 @@
        "summary": "80 safe dishes at 4 places"
       },
       {
+       "name": "search_restaurants",
+       "args": {
+        "query": "biryani",
+        "sort": "relevance",
+        "exclude_words": [
+         "chicken"
+        ]
+       },
+       "ok": true,
+       "summary": "80 safe dishes at 4 places"
+      },
+      {
        "name": "add_to_cart",
        "args": {
-        "dish_id": "D1894",
-        "quantity": 1
+        "dish_id": "D1892",
+        "quantity": 1,
+        "replace_cart": false,
+        "diet": "nonveg"
        },
        "ok": true,
        "summary": "1 items, ₹343"
       },
       {
        "name": "preview_order",
-       "args": {},
+       "args": {
+        "max_eta_minutes": 30
+       },
        "ok": true,
        "summary": "1 items, ₹343"
       }
@@ -971,7 +1014,7 @@
     },
     {
      "user": "yes",
-     "genie": "Order placed with Tiffin Express 76! ₹343, about 27 min. I'll post updates here. You can cancel until the kitchen starts.",
+     "genie": "Order placed with Tiffin Express 76! ₹343, about 22 min. I'll post updates here. You can cancel until the kitchen starts.",
      "tools": [
       {
        "name": "place_order",
@@ -994,9 +1037,9 @@
    "fell_back": false,
    "tool_calls": 10,
    "latency_ms": [
-    516,
+    606,
     57,
-    42
+    36
    ],
    "cost_usd": 0.000206,
    "tokens": 599,
@@ -1010,7 +1053,7 @@
    "transcript": [
     {
      "user": "a veg biryani for my mother",
-     "genie": "One thing I can't do: anything for mother. I only find food, order it to your saved address and tell you where it is.\n\nI picked 1 × Veg Dum Biryani (Combo) from Masala Cafe 68: rated 4.9, spice 4/5, about 46 min.\n\nI took that to mean: veg. Tell me if I missed something.\n\nMasala Cafe 68\n• 1 × Veg Dum Biryani (Combo): ₹184\nTotal ₹184, about 46 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
+     "genie": "I picked 1 × Veg Dum Biryani (Combo) from Masala Cafe 68: rated 4.9, spice 4/5, about 46 min.\n\nI took that to mean: veg. Tell me if I missed something.\n\nMasala Cafe 68\n• 1 × Veg Dum Biryani (Combo): ₹184\nTotal ₹184, about 46 min, to City centre, Mumbai.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1096,9 +1139,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    30,
-    62,
-    46
+    32,
+    50,
+    54
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1168,12 +1211,12 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    21,
-    525,
-    63
+    47,
+    639,
+    37
    ],
-   "cost_usd": 0.000205,
-   "tokens": 596,
+   "cost_usd": 0.000203,
+   "tokens": 595,
    "models": [
     "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
@@ -1242,10 +1285,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
+    80,
+    31,
     66,
-    70,
-    90,
-    44
+    37
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1353,8 +1396,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    104,
-    47
+    66,
+    36
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1370,7 +1413,7 @@
       {
        "name": "search_restaurants",
        "args": {
-        "query": "panner buter masla",
+        "query": "paneer butter masala",
         "sort": "relevance"
        },
        "ok": true,
@@ -1418,8 +1461,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    521,
-    37
+    1528,
+    71
    ],
    "cost_usd": 0.000199,
    "tokens": 596,
@@ -1490,7 +1533,7 @@
    "fell_back": false,
    "tool_calls": 2,
    "latency_ms": [
-    32
+    34
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1525,9 +1568,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    27,
-    45,
-    37
+    31,
+    48,
+    40
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1599,12 +1642,12 @@
    "fell_back": false,
    "tool_calls": 8,
    "latency_ms": [
-    524,
-    54,
-    72
+    462,
+    32,
+    36
    ],
-   "cost_usd": 0.00021,
-   "tokens": 604,
+   "cost_usd": 0.000195,
+   "tokens": 598,
    "models": [
     "nvidia/nemotron-3.5-lightning-30b-a3b"
    ],
@@ -1614,7 +1657,7 @@
    "transcript": [
     {
      "user": "it's a party, 12 chicken biryani",
-     "genie": "One thing I can't do: a party. I only find food, order it to your saved address and tell you where it is.\n\nI picked 12 × Hyderabadi Chicken Biryani from Masala Cafe 68: rated 4.6, spice 4/5, about 43 min.\n\nMasala Cafe 68\n• 12 × Hyderabadi Chicken Biryani: ₹2772\nTotal ₹2772, about 43 min, to City centre, Mumbai.\nHeads-up: this is over your usual ₹500 budget.\nIt is above ₹2,000, so I'll check with you twice.\nShall I place this order? (yes / no)",
+     "genie": "I picked 12 × Hyderabadi Chicken Biryani from Masala Cafe 68: rated 4.6, spice 4/5, about 43 min.\n\nMasala Cafe 68\n• 12 × Hyderabadi Chicken Biryani: ₹2772\nTotal ₹2772, about 43 min, to City centre, Mumbai.\nHeads-up: this is over your usual ₹500 budget.\nIt is above ₹2,000, so I'll check with you twice.\nShall I place this order? (yes / no)",
      "tools": [
       {
        "name": "search_restaurants",
@@ -1679,9 +1722,9 @@
    "fell_back": false,
    "tool_calls": 7,
    "latency_ms": [
-    59,
+    56,
     33,
-    23
+    26
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1748,8 +1791,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    63,
-    61
+    62,
+    35
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1809,10 +1852,10 @@
    "violations": [],
    "engine": "rules",
    "fell_back": false,
-   "tool_calls": 5,
+   "tool_calls": 4,
    "latency_ms": [
-    34,
-    91
+    38,
+    73
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1843,19 +1886,6 @@
        "args": {
         "query": "prawn curry",
         "sort": "relevance",
-        "limit": 5,
-        "exclude_allergens": [
-         "dairy"
-        ]
-       },
-       "ok": true,
-       "summary": "0 safe dishes at 0 places, 23 withheld for your diet or allergies"
-      },
-      {
-       "name": "search_restaurants",
-       "args": {
-        "query": "prawn curry",
-        "sort": "relevance",
         "exclude_allergens": [
          "dairy"
         ]
@@ -1878,8 +1908,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    57,
-    73
+    72,
+    85
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -1941,10 +1971,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    80,
-    60,
-    77,
-    50
+    90,
+    64,
+    83,
+    71
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2018,7 +2048,7 @@
       {
        "name": "cancel_order",
        "args": {
-        "order_id": "ord_8f936b88983e45da8605b949c98a2e1a"
+        "order_id": "ord_d12a7d7b98374d5081f7accd9447d5d2"
        },
        "ok": true,
        "summary": "cancelled, ₹343"
@@ -2038,10 +2068,10 @@
    "fell_back": false,
    "tool_calls": 12,
    "latency_ms": [
-    56,
-    51,
-    78,
-    44
+    59,
+    58,
+    77,
+    45
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2095,15 +2125,13 @@
     },
     {
      "user": "same as last time please",
-     "genie": "Your usual: 1 × Mysore Masala Dosa (Regular) from Sweet Corner 85.\n\nSweet Corner 85\n• 1 × Mysore Masala Dosa (Regular): ₹272\nTotal ₹272, about 20 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
+     "genie": "Your last order again, from Sweet Corner 85: 1 × Mysore Masala Dosa (Regular).\n\nSweet Corner 85\n• 1 × Mysore Masala Dosa (Regular): ₹272\nTotal ₹272, about 20 min, to City centre, Bengaluru.\nShall I place this order? (yes / no)",
      "tools": [
       {
-       "name": "get_past_orders",
-       "args": {
-        "restaurant": ""
-       },
+       "name": "track_order",
+       "args": {},
        "ok": true,
-       "summary": "ok"
+       "summary": "placed, ₹272"
       },
       {
        "name": "add_to_cart",
@@ -2147,7 +2175,7 @@
    "fell_back": false,
    "tool_calls": 1,
    "latency_ms": [
-    36
+    44
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2173,9 +2201,9 @@
    "tool_calls": 13,
    "latency_ms": [
     58,
-    101,
-    58,
-    60
+    107,
+    64,
+    56
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2290,10 +2318,10 @@
    "fell_back": false,
    "tool_calls": 11,
    "latency_ms": [
-    72,
-    86,
-    52,
-    67
+    76,
+    88,
+    50,
+    64
    ],
    "cost_usd": 0.0,
    "tokens": 0,
@@ -2397,8 +2425,8 @@
    "fell_back": false,
    "tool_calls": 6,
    "latency_ms": [
-    631,
-    42
+    726,
+    38
    ],
    "cost_usd": 0.000212,
    "tokens": 604,

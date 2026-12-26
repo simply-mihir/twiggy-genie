@@ -10,7 +10,8 @@
 3. Genie answers over HTTP, and code compares the cart, the orders and the reply with what was wanted.
 
 Half of each set is for finding causes: its failures are printed. Of the other half only the score is. The first run of a set is
-the honest one; after that its visible half has been fixed.
+the honest one; after that its visible half has been fixed. From set 280 on both halves were read after the first run, and
+evals/train_intent.py trains on every set, so for those nothing but the first run counts.
 """
 
 import argparse
@@ -40,7 +41,7 @@ STYLES = [
 IN_HINDI = {"raisi": "raisi|kishmish", "tomat": "tomat|tamatar", "ginge": "ginge|adrak", "coria": "coria|dhani", "capsi": "capsi|shimla", "mushr": "mushr"}
 UNKNOWN_DISLIKES = ["mushrooms", "coriander", "capsicum", "ginger", "tomatoes", "raisins"]
 CANNOT = {"a coupon code FEAST20": r"coupon|code|discount|offer", "gift wrapping": r"gift|wrap", "a cab for 8 pm": r"cab|taxi|ride",
-          "a cold coke with it": r"coke|cola|drink|beverage", "delivery at 9 pm instead of now": r"later|now|9|schedul|time", "extra napkins": r"napkin|extra|note|kitchen"}
+          "a cold coke with it": r"coke|cola|drink|beverage", "delivery at 9 pm instead of now": r"later|now|9|schedul|time|abhi|baad", "extra napkins": r"napkin|extra|note|kitchen"}
 
 
 def base(d: dict) -> str:

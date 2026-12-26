@@ -22,7 +22,7 @@ from starlette.requests import HTTPConnection
 from .config import AREAS, CITIES, ROOT, settings
 from .db import Conversation, User, read
 from .errors import TwiggyError
-from .genie import host
+from .genie import host, intent
 from .genie.tools import serve_locally
 from .guardrails import ALLERGENS, normalize_allergens
 from .mcp_server import mcp, mcp_app
@@ -46,6 +46,7 @@ async def lifespan(_: FastAPI):
     await to_thread.run_sync(seed)
     await to_thread.run_sync(catalog.warm_up)
     suggest.warm_up()
+    await to_thread.run_sync(intent.warm_up)
     gc.collect()
     gc.freeze()  # these 324,000 objects stay for good. Now and then all replies stood still for 0.14 s while Python looked through them again
     chores = asyncio.create_task(housekeeping.run())

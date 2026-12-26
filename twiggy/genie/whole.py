@@ -254,6 +254,8 @@ def change(text: str, items: list[dict]) -> Change | None:
     text = re.sub(r"(?i)^(?:(?:actually|wait|no|oh|hey|ok|sorry)[ ,]+)*(?:i've |i’ve |i have |i )?(?:just )?changed my mind(?! (?:about|on)\b)[^,.;–—-]{0,50}[ ,.;–—-]+(?=\w+ \w)", "", text)  # "I have changed my mind entirely, please remove …"
     if items and "@" in mark(normalize(text), items) and re.search(r"(?i)\b(?:remove|take|drop|delete|cancel|hata\w*|nikal\w*)\b", text):  # why it goes changes nothing
         text = re.sub(r"(?i)(?<=\w)[ ,.;–—-]+(?:because |cause |coz |cuz |since |as )?i(?:'|’)?m (?:just |really )*not (?:really )?(?:feeling|in the mood for) (?:it|them|that)(?: (?:today|anymore|any more|now|tonight))?[ .!]*$", "", text)
+    text = re.sub(r"(?i)\b((?:one|1|two|2|ek) (?:less|fewer)) than (?:that|now|before|this|it is|what(?:'|’)?s there(?: now)?)\b", r"\1", text)
+    text = re.sub(r"(?i)\b((?:one|1|two|2|ek) (?:less|fewer|more))\?(?= so \w)", r"\1,", text)  # "could you make it one less? So 3"
     if len(items or []) == 1:
         t = re.sub(r"^(?:(?:actually|ok|okay|hey|no|wait|please|sorry|hmm)[ ,]+)*(?:(?:can|could|would|will) you (?:please )?)?", "", mark(normalize(text), items))
         if m := re.fullmatch(r"(?:please )?(?:change|switch|swap) (?:it|that|this) (?:to|for|into|with) (?:(?:one|1|an?) )?#(\S+) instead(?: of (?:the |my |this |that )?@0)?(?: please)?[ .!?]*", t):
@@ -285,6 +287,7 @@ def _change(text: str, items: list[dict]) -> Change | None:
     number = r"(\d+|one|two|three|four|five|six|ek|do|teen|char)"
     t = re.sub(rf"\b(?:reduce|cut|lower|bring|drop|increase|raise|bump|change|set|make) (?:down |up )?(?:the )?(?:quantity|number|count|amount) (?:of|for) (?:the |my )?([a-z ]+?) (?:down |up )?to {number}\b", r"make \1 \2 total", t)
     t = re.sub(rf"\b(?:reduce|cut|lower|bring|raise|increase|change) (?:the |my )?([a-z ]+?) (?:down |up )?to {number}\b(?! [a-z]+ (?:dosa|biryani|rice|curry|naan))", r"make \1 \2 total", t)
+    t = re.sub(rf"\b(?:reduce|cut|lower|bring|drop|take|get) (?:it|that|this|them|those|these) (?:back )?(?:down )?to (?:just |only )?{number}\b(?! [@#a-z])", r"make it \1 total", t)
     if m := re.search(rf"\b{number} (less|fewer|more|kam)\b[ ,]*(?:so|which is|matlab|yaani)(?: (?:just|only|that'?s|it'?s|total))* {number}\b", t):  # "one less, so 2": if that adds up
         by, end = number_of(m[1]), number_of(m[3])
         if any(i["quantity"] + (by if m[2] == "more" else -by) == end for i in items):
@@ -320,6 +323,8 @@ def _change(text: str, items: list[dict]) -> Change | None:
         if not (has & {"DROP", "KEEP", "ASIS", "ADD", "MORE", "LESS", "TOTAL"}):
             if has & {"ONLY"} and here and not new and not numbers:
                 has.add("KEEP")
+            elif has & {"ONLY"} and verb == "DROP" and len(here) == len(numbers) == 1 and not new:  # "the vada out, only 3 lemon rice": those stay
+                has.add("KEEP" if numbers[0] == items[here[0]]["quantity"] else "TOTAL")
             elif verb == "DROP" and len(new) == 1 and not here:
                 has.add("ADD")  # "quinoa salad out, a grilled chicken bowl": that one in its place
             elif verb and (here or new):
@@ -398,7 +403,7 @@ _PRICE = re.compile(r"\b(?:[kq](?:i|ee?)mat|how much|price|prices|priced|cost|co
 _CHEAPER_OF = re.compile(r"\b(?:cheaper|cheapest|sasta|sasti|saste|less expensive|costs? less|lower price|lower in price|easier on (?:the|my) (?:wallet|pocket)|kam (?:daam|price|paise)|(?:more )?affordable|budget[- ]friendly)\b")
 _ASKING = re.compile(r"\?|\b(?:which|what|tell me|let me know|wondering|check|know|kaun\w*|batao|bata\w*|between|compare|curious|konsa|konsi|kya (?:rate|bhaav|bhav|price|daam))\b")
 _WITHOUT_ORDERING = re.compile(r"(?:,| but| and)? *\b(?:(?:i'm |i am |main )?(?:not|don't|do not|no need to|without)\b[^.,!?]{0,25}\b(?:order\w*|buy\w*|mangwa\w*|manga\w*)|(?:abhi )?order (?:nahi|mat|not)\b[^.,!?]*|just (?:asking|curious|checking|wondering)|(?:just|sirf|bas) (?:pooch|puch)\w*[^.,!?]*)(?: (?:it|anything|yet|now|right|just|abhi|kuch|karna|hai))*")
-_FOR_THEM = "wife husband mother mom mum mummy maa dad father papa brother sister friend dost doston flatmate roommate roomie roomy ma mata mataji pitaji partner patni pati girlfriend boyfriend colleague cousin son daughter gf bf biwi bestie buddy mummy papa bhabhi didi aunty uncle nani dadi granny grandma grandpa".split()
+_FOR_THEM = "wife husband mother mom mum mummy maa dad father papa brother sister friend dost doston flatmate roommate roomie roomy ma mata mataji pitaji partner patni pati girlfriend boyfriend colleague cousin son daughter gf bf biwi bestie buddy mummy papa bhabhi didi aunty uncle nani dadi granny grandma grandpa wive hubby spouse saas sasur nana dada bhabi bhaiya fiance fiancee buddy neighbour neighbor boss".split()
 
 
 def asks_price(text: str) -> str | None:
@@ -571,7 +576,7 @@ def opening(text: str) -> str | None:
     return more + " and ".join(f"{k} {name}" for k, name in got) + mild
 
 
-_OTHERS_VEG = re.compile(r"\b(?:veg|vegetarian|veggie|vegetarians|shakahari|pure veg|strict veg|eats? only veg|(?:does ?n[o']t|don'?t|do not|never) (?:eat |have |touch )(?:any )?(?:meat|non[ -]?veg)|meat[- ]free)\b")
+_OTHERS_VEG = re.compile(r"\b(?:veg|vegetarian|veggie|vegetarians|vegan|s?hakaa?haa?ri|sh?aa?kaa?haa?ri|pure veg|strict veg|eats? only veg|(?:does ?n[o']t|don'?t|do not|never) (?:eat |have |touch )(?:any )?(?:meat|non[ -]?veg)|meat[- ]free)\b")
 
 
 def _somebody(t: str) -> bool:
@@ -588,14 +593,14 @@ def _for_two(t: str) -> str | None:
     names = [n.replace("_", " ") for n in dict.fromkeys(re.findall(r"#(\S+)", t))]
     if not 0 < len(names) < 3 or not _somebody(t):
         return None
-    if re.search(r"\b(?:allerg\w*|jain|vegan|under|below|within|without|both of us|we are|we're|i am (?:a )?(?:pure )?veg\w*|i'm (?:a )?(?:pure )?veg\w*|instead|or|(?:[2-9]|two|three|four) )\b", t):
+    if re.search(r"\b(?:allerg\w*|jain|under|below|within|without|both of us|we are|we're|i am (?:a )?(?:pure )?veg\w*|i'm (?:a )?(?:pure )?veg\w*|instead|or|(?:[2-9]|two|three|four) )\b", t):
         return None
     meat = [n for n in names if dish_kind(n) in ("nonveg", "egg") or re.match(_MEATY, n)]
     if len(meat) != 1:
         return None
     if len(names) == 2:
         return f"1 {names[0]} and 1 {names[1]}"
-    return f"one {names[0]} for me and something veg for my wife"
+    return f"one {names[0]} for me and something {'vegan' if re.search(r'\bvegan\b', t) else 'veg'} for my wife"
 
 
 def number_of(word: str) -> int:

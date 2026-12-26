@@ -76,6 +76,7 @@ _PHRASES = {
     "allergic_to_what": ("Thanks for telling me. What are you allergic to? I'll leave it out of everything I show.", "Achha kiya jo bataya. Kis cheez se allergy hai? Main use har dish se door rakhunga."),
     "nothing_with": ("No dish here has {what} in its name, but menus only label the main allergens, so please check with the restaurant. What would you like to eat?",
                      "Yahan kisi dish ke naam mein {what} nahi hai, par menu sirf bade allergens batata hai, isliye restaurant se pooch lein. Kya khana chahenge?"),
+    "no_hotter": ("Nobody here makes {what} that hot, so I went by the dish.", "{what} utna teekha yahan koi nahi banata, isliye dish ke hisaab se dekha."),
     "hottest_here": ("{what} is already spice {spice}/5, the hottest thing they have for you.", "{what} pehle se spice {spice}/5 hai, unke paas isse teekha kuch nahi."),
     "my_address": ("Food comes to your saved address: {address}. You can change it in Profile.", "Khana aapke saved address par aata hai: {address}. Profile mein badal sakte hain."),
     "my_orders": ("You have placed {n} here, the latest from {last}.", "Aapne yahan {n} kiye hain, sabse naya {last} se."),

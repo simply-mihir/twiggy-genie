@@ -12,8 +12,8 @@ from dataclasses import replace
 from ..config import settings
 from ..guardrails import dish_allergens
 from ..services.catalog import MADE_OF, answers_to, left_out, tokens
+from . import loosely, whole
 from . import understand as u
-from . import whole
 from .normalize import normalize
 from .phrases import say
 from .understand import Message
@@ -516,6 +516,9 @@ class RulePlanner:
         if not options:
             if new.words and not _limits_beside_the_name(new) and (else_ := await self._not_here(new, line["quantity"])):
                 return else_
+            named = {*re.findall(r"#(\S+)", loosely.of_the_name(whole.mark(t, self.cart["items"])))}
+            if len(named) == 1 and not (replace(msg, dish_diet=None) if whole.dish_kind([*named][0].replace("_", " ")) == "veg" else msg).has_limits and (else_ := await self._not_here(Message(text=(dish := [*named][0].replace("_", " ")), words=dish.split()), line["quantity"])):
+                return else_  # "hakka noodles veg instead": say which dish it is that they do not sell
             self.settled = self.settled or any(w in MADE_OF for w in new.words)  # "something with rice", where there is none: a model once swapped in a fish fry
             return self.say("no_swap", restaurant=self.cart["restaurant_name"])
         was = next((d for d in menu.data.get("dishes", []) if d["id"] == line["dish_id"]), None)
@@ -885,7 +888,7 @@ class RulePlanner:
             menu = (await self.act("get_menu", {"restaurant_id": h["id"], "only_safe": True})).data
             best = sorted((d for d in menu["dishes"] if not left_out(d["name"], ["dessert"])), key=lambda d: (-d["rating"], d["price"]))
             mine = next((d for d in best if wanted(look, d, menu["restaurant"]["cuisine"])), None)
-            theirs = next((d for d in best if mine and d["id"] != mine["id"] and d["veg_type"] == "veg" and (diet != "jain" or d["jain_friendly"])
+            theirs = next((d for d in best if mine and d["id"] != mine["id"] and d["veg_type"] == "veg" and (diet != "jain" or d["jain_friendly"]) and (diet != "vegan" or not {"dairy", "egg"} & {*d["allergens"]})
                            and d["price"] + mine["price"] <= (self.limits.max_total or 10**9)), None)
             if theirs:
                 for d in (theirs, mine):
@@ -1010,6 +1013,8 @@ class RulePlanner:
             return await self._add(d, qty, self.say("picked", what="{}", restaurant=top["name"], rating=d["rating"],
                                                     spice=d["spice_level"], eta=d["eta_minutes"]))
 
+        if msg.min_spice and not (found.get("blocked_for_user") and found["match"] == "exact") and "#" in (at := whole.mark(normalize(msg.text), [])):
+            return f"{self.say('no_hotter', what=at.split('#')[1].split()[0].replace('_', ' ').strip('.,!?').title())} {await self._order(replace(msg, min_spice=None))}"  # they named the dish, and like it hot
         if found.get("blocked_for_user") and found["match"] == "exact":
             why = self.say("blocked", why=found["blocked_examples"][0])
         elif wish:

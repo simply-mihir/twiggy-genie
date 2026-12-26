@@ -7,8 +7,8 @@ from difflib import get_close_matches
 
 from ..guardrails import ALLERGEN_ALIASES
 from ..services.catalog import MADE_OF
+from . import loosely, whole
 from . import understand as u
-from . import whole
 from .normalize import normalize
 
 _HUMAN = re.compile(r"\b(?:talk|speak|connect|chat|call|baat)\b.{0,25}\b(?:humans?|real person|agent|representative|customer (?:care|support|service)|manager|executive|insaan)\b|"
@@ -123,8 +123,17 @@ def which_place(text: str, places: list[str]) -> str | None:
     return next((p for p, rx in zip(places, _ORDINALS, strict=False) if re.search(rx, t)), None)
 
 
+# "Another round of the exact same thing", "pichle waala order dobara": once more, and of what they had.
+_ONCE_MORE = re.compile(r"\b(?:again|repeat\w*|dobara|dubara|dobaara|duba?ra|phir se|fir se|firse|phirse|once more|one more time|another round|wapas|re-?order\w*|encore|same)\b")
+_WHAT_THEY_HAD = re.compile(r"\b(?:same|last|previous|earlier|before|pichh?l\w*|exact|wahi|wohi|vahi|pehle|as is|jo (?:maine |humne )?order)\b")
+_ANOTHER_WISH = re.compile(r"\b(?:never|not|don'?t|won'?t|nahi|mat|different|instead|but|except|usual\w*|regular|hamesha|always|address|restaurant|place(?! (?:the|my|an?|it|that|this|order)\b)|refund|late|missing|wrong|cold|how|why|when|where|which|cancel\w*|remove|add|cheaper|more of)\b|\d")
+
+
 def wants_again(text: str, msg: u.Message) -> bool:
     """"Order it again": the last order, whether it arrived or was called off."""
+    t = normalize(text)
+    if len(t.split()) <= 18 and len({m[0] for rx in (_ONCE_MORE, _WHAT_THEY_HAD) for m in rx.finditer(t)}) > 1 and not (_ANOTHER_WISH.search(t) or _names_food(msg) or msg.restaurant or msg.has_limits or msg.maybe):
+        return True
     return bool(_AGAIN.search(normalize(text))) and not (_names_food(msg) or msg.restaurant or msg.has_limits or msg.odd or msg.maybe or re.search(r"\b(?:never|not|don'?t|won'?t)\b", normalize(text)))
 
 
@@ -154,7 +163,7 @@ def veg_and_not(text: str, msg: u.Message) -> tuple[int, int] | None:
         return (rest, some) if re.match(_NON, m["what"]) else (some, rest)
     if u.TWO_DIETS.search(t) or _ONE_OF_EACH.search(t):
         return 1, 1
-    if both := whole.veg_and_meat(text):
+    if both := whole.veg_and_meat(text) or loosely.halves(text):
         return both
     m = _COUNTS.search(t)
     if not m:
@@ -257,7 +266,7 @@ def drops_kind(text: str, names: list[str]) -> str | None:
 
 
 _FOR = r"(?:my \w+|him|her|them|\w+ ji)"
-_DIET_FOR = re.compile(rf"^(?:(?:i want|i need|get|order|send|please|can i get)[ ,]+)*(?:(?:something )?(?P<diet>jain|veg|vegetarian|pure veg)(?: (?:food|khana|something|dish|meal|item|thali))? for {_FOR}(?:[ ,]+and|,)+ (?P<food>[a-z ]+?) for (?:me|myself)|(?P<food2>[a-z ]+?) for (?:me|myself)(?:[ ,]+and|,)+ (?:something )?(?P<diet2>jain|veg|vegetarian|pure veg)(?: (?:food|khana|something|dish|meal|item))? for {_FOR})[ .!]*$")
+_DIET_FOR = re.compile(rf"^(?:(?:i want|i need|get|order|send|please|can i get)[ ,]+)*(?:(?:something )?(?P<diet>jain|vegan|veg|vegetarian|pure veg)(?: (?:food|khana|something|dish|meal|item|thali))? for {_FOR}(?:[ ,]+and|,)+ (?P<food>[a-z ]+?) for (?:me|myself)|(?P<food2>[a-z ]+?) for (?:me|myself)(?:[ ,]+and|,)+ (?:something )?(?P<diet2>jain|vegan|veg|vegetarian|pure veg)(?: (?:food|khana|something|dish|meal|item))? for {_FOR})[ .!]*$")
 
 
 def diet_for_another(text: str) -> tuple[str, str] | None:
@@ -266,7 +275,8 @@ def diet_for_another(text: str) -> tuple[str, str] | None:
     if not m:
         return None
     food = m["food"] or m["food2"]
-    return ("jain" if (m["diet"] or m["diet2"]) == "jain" else "veg", food) if any(map(u.is_food_word, u.read(food).words)) else None
+    kind = m["diet"] or m["diet2"]
+    return (kind if kind in ("jain", "vegan") else "veg", food) if any(map(u.is_food_word, u.read(food).words)) else None
 
 
 def heat_of_one(text: str, msg: u.Message) -> int | None:
@@ -741,7 +751,8 @@ _BEYOND = [(key, re.compile(rf"\b(?:{rx})", re.I)) for key, rx in [
     ("only_now", r"(?:(?:and|but|also|please) )*(?:can|could|will|would|may) (?:the |my )?(?:delivery|order|food|it|that|this) (?:be|come|arrive|reach|get here|be delivered|be sent)(?: here| delivered)?(?: (?:at|for|around))? \d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)\b(?: (?:tonight|today|tomorrow|instead(?: of (?:right )?now)?|not (?:right )?now|please))*"),
     # "can you schedule the delivery for 9 pm instead of now?", said beside a dish
     ("only_now", r"(?:(?:and|but|also|please|can you|could you|will you|would you|can i|i'd like to|i want to) )*(?:schedule|set|book|time|plan) (?:the |my |an? |this |it |that |them )?(?:order |delivery |drop-?off )?(?:to (?:arrive|come|be delivered) )?(?:for|at|around|by|to) (?:tomorrow |tonight )?(?:at )?\d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)\b(?: (?:tonight|today|tomorrow|instead(?: of (?:right )?now)?|not (?:right )?now|please))*"),
-    ("only_now", r"(?:(?:and |but |make (?:that|it) |have (?:it|them) |please |i want |can you |could you ){0,3})(?<!schedule a )(?<!schedule my )(?<!schedule the )(?:deliver\w*|send|sent|bring|delivery|bhej\w*)(?: (?:it|that|them|this|karna|do|dena))?(?: scheduled| set)?(?: (?:for|at|around|after|exactly))+ \d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)\b(?: (?:tonight|today|instead(?: of (?:right )?now)?|not (?:right )?now|please|tak))*|\d{1,2} ?(?:pm|am|baje) (?:ko |tak |pe )?(?:bhej\w*|deliver\w*|chahiye)(?: (?:do|dena|dijiye|karna|abhi nahi))*"),
+    ("only_now", r"(?<=, )(?:and |but |please )?(?:bring|deliver|send|bhej\w*)(?: (?:it|that|them|this|do|dena))? at \d{1,2}(?::\d\d)?(?= ?(?:$|[,.!?]))"),
+    ("only_now", r"(?:(?:and |but |make (?:that|it) |have (?:it|them|that) |please |i want |can you |could you ){0,3})(?<!schedule a )(?<!schedule my )(?<!schedule the )(?:deliver\w*|send|sent|bring|delivery|bhej\w*)(?: (?:it|that|them|this|karna|do|dena))?(?: scheduled| set)?(?: (?:for|at|around|after|exactly|by))+ \d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)\b(?: (?:tonight|today|instead(?: of (?:right )?now)?|not (?:right )?now|please|tak))*|\d{1,2} ?(?:pm|am|baje) (?:ko |tak |pe )?(?:bhej\w*|deliver\w*|chahiye)(?: (?:do|dena|dijiye|karna|abhi nahi))*"),
     ("only_now", r"[a-z ]{2,30}? (?:tomorrow|kal)(?= (?:and|aur)\b.{1,40}\b(?:now|abhi)\b)|(?<=now )(?:and|aur) [a-z ]{2,30} (?:tomorrow|kal)\b|(?:the )?(?:(?:half|one|some|\d|a few) (?:right )?now(?: and|,)? (?:the )?)?(?:half|rest|other(?: half| one)?|remaining|one|\d) (?:later|at \d{1,2}(?::\d\d)?(?: ?(?:am|pm))?(?! (?:rs|rupees))|after \d+ (?:hours?|hrs?)|tomorrow|tonight at \d+)\b"),
     ("no_reminder", rf"(?:remind (?:me|us)(?! (?:what|which|how|of|again))|set (?:a |an |me a )?(?:reminder|alarm)|(?:mujhe )?yaad (?:dila|kara)\w*)\b{_REST}"),
     ("no_rider", rf"(?:please )?(?:call|ring|phone|text|message|msg|ping) me (?:when|once|before|after|as soon as|if)\b{_REST}|(?:tell|ask|message|call|text|inform|contact) (?:the |my |your )?{_RIDER}\b{_REST}|(?:give me |what is |share )?(?:the |my )?{_RIDER}(?:'?s)? (?:ka |ki )?(?:phone |mobile |contact )?(?:number|details)\b{_REST}|(?:(?:can|could) you )?(?:please )?(?:make sure |see that )?(?:(?:it is|it's|its|i get|there is|send|with|get|want) )?(?:a |an )?(?:different|another|other|new|better|same|female|lady) {_RIDER}{_REST}|(?:can|could|will|would) (?:the |my |your )?{_RIDER} (?!still\b|be\b|reach|arrive|come$){_REST}|{_RIDER} ko (?:bol|bata|call|phone|msg|keh)\w*{_REST}"),
@@ -749,10 +760,14 @@ _BEYOND = [(key, re.compile(rf"\b(?:{rx})", re.I)) for key, rx in [
 ]]
 
 
+_AT_HOME = r"(?:(?:my|the|our|usual|saved|home|old|regular|registered|default|current|existing|same|purane?|ghar|mere|wale|wala|house|ke|ki) )*(?:addresses|address|addy|adress|addres|one|home|house|place|location|pate|pata|ghar)"
+_SAVED_ADDRESS = re.compile(rf"\b(?:instead of|rather than|and not|not) (?:to |at )?{_AT_HOME}\b|\b{_AT_HOME} (?:ki jagah|ke badle|ke bajaye|se alag|se alway|nahi|pe nahi|par nahi)\b"
+                            r"|\b(?:while |and |but |just )*(?:keep\w*|leav\w*) (?:everything|all|the rest|rest|the order)(?: else)?(?: (?:the |exactly |just )*(?:same|as (?:it )?is|as they are|unchanged))?\b|\b(?:everything|all|the rest) else (?:is |stays |remains |should be |can )*(?:the )?(?:same|fine|ok|okay|good|stay|remain)(?: the same| as (?:it )?is)?\b"
+                            r"|\bnothing else(?: (?:changes|needs to change|to change|should change|is changing))?\b|\b(?:no|without) (?:other )?chang(?:es?|ing) (?:to |in )?(?:anything|the order|else)?(?: else)?\b|\b(?:baaki|baki|aur|kuch)(?: (?:sab|kuch|aur|order))* (?:same|waisa hi|wahi|theek|nahi badal\w*|mat badal\w*|change mat\w*|nahi change)(?: (?:rakhna|rehne do|hai|karna|rahe))?\b")
 _LED_TO = re.compile(r"(?:\b(?:and|aur|also|please|then|or|can you|could you|actually|wait|oh|make that|make it)[ ,]{1,2}){0,4}\|")  # what joined it to the rest
 
 
-_SIDE_WORDS = ("wrapping", "wrapped", "napkins", "tissues", "cutlery", "coupon", "discount", "straws", "spoons", "chutney", "ketchup", "candles")
+_SIDE_WORDS = ("wrapping", "wrapped", "napkins", "tissues", "cutlery", "coupon", "discount", "straws", "spoons", "office", "chutney", "ketchup", "candles")
 
 
 @functools.lru_cache(4096)
@@ -777,6 +792,8 @@ def beyond(text: str) -> tuple[list[str], str]:
     for key, rx in _BEYOND:
         rest, n = rx.subn("|", rest)
         keys += [key] * bool(n)
+    if "address" in keys:  # "to my office instead of the saved one, nothing else changes": all of it was about the address
+        rest = _SAVED_ADDRESS.sub(" ", rest)
     rest = re.sub(r"^[ ,.;]*(?:and|aur|then|also|plus)\b", " ", _LED_TO.sub(" ", rest)) if keys else rest
     return keys, re.sub(r"\s+", " ", rest).strip(" ,.;!?") if keys else text
 

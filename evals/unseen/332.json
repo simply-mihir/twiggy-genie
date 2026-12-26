@@ -1,0 +1,147 @@
+[
+ {
+  "id": "332-10",
+  "city": "Delhi",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "allergy",
+    "want": "order 4 Fish Fry, and say that you are allergic to dairy",
+    "lines": [
+     [
+      "Fish Fry",
+      4
+     ]
+    ],
+    "avoid": "dairy",
+    "say": "yo fr get me 4 Fish Fry but lowkey make sure there is no dairy at all cause I am super allergic"
+   }
+  ]
+ },
+ {
+  "id": "332-11",
+  "city": "Delhi",
+  "style": "as dictated to a phone: no punctuation, a filler word or two",
+  "steps": [
+   {
+    "do": "two",
+    "want": "order 2 Chole Bhature and 1 Aloo Paratha, together",
+    "lines": [
+     [
+      "Chole Bhature",
+      2
+     ],
+     [
+      "Aloo Paratha",
+      1
+     ]
+    ],
+    "say": "um send 2 Chole Bhature and like 1 Aloo Paratha together"
+   },
+   {
+    "do": "kitchen",
+    "want": "ask for less oil in the food, changing nothing else",
+    "says": "oil|as listed|kitchen|note|instruction|change",
+    "lines": [
+     [
+      "Chole Bhature",
+      2
+     ],
+     [
+      "Aloo Paratha",
+      1
+     ]
+    ],
+    "say": "ah keep less oil in the food without changing anything else"
+   },
+   {
+    "do": "question",
+    "want": "ask what the total comes to, changing nothing",
+    "says": "₹",
+    "lines": [
+     [
+      "Chole Bhature",
+      2
+     ],
+     [
+      "Aloo Paratha",
+      1
+     ]
+    ],
+    "say": "like how much does the total come to"
+   }
+  ]
+ },
+ {
+  "id": "332-12",
+  "city": "Mumbai",
+  "style": "short and lower case, as if texting a friend",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Rava Upma",
+    "lines": [
+     [
+      "Rava Upma",
+      4
+     ]
+    ],
+    "say": "get me 4 rava upma"
+   }
+  ]
+ },
+ {
+  "id": "332-13",
+  "city": "Mumbai",
+  "style": "changing one word midway and correcting it",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Masala Dosa",
+    "lines": [
+     [
+      "Masala Dosa",
+      1
+     ]
+    ],
+    "say": "Please add 1 Plain... wait I mean 1 Masala Dosa to the order."
+   },
+   {
+    "do": "cheaper",
+    "want": "say that is too expensive and ask for something cheaper in its place",
+    "cheaper": true,
+    "say": "Actually that is too costly... I mean too expensive so please give me something cheaper in its place."
+   }
+  ]
+ },
+ {
+  "id": "332-14",
+  "city": "Bengaluru",
+  "style": "as dictated to a phone: no punctuation, a filler word or two",
+  "steps": [
+   {
+    "do": "under",
+    "want": "order 1 Vada Pav, at most 150 rupees altogether",
+    "lines": [
+     [
+      "Vada Pav",
+      1
+     ]
+    ],
+    "max_total": 150,
+    "say": "like bring 1 Vada Pav and it should be at most 150 rupees altogether"
+   },
+   {
+    "do": "more",
+    "want": "get 1 more of the same",
+    "lines": [
+     [
+      "Vada Pav",
+      2
+     ]
+    ],
+    "say": "um add 1 more of the same"
+   }
+  ]
+ }
+]

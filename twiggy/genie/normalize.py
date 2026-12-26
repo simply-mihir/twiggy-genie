@@ -71,14 +71,14 @@ def _known(spelled: str) -> str:
 
 
 _UNITS = dict(one=1, two=2, three=3, four=4, five=5, six=6, seven=7, eight=8, nine=9, ten=10, eleven=11, twelve=12, thirteen=13, fourteen=14, fifteen=15, sixteen=16, seventeen=17, eighteen=18, nineteen=19,
-              pandrah=15, ek=1, do=2, teen=3, char=4, chaar=4, paanch=5, panch=5, chhe=6, saat=7, aath=8, nau=9, das=10, dedh=1.5, dhai=2.5) | {"a": 1}
+              quatro=4, cuatro=4, gyarah=11, gyaarah=11, barah=12, baarah=12, terah=13, chaudah=14, pandrah=15, pandhra=15, solah=16, sola=16, satrah=17, satarah=17, atharah=18, unnis=19, ek=1, do=2, teen=3, char=4, chaar=4, paanch=5, panch=5, chhe=6, saat=7, aath=8, nau=9, das=10, dedh=1.5, dhai=2.5) | {"a": 1}
 _TENS = dict(twenty=20, thirty=30, forty=40, fourty=40, fifty=50, sixty=60, seventy=70, eighty=80, ninety=90,
-             bees=20, pachees=25, tees=30, paintees=35, chalis=40, chaalis=40, paintalis=45, pachas=50, pachaas=50)
+             bees=20, pachees=25, pachis=25, ikkis=21, baais=22, sattar=70, assi=80, nabbe=90, pachpan=55, pachattar=75, pichattar=75, tees=30, paintees=35, chalis=40, chaalis=40, paintalis=45, pachas=50, pachaas=50)
 _SCALE = {"hundred": 100, "sau": 100, "thousand": 1000, "hazaar": 1000, "hazar": 1000, "hajar": 1000, "k": 1000}
 _U, _T = "|".join(_UNITS), "|".join(_TENS)
 _SMALL = rf"(?:(?:{_T})(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?|\d{{1,2}})"
 _BIG = re.compile(rf"(?<![\w.])(?:(\d+(?:\.\d+)?)\s*(k|hundred|sau|thousand|hazaar|hazar|hajar)|(?:({_U}|{_T})\s+)?(hundred|sau|thousand|hazaar|hazar|hajar))"
-                  rf"(?:\s+(?:and\s+)?({_SMALL})(?=\s*(?:$|[.,;!?]|rs\b|rupees?\b|bucks\b|ke\b|se\b|for\b|please\b)))?(?![\w])")
+                  rf"(?:\s+(?:and\s+)?({_SMALL})(?=\s*(?:$|[.,;!?]|rs\b|(?:rupees?|rupa[iy]e?s?|rupay|rupiya|rupiye)\b|bucks\b|ke\b|se\b|for\b|please\b)))?(?![\w])")
 
 
 def _small(word: str) -> int:
@@ -112,6 +112,7 @@ def _numbers(text: str) -> str:
     text = re.sub(r"\b(?:a )?quarter of an hour\b", "15 minutes", text)
     text = re.sub(rf"\b({_U})(?=[ -]?(?:min|mins|minutes?|minat)\b)", lambda m: str(round(_UNITS[m[1]])), text)
     text = re.sub(rf"\b(at|by|before) ({_HUNDREDS}|ten|eleven|twelve)(?=\s*(?:[,.;!?]|$|am\b|pm\b|sharp\b|tonight\b|o'?clock\b))", lambda m: f"{m[1]} {_UNITS[m[2]]}", text)
+    text = re.sub(r"\b(ten|eleven|twelve) (twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?= (?:rs|rupees|rupaye|bucks))", lambda m: str(_UNITS[m[1]] * 100 + _TENS[m[2]]), text)  # "under ten fifty rupees"
     text = _BIG.sub(_amount, text)
     return re.sub(rf"\b(?:{_T})(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?\b", lambda m: str(_small(m[0])), text)
 
@@ -130,7 +131,7 @@ _CHAT = [(re.compile(rf"\b(?:{rx})(?![\w'])"), word) for rx, word in [
     (r"(spicy|teekha|tikha|masaledar|kadak|chatpata) banana", "spicy bana"),  # Hinglish for "make it spicy"; no fruit involved
     (r"smth|sth|smthng|somthing", "something"), (r"dont|dnt", "don't"), (r"cant|cnt", "can't"), (r"wont", "won't"), (r"doesnt", "doesn't"), (r"didnt", "didn't"),
     (r"w/o", "without"), (r"budget's", "budget is"), (r"limit's", "limit is"), (r"spic(?:ey|i|yy+)|spicc+[yi]e?|spciy|sipcy|spiy|spixy|spcy", "spicy"), (r"veg[aeiou]?t\w{0,3}r[iae]{1,2}ns?", "vegetarian"),
-    (r"al{1,2}[ea]?r[gj](?:y|ys|ies|ee)", "allergy"), (r"al{1,2}[ea]?r[gj]i[ck]+", "allergic"), (r"plant[ -]?based", "vegan"), (r"veggies", "veg"),
+    (r"al{1,2}[ea]?r+[gj](?:y|ys|ies|ee|ie)", "allergy"), (r"al{1,2}[ea]?r+[gj]i[ck]+", "allergic"), (r"plant[ -]?based", "vegan"), (r"veggies", "veg"),
     (r"pyaa?[zj]|pyaa?a[zj]|kaa?nda", "onion"), (r"l[ae]h?ss?[ua]n", "garlic"), (r"nhi|nai|nahii+|nahee", "nahi"), (r"h[au]n?ji", "haanji"), (r"cha+h?iy+e+n?|chah?ie+n?|chaheye", "chahiye"),
 ]]
 
@@ -207,6 +208,7 @@ def normalize(text: str) -> str:
     t = re.sub(rf"\b((?:{_COUNT}) ((?:[a-z]+ ){{0,3}}[a-z]+))[ ,.;?—–-]+(?:(?:oh|no|wait|sorry|oops|actually|i mean|i meant)[ ,.;—–-]+)+\2(?: (?:portions?|plates?))?(?=[ ]*(?:[,.?!]|$))", r"\1", t)
     t = re.sub(rf"\b(?:{_COUNT}) ((?:[a-z]+ ){{0,3}}[a-z]+)[ ,.;?—–-]+(?:(?:oh|no|wait|sorry|oops|actually)[ ,.;—–-]+)+((?:{_COUNT}) \1)\b", r"\2", t)
     t = re.sub(r"\b(one|a|1) (plate|bowl|portion|serving) of ([a-z ]+?)[ ,.?!;]+(?:(?:oh|no|wait|sorry|oops|actually)[ ,.;—–-]+)+make (?:that|it) (?:one|a|1) (?:plate|bowl|portion|serving)\b", r"\1 \2 of \3", t)
+    t = re.sub(r"\b(kitn[aei]|zyada|jyada|bahut|bohot|thoda|thodi|kam) teekh?\b", r"\1 teekha", t)  # else "teek" is "theek"
     t = re.sub(r"\b([a-z]{3,}\d{2,}) (?:coupon |promo )?code\b", r"coupon code \1", t)
     t = re.sub(r"(?<!coupon )(?<!promo )\bcode (?=[a-z]+\d)", "coupon code ", t)
     t = re.sub(r"\bdrop (?=(?:me|us) (?:\d|an? |one|two|three|some)|(?:\d+|an?|one|two|three|four|some) [a-z ]{3,40} (?:(?:for|to) (?:me|us)|(?:in|into) (?:the |my )?(?:cart|basket|order))\b)", "send ", re.sub(r"\bkitn(?:ey|ay|ee)\b", "kitne", t))

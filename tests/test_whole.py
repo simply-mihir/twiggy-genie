@@ -117,7 +117,7 @@ def test_what_nobody_here_can_do_is_heard_through_typos(text, key):
 @pytest.mark.parametrize(("line", "text", "items", "want"), [
     ("remove millet khichdi", "list se millet khichdi hata hi de tu, quinoa se kaam chal jayega", TWO, {"A": 3, "B": 0}),
     ("set quinoa salad 4", "quinoa ko 4 kar", TWO, {"A": 4, "B": 2}),
-    ("more 1 quinoa salad", "whack another one of those on there", ONE, {"A": 4}),
+    ("more 1 quinoa salad", "whack another one of those on there unless the kitchen hates me", ONE, {"A": 4}),
     ("less 1 quinoa salad", "ek kam quinoa salad", ONE, {"A": 2}),
 ])
 def test_a_models_line_is_carried_out_by_code(line, text, items, want):
@@ -152,7 +152,7 @@ def test_a_wording_nobody_thought_of_takes_one_short_question(lines):
     c.say("2 masala dosa")
     lines["script"] = ["more 1 masala dosa"]
     before = len(lines["seen"])
-    assert "Shall I place this order?" in c.say("whack another one of those on there")
+    assert "Shall I place this order?" in c.say("whack another one of those on there unless the kitchen hates me")
     assert c.cart["items"][0]["quantity"] == 3 and len(lines["seen"]) == before + 1 and c.orders == []
 
 
@@ -170,7 +170,7 @@ def test_a_made_up_line_changes_nothing(lines):
     c = Chat("auto", city="Hyderabad")
     c.say("2 masala dosa")
     lines["script"] = ["set masala dosa 9", "I am not sure what you mean."]
-    c.say("whack another one of those on there")
+    c.say("whack another one of those on there unless the kitchen hates me")
     assert c.cart["items"][0]["quantity"] == 2 and c.orders == []
 
 

@@ -266,6 +266,8 @@ def _models() -> list[str]:
 
 def all_resting() -> bool:
     """No configured model will answer now, and waiting for one would try the user's patience."""
+    if not settings.llm_enabled:
+        return True  # none is configured: a route that wants one goes to the rules
     models = _models()
     return bool(models) and min(map(_rests_for, models)) > 2 ** settings.llm_max_retries
 
