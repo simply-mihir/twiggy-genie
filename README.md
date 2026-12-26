@@ -43,6 +43,8 @@ To give Genie a language model, copy `.env.example` to `.env` and fill in `LLM_B
 
 These examples use the live server. For a local one, replace the address with `http://localhost:8080`.
 
+To look around in the browser, choose **Try the demo** on the first page: a fresh account for a day, with nothing to type.
+
 Get a test token (a fresh user with this profile, valid for 24 hours):
 
 ```bash

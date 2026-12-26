@@ -28,6 +28,7 @@ export function ProfileDialog({ me, options, onClose, onSaved }: Props) {
     <dialog ref={dialog} onClose={onClose}>
       <form onSubmit={save} noValidate>
         <h2>Your profile</h2>
+        {!me.email && <p className="muted">This is a demo account. It ends when you log out, or after a day.</p>}
         <ProfileFields options={options} profile={me} />
         <p className="error" role="alert">{error}</p>
         <div className="row"><button className="primary">Save</button><button type="button" onClick={onClose}>Close</button></div>
@@ -38,7 +39,7 @@ export function ProfileDialog({ me, options, onClose, onSaved }: Props) {
       <code>{options.mcp_url}</code>
       <button type="button" onClick={() => act(async () =>
         setFresh((await api<{ token: string }>("/tokens", "POST", { label: "MCP client" })).token))}>Create token</button>
-      {fresh && <div><p>Copy it now. It is shown once and lasts 30 days.</p><code>{fresh}</code></div>}
+      {fresh && <div><p>Copy it now. It is shown once and lasts {me.email ? "30 days" : "a day"}.</p><code>{fresh}</code></div>}
       <ul className="tokens">
         {tokens.map((t) => (
           <li key={t.id}>{t.label}, expires {new Date(t.expires_at * 1000).toLocaleDateString("en-IN")}

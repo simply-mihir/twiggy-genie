@@ -246,6 +246,7 @@ The service is stateless apart from the database (MCP runs in stateless mode; co
 - Migrations run at boot under a database lock. With large tables, run them as a separate deploy step.
 - Expired tokens, old test users and old chats are deleted daily by whichever instance gets the lock.
 - Live tracking polls the database once a second per open stream, and an open group page every 3 seconds. Postgres LISTEN/NOTIFY would replace that at scale.
+- **Try the demo** (`/api/auth/demo`) gives each visitor an account of their own for a day: vegetarian, no peanuts, Bengaluru, ₹500. No two visitors share a cart or a chat, it is rate limited, and the account is deleted after a week.
 - `/api/eval/token` is public because the brief requires it. It only creates throwaway users, is rate limited, and its tokens last 24 hours.
 - A shared group link lets anyone who has it join. The owner sees every name and dish before ordering.
 - The injection filter is a pattern list and can be evaded. It is the outer layer; the rules above do not depend on it.

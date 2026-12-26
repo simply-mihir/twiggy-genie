@@ -117,6 +117,14 @@ def login(email: str, password: str) -> tuple[User, str]:
     return user, issue_token(user.id, "session", settings.session_days * 86400)
 
 
+def try_demo() -> tuple[User, str]:
+    """An account of their own for a visitor who only wants to look, so nobody meets another's cart, chats or orders."""
+    profile = clean_profile(diet="veg", allergens=["peanut"], city="Bengaluru", area="Indiranagar", budget=500, address=None)
+    with write() as s:
+        user = _new_user(s, name="", **profile)
+        return user, issue(s, user.id, "session", settings.eval_token_hours * 3600)
+
+
 def create_eval_user(profile: dict) -> str:
     with write() as s:
         user = _new_user(s, name="Eval user", **profile)

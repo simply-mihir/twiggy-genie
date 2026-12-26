@@ -92,7 +92,7 @@ class Settings:
 
     # Housekeeping
     keep_awake: bool = field(default_factory=lambda: _env("KEEP_AWAKE", "on" if _env("RENDER") else "off") != "off")
-    guest_days: int = 7  # test users from /api/eval/token
+    guest_days: int = 7  # test users from /api/eval/token, and visitors who try the demo
     chat_days: int = 90
     sentry_dsn: str = field(default_factory=lambda: _env("SENTRY_DSN"))
 

@@ -1,6 +1,7 @@
 """Accounts, sessions, profile edits and the REST surface."""
 
 import json
+import time
 import uuid
 
 import httpx
@@ -26,6 +27,21 @@ def test_signup_login_logout():
     assert web.get("/api/me").status_code == 401
     assert web.post("/api/auth/login", json={"email": email.upper(), "password": "correct horse"}).status_code == 200
     assert web.get("/api/me").status_code == 200
+
+
+def test_the_demo_is_a_fresh_account_for_a_day():
+    one, two = (httpx.Client(base_url=BASE, timeout=30) for _ in range(2))
+    a, b = one.post("/api/auth/demo"), two.post("/api/auth/demo")
+    assert a.status_code == b.status_code == 201 and a.json()["id"] != b.json()["id"]
+    assert a.json()["email"] is None and (a.json()["diet"], a.json()["allergens"], a.json()["city"], a.json()["budget"]) == ("veg", ["peanut"], "Bengaluru", 500)
+    assert "Max-Age=86400" in a.headers["set-cookie"] and "HttpOnly" in a.headers["set-cookie"]
+    with one.stream("POST", "/api/chat", json={"message": "add a masala dosa"}) as r:
+        cid = json.loads(next(x for x in r.iter_lines() if x.startswith("data: "))[6:])["conversation_id"]
+    assert two.get(f"/api/conversations/{cid}").status_code == 404 and two.get("/api/cart").json()["items"] == []
+    one.post("/api/tokens", json={})
+    assert one.get("/api/tokens").json()[0]["expires_at"] < time.time() + 86400 + 5  # no longer than the account
+    one.post("/api/auth/logout")
+    assert one.get("/api/me").status_code == 401 and two.get("/api/me").status_code == 200
 
 
 def test_logout_kills_the_token_itself():

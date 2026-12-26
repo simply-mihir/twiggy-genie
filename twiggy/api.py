@@ -192,8 +192,8 @@ def _profile(u: User) -> dict:
     return {k: getattr(u, k) for k in ("id", "email", "name", "diet", "allergens", "city", "area", "address", "lat", "lng", "budget")}
 
 
-def _set_session(response: Response, token: str) -> None:
-    response.set_cookie("session", token, max_age=settings.session_days * 86400, httponly=True, samesite="lax",
+def _set_session(response: Response, token: str, seconds: int = settings.session_days * 86400) -> None:
+    response.set_cookie("session", token, max_age=seconds, httponly=True, samesite="lax",
                         secure=settings.public_url.startswith("https"))
 
 
@@ -202,6 +202,15 @@ def signup(body: SignupIn, request: Request, response: Response):
     limit(f"auth:{_ip(request)}", 20)
     user, token = auth.signup(body.email, body.password, body.name, body.clean())
     _set_session(response, token)
+    return _profile(user)
+
+
+@app.post("/api/auth/demo", status_code=201)
+def demo(request: Request, response: Response):
+    """A look around without signing up: a fresh account for a day, with nothing to type."""
+    limit(f"demo:{_ip(request)}", 20)
+    user, token = auth.try_demo()
+    _set_session(response, token, settings.eval_token_hours * 3600)
     return _profile(user)
 
 
@@ -250,7 +259,8 @@ def tokens(user: WebMe):
 @app.post("/api/tokens", status_code=201)
 def create_token(body: LabelIn, user: WebMe):
     limit(f"token:{user.id}", 10)
-    return {"token": auth.issue_token(user.id, "mcp", settings.mcp_token_days * 86400, body.label)}
+    seconds = settings.mcp_token_days * 86400 if user.email else settings.eval_token_hours * 3600  # a demo account's end with it
+    return {"token": auth.issue_token(user.id, "mcp", seconds, body.label)}
 
 
 @app.delete("/api/tokens/{token_id}", status_code=204)

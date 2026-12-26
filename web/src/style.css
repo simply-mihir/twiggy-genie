@@ -105,14 +105,16 @@ html.touring:has(.door[open]) { overflow: hidden; }
 .segments button { border: 0; border-radius: 0; padding: .3rem 1.1rem; transition: background .25s, color .25s; }
 .segments button + button { border-left: 1px solid rgb(239 227 207 / .38); }
 .segments button[aria-pressed=true] { background: #7d5c2e; color: #fff6e6; }
-.go { position: relative; overflow: clip; min-height: max(48px, calc(62 * var(--u))) !important; padding: 0 max(1.7rem, calc(40 * var(--u))); margin-top: calc(18 * var(--u)); font-size: max(1.1rem, calc(22 * var(--u))) !important; border-radius: 12px; }
+.go { position: relative; overflow: clip; min-height: max(48px, calc(62 * var(--u))) !important; padding: 0 max(1.7rem, calc(40 * var(--u))); font-size: max(1.1rem, calc(22 * var(--u))) !important; border-radius: 12px; }
+.start { margin-top: calc(18 * var(--u)); gap: max(.7rem, calc(14 * var(--u))); }
+.look { min-height: max(48px, calc(62 * var(--u))); padding: 0 max(1.1rem, calc(28 * var(--u))); font: 500 max(1rem, calc(19 * var(--u))) var(--serif); color: var(--ink); background: rgb(23 20 19 / .84); border-radius: 12px; }
 .go::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / .55) 50%, transparent 65%); transform: translateX(-110%); }
 .chev { position: absolute; left: 50%; bottom: calc(14 * var(--u)); translate: -50%; width: 64px; border: 0; padding: 0; opacity: .85; }
 .chev svg { width: 30px; fill: none; stroke: currentColor; stroke-width: 2; }
 
 .tour .menu { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; padding: max(8.6rem, calc(166 * var(--u))) 0 1rem; text-align: center; background: linear-gradient(transparent, #0c0b0b 22%); }
 .tour .menu h2 { font-size: max(2.3rem, calc(62 * var(--u))); }
-.menu .desc, .menu .go { margin-top: 0; }
+.menu .desc, .menu .start { margin-top: 0; } .menu .start { justify-content: center; }
 .menu .credits { width: min(60rem, 100% - 2.6rem); text-align: left; }
 .river { width: 100%; display: grid; gap: calc(12 * var(--u)); margin: .6rem 0; overflow: clip; mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent); }
 .stream { display: flex; width: max-content; }
@@ -235,7 +237,7 @@ hr { border: 0; border-top: 1px solid var(--line); }
   .desc { margin-top: .6rem; font-size: .95rem; }
   .talk { margin-top: .9rem; font-size: .92rem; min-height: 10.6rem; }
   .sample figcaption, .did { display: none; } .sample { padding: .7em; }
-  .go { margin-top: .9rem; }
+  .start { margin-top: .9rem; gap: .6rem; } .start .go { padding: 0 1.1rem; } .start .look { padding: 0 .85rem; font-size: 1rem; }
   .chev { bottom: .4rem; }
   .tour .menu { padding-top: 8.4rem; } .tour .menu h2 { font-size: calc(35 * var(--u)); }
   .brand { font-size: 1.1rem; }
@@ -257,8 +259,8 @@ hr { border: 0; border-top: 1px solid var(--line); }
 @media (prefers-reduced-motion: no-preference) {
   .tour section .copy i, .menu h2 i { transform: translateY(115%); transition: transform .9s var(--out); transition-delay: calc(var(--i) * .1s + .05s); }
   .tour section.on .copy i, .menu.on h2 i { transform: none; }
-  .desc, .go { opacity: 0; transform: translateY(18px); transition: opacity .7s .3s var(--out), transform .7s .3s var(--out), background .2s; }
-  .tour .on .desc, .tour .on .go { opacity: 1; transform: none; }
+  .desc, .start { opacity: 0; transform: translateY(18px); transition: opacity .7s .3s var(--out), transform .7s .3s var(--out), background .2s; }
+  .tour .on .desc, .tour .on .start { opacity: 1; transform: none; }
   .go:active { scale: .97; }
   .go:hover::after { transform: translateX(110%); transition: transform .8s var(--ease); }
   .sample { animation: rise .45s var(--out) both; }

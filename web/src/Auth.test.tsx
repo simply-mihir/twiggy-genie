@@ -120,3 +120,24 @@ it.each([[1, /blocking your location/], [2, /Could not get your location/]])("sa
   await locate();
   expect(door.getByText(why)).toBeTruthy();
 });
+
+it("opens the demo without a form", async () => {
+  const calls = serve({ "POST /auth/demo": { name: "", email: null } });
+  const onDone = page();
+  await userEvent.click(screen.getAllByRole("button", { name: "Try the demo" })[0]);
+  await vi.waitFor(() => expect(onDone).toHaveBeenCalledWith({ name: "", email: null }));
+  expect(calls.map((c) => c.route)).toEqual(["POST /auth/demo"]);
+});
+
+it("says why the demo did not open, and lets someone try again from the form", async () => {
+  let up = false;
+  serve({ "POST /auth/demo": () => (up ? Response.json({ name: "" }) : Response.json({ error: { message: "Too many requests.", code: "RATE_LIMITED" } }, { status: 429 })) });
+  const onDone = page();
+  await userEvent.click(screen.getAllByRole("button", { name: "Try the demo" })[0]);
+  const door = within(await screen.findByRole("dialog"));
+  expect(door.getByRole("alert").textContent).toBe("Too many requests.");
+  expect(onDone).not.toHaveBeenCalled();
+  up = true;
+  await userEvent.click(door.getByRole("button", { name: "Try the demo" }));
+  await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+});

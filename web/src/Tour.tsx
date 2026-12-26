@@ -76,8 +76,10 @@ const Title = ({ as: Tag, lines }: { as: "h1" | "h2"; lines: [string, string] })
   <Tag>{lines.map((l, i) => <span key={l}><i style={{ "--i": i } as CSSProperties}>{l}{i === 0 && " "}</i></span>)}</Tag>
 );
 
+type Props = { onEnter: (signUp: boolean) => void; onDemo: () => void; opening: boolean; paused: boolean };
+
 /** The first page: one dish on each screen, built from its own pieces, with what Genie does told beside it. */
-export function Tour({ onEnter, paused }: { onEnter: (signUp: boolean) => void; paused: boolean }) {
+export function Tour({ onEnter, onDemo, opening, paused }: Props) {
   const main = useRef<HTMLElement>(null), table = useRef<HTMLCanvasElement>(null), air = useRef<HTMLCanvasElement>(null);
   const cook = useRef<Kitchen>(null), at = useRef(0), held = useRef(paused);
   held.current = paused;
@@ -135,13 +137,19 @@ export function Tour({ onEnter, paused }: { onEnter: (signUp: boolean) => void; 
     };
   }, [goTo]);
 
+  const start = (
+    <div className="row start">
+      <button type="button" className="primary go" onClick={() => onEnter(true)}>Start ordering</button>
+      <button type="button" className="look" disabled={opening} onClick={onDemo}>{opening ? "Opening…" : "Try the demo"}</button>
+    </div>
+  );
   const scene = (k: number, name: string, lines: [string, string], text: string, sample: ReactNode) => (
     <section aria-label={TABS[k]} className={plainly() ? "on" : undefined}>
       <div className="copy">
         <Title as={k ? "h2" : "h1"} lines={lines} />
         <p className="desc">{text}</p>
         <div className="talk">{runs[k] > 0 && <div key={runs[k]}>{sample}</div>}</div>
-        <button type="button" className="primary go" onClick={() => onEnter(true)}>Start ordering</button>
+        {start}
       </div>
       <p className="sr">{name}</p>
       <button type="button" className="chev" aria-label="Next" onClick={() => goTo(k + 1)}><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M2 2l15 15L32 2" /></svg></button>
@@ -181,7 +189,7 @@ export function Tour({ onEnter, paused }: { onEnter: (signUp: boolean) => void; 
         <section aria-label="Menu" className={"menu" + (plainly() ? " on" : "")}>
           <Title as="h2" lines={["3,000 dishes,", "one conversation"]} />
           <p className="desc">From 120 restaurants in six cities.</p>
-          <button type="button" className="primary go" onClick={() => onEnter(true)}>Start ordering</button>
+          {start}
           <div className="river">
             {rows.map((row, r) => (
               <div key={r} className="stream">
