@@ -34,7 +34,7 @@ _SIGNS = [(sign, re.compile(rf"(?<![\w@#])(?:{rx})(?![\w@#])")) for sign, rx in 
     ("DROP", r"(?:please )?(?:don'?t|do not|dont|no longer|not) (?:need|want|feel like|require)|nahi chahiye|(?:hata|nikal|cancel|remove|delete|hatwa) (?:hi )?(?:do|de|dena|dijiye|dijiyega|dijie|kar do|kar dena|kar dijiye|lo)|hatao|hatana|nikalo|nikaal do|remov(?:e|ing)|delet(?:e|ing)|drop(?:ping)?|ditch|scrap|skip|scratch|lose|cancel|without|get(?:ting)? rid of|take (?:out|off|away)|taken? out|leave out|minus|ditching"),
     ("OUT", r"(?:out|off|away)(?: of (?:the |my )?(?:cart|order|basket))?|any ?more|any longer|no more|ab"),
     ("KEEP", r"(?:keep|keeping|leave|leaving|rakhna|rakho|rakh(?: (?:do|dena|dijiye|lo|de))?|rakhiy\w*|rehne (?:do|de|dena|dijiye)|stays?|remains?|hold on to|stick with)(?: just| only)?"),
-    ("ASIS", r"(?:just )?(?:as (?:it )?is|as they are|as it was|the same as (?:before|it is)|unchanged|untouched|alone|waisa hi|waise hi|vaisa hi|jaisa hai|same rakhna|same rehne do)"),
+    ("ASIS", r"(?:just |exactly |precisely )?(?:as (?:it )?is|as they are|as it was|the same as (?:before|it is)|unchanged|untouched|alone|waisa hi|waise hi|vaisa hi|jaisa hai|same rakhna|same rehne do)"),
     ("ONLY", r"only|just|sirf|bas|solely|nothing but"),
     ("TOTAL", r"(?:in total|total|altogether|overall|kul|make (?:it|that|them|this)|make|set|change (?:it|that)? ?to|change|update|adjust|bump(?: up)?|bump(?: it)?(?: up)? to|increase(?: it)? to|to be|total mein)"),
     ("LESS", r"(?:less|fewer|kam)(?: kar (?:do|dena|dijiye)| karo)?|reduced?(?: (?:it|that|this))? by|(?:cut|reduce) (?:it )?(?:down )?by"),
@@ -214,8 +214,40 @@ def _by_their_name(text: str, items: list[dict]) -> str | None:
     return out if out != t else None
 
 
+_N = r"(\d+|one|two|three|four|five|six|ek|do|teen|char)"
+_OUT_WITH = r"(?:(?:remove|delete|clear|cancel|drop|empty|get rid of|take out|lose|scrap|ditch|throw out|hata do|hatao) )?"
+_AT = r"@(\d+)"
+_ONE_EDIT = [(what, re.compile(rx)) for what, rx in [
+    ("only", rf"{_OUT_WITH}(?:everything|all|all of it|anything|sab|sab kuch)(?: else)? (?:except|but|apart from|other than|besides|bar)(?: for)? {_AT}(?: (?:and|aur) {_AT})?(?: (?:can|should|must|has to|needs to))?(?: (?:go|goes|out|be removed|hata do|hatao))?"),
+    ("only", rf"{_AT}(?: (?:and|aur) {_AT})? (?:ke alawa|ke siva\w*|chhod ke|chhodkar|chod ke|chhod kar) (?:baaki )?(?:sab|sab kuch|sabhi|baaki)(?: (?:hata|nikal|cancel|remove|delete)\w*)(?: (?:do|de|dena|dijiye|kar do))?"),
+    ("none", rf"(?:no|not) (?:more )?{_AT}|{_AT} mat (?:bhej\w*|de\w*|do|la\w*|daal\w*|dal\w*|rakh\w*|chahiye)(?: do| dena)?|(?:i |i've |i have |ive )?(?:changed|changing) mind (?:about|on) {_AT}|{_AT} (?:rehne (?:do|de|dijiye)|jaane do|out|ki (?:koi )?zaroo?rat nahi(?: hai)?)|(?:there'?s |there is )?no (?:more )?need (?:for|of) {_AT}(?: any ?more| now)?|(?:don'?t|do not|won'?t) (?:be )?need(?:ing)? {_AT}(?: any ?more| now)?"),
+    ("less", rf"(?:reduce|decrease|lower|cut|drop|bring)(?: down)? {_AT}(?: down)? by {_N}"),
+    ("more", rf"(?:increase|raise|bump|up)(?: up)? {_AT}(?: up)? by {_N}"),
+    ("make", rf"(?:just |only |make it |i want |i need )*{_N} {_AT} (?:instead|not {_N})|{_AT} (?:should|must|has to|have to|needs? to|ought to) be (?:just |only )?{_N}|{_N} {_AT} (?:is|are|will be|would be|hi) (?:enough|plenty|fine|all i need|kaafi|kafi)(?: hai)?"),
+]]
+
+
+def _one_edit(text: str, items: list[dict]) -> Change | None:
+    """One edit and nothing else, in the shapes that sign by sign mean the opposite: "everything except the idli", "reduce idli by one", "idli rehne do"."""
+    t = re.sub(r"\b(?:please|plz|actually|ok|okay|wait|hey|bhai|yaar|bro|thanks|thank you|the|my|can you|could you|quantity of|number of|kindly|just now|from (?:the |my )?(?:cart|order))\b", " ", _kinds(mark(normalize(text), items), items))
+    t = re.sub(r"\s+", " ", re.sub(r"[,.!;–—]", " ", t)).strip()
+    now = {i["dish_id"]: i["quantity"] for i in items}
+    for what, rx in _ONE_EDIT:
+        if rx.fullmatch(t):
+            here = [items[int(n)]["dish_id"] for n in re.findall(_AT, t)]
+            if what == "only":
+                return Change(counts={k: n if k in here else 0 for k, n in now.items()})
+            said = [number_of(w) for w in re.findall(rf"(?<!@)\b{_N}\b", t)]
+            to = 0 if what == "none" else said[0] if what == "make" else now[here[0]] + (said[0] if what == "more" else -said[0])
+            return Change(counts=now | {here[0]: to}) if to >= 0 else None
+    return None
+
+
 def change(text: str, items: list[dict]) -> Change | None:
     """What a message does to a cart, if all of it is understood."""
+    text = re.sub(r"(?i)^((?:actually|wait|no|oh|hey|ok)[ ,]+)*(?:scratch|strike|forget) that[ ,.;–—-]+(?=\w+ \w)", "", text.strip())  # "scratch that, cancel the veg one"
+    if items and (found := _one_edit(text, items)):
+        return found
     if found := _change(text, items):
         return found
     theirs = _by_their_name(text, items) if items else None
@@ -232,7 +264,7 @@ def _change(text: str, items: list[dict]) -> Change | None:
     t = re.sub(r"[ ,]*\b\d+ (?:ki|ke) (?:jagah|badle|bajaye)(?= *(?:[.,!]|$))", " total", t)  # "4 kar de, 2 ki jagah"
     t = re.sub(r"\b(?:instead of|rather than|not) (?:the )?(?:just |only )?(?:\d+|one|two|three|four|five)\b(?! [@#a-z])", " total ", t)
     t = re.sub(r"(^|[,.] |\b(?:bhai|haan|yaar|ok|okay|please) )do aur\b", r"\g<1>2 more", t)  # "do aur rogan josh add kar do"
-    t = re.sub(r"\b(?:and |but )?(?:still |keep )(?:just |only )?the (?:one|1|two|2|three|3) (?=[a-z@])", ", keep the ", t)  # "still just the one idli sambar"
+    t = re.sub(r"\b(?:and |but )?(?:just |only )?(?:still |keep )(?:just |only )?the (?:one|1|two|2|three|3) (?=[a-z@])", ", keep the ", t)  # "still just the one idli sambar"
     number = r"(\d+|one|two|three|four|five|six|ek|do|teen|char)"
     t = re.sub(rf"\b(?:reduce|cut|lower|bring|drop|increase|raise|bump|change|set|make) (?:down |up )?(?:the )?(?:quantity|number|count|amount) (?:of|for) (?:the |my )?([a-z ]+?) (?:down |up )?to {number}\b", r"make \1 \2 total", t)
     t = re.sub(rf"\b(?:reduce|cut|lower|bring|raise|increase|change) (?:the |my )?([a-z ]+?) (?:down |up )?to {number}\b(?! [a-z]+ (?:dosa|biryani|rice|curry|naan))", r"make \1 \2 total", t)
@@ -298,7 +330,9 @@ def _change(text: str, items: list[dict]) -> Change | None:
                 then[i] = 0 if n is None or n >= now[i] else now[i] - n
             verb, did = "DROP", True
         elif has & {"KEEP", "ASIS"}:
-            if n and len(here) == 1 and only | ("ONLY" in has):
+            if n and len(here) == 1 and n == now[here[0]]:
+                n = None  # "just keep the two rava upma", of the two there are
+            elif n and len(here) == 1 and only | ("ONLY" in has):
                 now[here[0]] = then[here[0]] = n  # "only 2 of the fried rice, and the rest out"
                 n, did = None, True
             if new or n and not (len(here) == 1 and n == now[here[0]]) or not here or has & {"MORE", "LESS", "TOTAL", "ADD"}:
@@ -460,9 +494,14 @@ def _second_go(t: str) -> str:
 _MEANT = re.compile(r"(#\S+)[ .,;–—-]*\b(?:i mean|i meant)\b[ ,]*([a-z]+(?: [a-z]+)??)(?= (?:and|aur|plus|please)\b| *[.,!]| *$)")
 
 
+_MEATY = "(?:chicken|mutton|egg|fish|prawn|crab|keema)"
+
+
 def opening(text: str) -> str | None:
     """"Need 2 aloo paratha 2 rogan josh fast" -> "2 aloo paratha and 2 rogan josh". Only dishes that are sold, and every word accounted for."""
     t = _MEANT.sub(lambda m: m[1] if {*map(meant, m[2].split())} - {"the", "a"} <= {*map(meant, m[1][1:].split("_"))} else m[0], mark(_ASIDE.sub(" ", _second_go(mark(normalize(text), []))), []))
+    if "#" not in t and _OTHERS_VEG.search(t):  # "one chicken biryani for me": no menu calls it just that
+        t = re.sub(rf"\b({_MEATY}) (biryani|curry|masala|fry|rice|roll|noodles?|tikka)\b", r"#\1_\2", t)
     if t.count("#") < 1 or len(t.split()) > 60:
         return None
     t = re.sub(r"(^|[,.] |\b(?:bhai|haan|yaar|ok|okay|please) )do aur (?=#)", r"\g<1>2 also ", t)
@@ -527,7 +566,7 @@ def _for_two(t: str) -> str | None:
         return None
     if re.search(r"\b(?:allerg\w*|jain|vegan|under|below|within|without|both of us|we are|we're|i am (?:a )?(?:pure )?veg\w*|i'm (?:a )?(?:pure )?veg\w*|instead|or|(?:[2-9]|two|three|four) )\b", t):
         return None
-    meat = [n for n in names if dish_kind(n) == "nonveg"]
+    meat = [n for n in names if dish_kind(n) in ("nonveg", "egg") or re.match(_MEATY, n)]
     if len(meat) != 1:
         return None
     if len(names) == 2:
@@ -545,7 +584,7 @@ _EATS_VEG, _EATS_MEAT = {"veg", "vegetarian", "vegetarians", "veggie", "shakahar
 def veg_and_meat(text: str) -> tuple[int, int] | None:
     """"4 biryani, 2 veg and the other 2 chicken": how many of each. The number of a kind stands before it, or is what is left of all."""
     t = re.sub(r"\bnon[ -]?veg\w*", "nonveg", normalize(text))
-    t = re.sub(r"\b(?:one|1) (?:plate )?each[ ,]+(?=(?:\d|two|three|four|five) )", "", t)  # "for four, one plate each, two veg and two meat"
+    t = re.sub(r"\b(?:one|1) (?:plate )?each[ ,.;]+(?=(?:\d|two|three|four|five) )", "", t)  # "for four, one plate each, two veg and two meat"
     t = re.sub(r"\b(biryanis?|fried rice) for (?:two|2)(?: people)?[ ,]+(?:one|1) (?:plate )?each[ ,]+(?:of )?(?=(?:veg|nonveg|meat|chicken|mutton) (?:and|aur|&) )", r"one \1 each ", t)
     if m := re.fullmatch(r"(?:\w+ ){0,4}?(1|one|ek|2|two|do|3|three|teen) (?:plates? (?:of )?)?(?:biryanis?|fried rice) (?:each|of each|har ek)[ ,:-]*(?:of |for )?(?:veg|nonveg|meat|chicken|mutton) (?:and|aur|&) (?:veg|nonveg|meat|chicken|mutton)(?: please| ones?)?[ .!]*", t):
         kinds = {("veg" if w == "veg" else "meat") for w in re.findall(r"\b(?:veg|nonveg|meat|chicken|mutton)\b", t)}  # "one biryani each, veg and meat"

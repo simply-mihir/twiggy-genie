@@ -97,7 +97,7 @@ class RulePlanner:
         if kind == "swap" and not items and u.FASTER.search(t) and not msg.words and (r := await self.act("track_order", {})).ok:
             return self._whereabouts(r.data)  # "it's taking too long"
         if items and (wish := u.bare_wish(msg.text)):
-            return await self._recheck(replace(msg, words=[]), veg=True) if wish == "veg" else await self._swap(replace(msg, text=wish, words=[]))
+            return await self.recheck(replace(msg, words=[]), veg=True) if wish == "veg" else await self._swap(replace(msg, text=wish, words=[]))
         if items:
             if kind == "order" and any(map(u.is_food_word, msg.words)) and self._line(msg.without, only_named=True):
                 kind = "swap"  # "naan nahi, roti chahiye"
@@ -105,8 +105,9 @@ class RulePlanner:
                 return await self._keep_only(msg)
             if kind == "swap":
                 return await self._swap(msg)
-            if kind == "order" and (msg.allergens or msg.diet) and not msg.words:
-                return await self._recheck(msg)
+            named = [w for w in [*msg.words, *msg.without] if u.is_food_word(w) and w != "meat"]
+            if msg.allergens and kind == "order" and not named or msg.diet and kind in ("order", "remove") and not named:  # "prawns make my throat swell": a word left over changes nothing
+                return await self.recheck(msg)
             if kind == "remove" and (u.REMOVE.search(t) or self._line(msg.without, only_named=True)):
                 return await self._remove(msg)
             if kind == "quantity" and (not any(map(u.is_food_word, msg.words)) or self._line(msg.words, only_named=True)):
@@ -432,7 +433,7 @@ class RulePlanner:
             await self.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
         return self.say("removed", what=", ".join(i["name"] for i in out)) if out else self._describe_cart()
 
-    async def _recheck(self, msg: Message, veg: bool = False) -> str:
+    async def recheck(self, msg: Message, veg: bool = False) -> str:
         """"Yes, but no nuts" with food in the cart is about that food, not a wish for one more dish."""
         lines = list(self.cart["items"])
         menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True} | ({"diet": "veg"} if veg else {}))

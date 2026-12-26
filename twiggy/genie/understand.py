@@ -110,7 +110,7 @@ def is_no(text: str) -> bool:
         return False
     if wants_both(text) or re.search(r"\d", t) and EDIT_QTY.search(t):  # "wait, 3"
         return False
-    if CLEAR.search(t):  # "never mind, clear it" asks for more than no order
+    if clears(t):  # "never mind, clear it" asks for more than no order
         return False
     msg = read(text)
     if _CALL_OFF.search(t) and len(t.split()) <= 10:  # "no don't order right now", "mood change ho gaya"
@@ -722,6 +722,85 @@ def without_unsold_meat(text: str) -> str:
     return _UNSOLD_MEAT.sub(" ", text.replace("’", "'")).strip(" ,.") if re.search(r"(?i)\b(?:beef|pork|bacon|ham)\b", text) else text
 
 
+_ILL_FROM = re.compile(r"\ballerg|\bintoleran|\b(?:rash|hives|react\w*|reaction|sick|swell\w*|kill|hospital|er|doctor|epipen|anaphyla\w*|tabiyat|bimaar|can'?t|cannot|can not|free|avoid|no|nothing|without|nahi|mat)\b")
+_TO_ORDER = r"(?:(?:hey|hi|hello|please|can|could|may|i|we|you|get|have|order|want|need|send|give|me|us|would|like|to|i'd|i'll|take|a|bhai|yaar|mujhe|ek|ok|okay|so|just|also|bring|add) )*"
+
+
+_MEATS = r"(?:meats?|non[ -]?veg|maans?|gosht|flesh|chicken|mutton|beef|pork|lamb|fish|machh?li|eggs?|anda|ande|seafood|prawns?)"
+_ANY_MEAT = r"(?:meats?|non[ -]?veg|maans?|gosht|flesh)"
+_MORE_AND = rf"(?:{_MEATS}(?: ?, ?| (?:and|or|nor|aur|ya) ))*"
+_AND_MORE = rf"(?:(?: ?, ?| )(?:(?:and|or|nor|aur|ya|no) )?{_MEATS})*"
+_FISH_IS_FINE = r"(?:(?: ?, ?| )(?:but|only|just|except|though|still)(?: (?:i|we|do|eat|have|only|just|for))* (?:fish|seafood)(?: (?:is|are))?(?: (?:ok|okay|fine|allowed|chalega|chalta|works))?)"
+_DIET_SAID = [
+    (re.compile(rf"\b(?:i'?m |i am )?(?:a )?pesc[aeo]tarian\b|\b(?:(?:i|we|he|she|they) )?(?:can'?t|cannot|don'?t|do not|doesn'?t|does not|never|won'?t) (?:eat|have|touch|take) (?:any )?{_ANY_MEAT}{_FISH_IS_FINE}"), "no meat, fish"),
+    (re.compile(rf"\b(?:can'?t|cannot|don'?t|do not|won'?t) (?:eat|have|touch|take) (?:any )?({_ANY_MEAT}) today\b"), r"no \1 today"),
+    (re.compile(rf"\bnot (?:a |an |much of a |really a )?{_ANY_MEAT}[ -]eaters?\b"), "vegetarian"),
+    (re.compile(rf"\b(?:i'?m |i am |we are |we're )?(?:a |an )?(?:big |proper |total |hardcore |pure )?(?<!not )(?<!not a )({_ANY_MEAT})[ -]?(?:eater|lover)s?\b(?: here)?"), "non veg"),
+    (re.compile(rf"\b(?:i|we) (?:only |do |love to )?eat {_ANY_MEAT} ?[,.;]* ?(?:and )?(?:so )?no(?:thing)? veg(?:etarian)?\b|\bno(?:thing)? veg(?:etarian)? ?[,.;]* ?(?:i|we) eat {_ANY_MEAT}\b"), "non veg"),
+    (re.compile(r"\b(?:no|nothing (?:with|from)|without|avoid|don'?t (?:eat|have|take)|can'?t (?:eat|have|take)) (?:any )?animal(?:[ -]based)? (?:products?|stuff|ingredients?|foods?|items?)\b"), "vegan"),
+    (re.compile(r"\b(we are|we're|family of|all) jains\b"), r"\1 jain"),
+    (re.compile(r"\b(?:no|without|avoid|don'?t (?:eat|have|take)|can'?t (?:eat|have|take)) (?:any )?root (?:vegetables?|veggies|veg)\b"), "jain"),
+    # "can't eat meat, fish or eggs": the list belongs to the "can't"; read on its own, its end was a wish for fish
+    (re.compile(rf"\b(?:can'?t|cannot|can not|won'?t|not allowed to|not supposed to) (?:eat|have|touch|take|consume) (?:any )?{_MORE_AND}{_ANY_MEAT}{_AND_MORE}\b(?! (?:today|biryani|curry|on)\b)"), "i don't eat meat"),
+    (re.compile(rf"\b((?:don'?t|do not|doesn'?t|does not|never) (?:eat|have|touch|take|consume) (?:any )?){_MORE_AND}({_ANY_MEAT}){_AND_MORE}\b(?! (?:biryani|curry)\b)"), r"\1\2"),
+    (re.compile(rf"\b{_MORE_AND}{_ANY_MEAT}{_AND_MORE}(?: \w+)? nahi (?:kha(?:t[aie]|at[aie])|le(?:t[aie]))(?: (?:hoon|hun|hu|hain|hai|h))?\b"), "vegetarian"),
+    (re.compile(rf"\b(?:religion|faith|beliefs?|family|parents|culture) (?:doesn'?t|don'?t|does not|do not|won'?t|forbids?|prohibits?|bans?)(?: (?:allow|permit|let (?:me|us) (?:eat|have)|eat))? {_ANY_MEAT}{_AND_MORE}\b"), "vegetarian"),
+    (re.compile(rf"\bnothing (?:with|that has|containing) (?:any )?({_ANY_MEAT})\b"), r"no \1"),
+]
+
+
+def _diet_said(t: str) -> str:
+    """The long ways of saying what somebody is, as the one word for it."""
+    for rx, said in _DIET_SAID:
+        t = rx.sub(said, t)
+    return t
+
+
+_ALLERGENS_TYPED = "|".join(sorted((re.escape(w.replace("_", " ")) + "s?" for w in ALLERGEN_ALIASES), key=len, reverse=True))
+_JOINED = re.compile(rf"\b(?:both )?({_ALLERGENS_TYPED}) ?(?:,|;|&|\+|/|\b(?:and|aur|plus|as well as|along with|n|or|ya)\b)[ ,&]*(?:(?:also|too|and|even|plus) )*(?=(?:{_ALLERGENS_TYPED})\b(?! (?:fry|biryani|curry|chikki|masala|rice|custard|butter|fried|paneer|naan|roti|dish|bhurji|tikka)))")
+
+
+def _listed(t: str) -> str:
+    """"Allergies: egg, soy", "dairy + egg allergy", "i can't have egg plus soy": both of them."""
+    if _ILL_FROM.search(t):
+        t = re.sub(rf"\bboth (?=(?:{_ALLERGENS_TYPED})\b)", "", _JOINED.sub(r"\1 and ", t))
+    if "allerg" not in t:
+        return t
+    t = re.sub(r"\ballerg(?:y|ies|ic|ens?)\b(?: (?:to|is|are|list))? ?[:=–—-]+ ?", "allergic to ", t)
+    return re.sub(r"(?<=[a-z]) ?[+&/|] ?(?=[a-z])", " and ", t)
+
+
+def _dish_apart(t: str) -> str:
+    """"One prawn curry and i get hives from peanuts": what they order becomes a sentence of its own. Nobody orders two of what they react to.
+    Only where the part with the dish is an order and nothing else: "i had one prawn curry and got hives" stays as it is."""
+    if not _ILL_FROM.search(t):
+        return t
+    for name in dict.fromkeys(n.replace("_", " ") for n in re.findall(r"#(\S+)", whole.mark(t, []))):
+        part = rf"{_TO_ORDER}(?:\d+|a|an|one|two|three|four|five|six|ek|do|teen|char) {re.escape(name)}(?: (?:please|chahiye|dena|dijiye|bhej do|de do))*"
+        t = re.sub(rf"^({part}) ?(?:,|;|–|—|-|\b(?:and|aur|but|lekin|par|with)\b)+ ?(?:and |but |aur |lekin )?", r"\1. ", t)
+        t = re.sub(rf" ?(?:,|;|–|—|\b(?:and|aur|but|lekin|so)\b)+ ?(?:and |but |so )?(?={part} ?[.!?]*$)", ". ", t)
+    return t
+
+
+_ABOUT_HEALTH = re.compile(r"\ballerg|\bintoleran|\b(?:can'?t|cannot|can not|couldn'?t|not allowed to|not supposed to|mustn'?t|should ?n[o']t) (?:\w+ )?(?:eat|have|take|digest|handle|tolerate|touch|do|consume)\b|\bavoid|\bnever (?:eat|have|touch)\b|\bnahi kha")
+
+
+_NAMED_LIKE_ONE = re.compile(r"\b(?:paneer|egg|fish|prawn|crab|butter|cheese|peanut|kaju|soy|milk|dahi) (?:(?:butter|chilli|chili|fried) )?(?:tikka|curry|biryani|fry|masala|rice|naan|rolls?|sandwich|burger|soup|pakor[ai]|pakod[ai]|salad|bhurji|chicken|paratha|dosa|pizza|chaat|sh?akes?|katli)\b")
+
+
+def _dishes_set_aside(t: str) -> tuple[str, list[str]]:
+    """"Take out the crab masala" is about that dish. It once kept every shellfish dish out of the rest of the chat.
+    A dish named in full is no ingredient, unless the message is about what they cannot eat."""
+    if _HARM.search(t) or _ABOUT_HEALTH.search(t):
+        return t, []
+    names = sorted({n.replace("_", " ") for n in re.findall(r"#(\S+)", whole.mark(t, [])) if "_" in n} | {m[0] for m in _NAMED_LIKE_ONE.finditer(t)}, key=len, reverse=True)
+    kept = []
+    for name in names:
+        if any(_allergen(w, typos=False) for w in name.split()) and (m := re.search(rf"\b{re.escape(name)}s?\b", t)):
+            t, kept = t.replace(m[0], f"qq{len(kept)}qq"), [*kept, m[0]]
+    return t, kept
+
+
 def _dish_then_allergy(t: str) -> str:
     """"One prawn curry, egg allergy": a dish with its number, then the allergy. Not an allergy to prawns and egg."""
     if "allerg" in t and (m := re.fullmatch(r"((?:[a-z']+ ){0,4}(?:\d+|one|two|three|four|five|ek|do|teen|char) #\S+)[ ,]+([a-z]+(?: nuts?)?) allerg(?:y|ic)[ .!]*", whole.mark(t, []))):
@@ -734,7 +813,7 @@ def _dish_then_allergy(t: str) -> str:
 
 def read(text: str) -> Message:
     msg = Message(text=text)
-    rest = _MILD_ALLERGY.sub(" ", _allergic_to_that(_dish_then_allergy(normalize(text))))  # this is about the allergy, not about the food
+    rest = _MILD_ALLERGY.sub(" ", _allergic_to_that(_dish_apart(_dish_then_allergy(_listed(_diet_said(normalize(text)))))))  # this is about the allergy, not about the food
     if creamy := _TOO_RICH.search(rest):  # a taste. "No cream" is another matter
         rest = _cut(rest, creamy)
     if oily := _TOO_OILY.search(rest):
@@ -791,6 +870,7 @@ def read(text: str) -> Message:
 
     found: set[str] = set()
     unlabelled: list[str] = []
+    rest, dishes = _dishes_set_aside(rest)
     if _CELIAC.search(rest):
         found.add("gluten")
         rest = _CELIAC.sub(" . ", rest)
@@ -838,6 +918,8 @@ def read(text: str) -> Message:
     msg.allergens, msg.unlabelled = sorted(found), list(dict.fromkeys(unlabelled))
     msg.maybe = [a for a in msg.maybe if a not in found]
 
+    for n, dish in enumerate(dishes):
+        rest = rest.replace(f"qq{n}qq", dish)
     # "maans machli nahi khaate" has lost its fish to the allergies by now, so the whole message counts as well.
     if re.search(r"\bveg(?:etarian)?\b|\bno (?:meat|non[ -]?veg)\b|\bbut no(?:t)? (?:meat|chicken)\b", rest) and (m := _EGGS_TOO.search(rest)):
         rest = _cut(rest, m) + " eggetarian"
@@ -1073,8 +1155,16 @@ TRACK = re.compile(r"\b((?:i )?ordered (?:it |this |food )?(?:an?|\d+|half an?|o
                    r"kab (?:tak )?(?:aa?yega|aa?yegi|milega|pahunch\w*)|kaha?n? (?:tak )?(?:pahunch\w*|hai)|pahuncha|(?:nahi|not) (?:aaya|arrived|come|reached)|running late|track|where(?:'s| is|'s| are)? (?:order|food|delivery)\b|where (?:my|the|our|your) (?:order|food|delivery|rider) (?:is|has|are|might)\b|(?:any )?(?:update|news) (?:on|about|of) (?:my |the |our )?(?:order|food|delivery)\b|where('?s| is) (my|the|it(?! (?:made|from|cooked|prepared))|our)|kab (?:tak )?(?:aayega|aaega|pahunchega)|order status|order (?:where|kidhar|kahan)|status of|kahan|kaha hai|how long|when will|arriv(e|ing) when)\b")
 VIEW = re.compile(r"\b(?:what (?:have|did|do) i (?:got|get|have|order\w*|add\w*|pick\w*)|what'?s (?:my|the) (?:total|bill|order)|what is (?:my|the) (?:total|bill|order)|how much (?:is|does|will|do i|so far)|(?:kitna|kitne) (?:hua|huya|hoga|paisa|bana)|"
                   r"(?:view|show|see|check|dekh\w*|dikha\w*) (?:me )?(?:my |the )?(?:order|bill|items|total|list)(?! (?:status|history))|(?:cart|basket) (?:mein|me) kya|(?:cart|basket)\b.{0,20}\b(?:dikha\w*|dekh\w*|check|batao|bata do)|(?:what|which|kya|kya kya)\b.{0,20}\b(?:in|inside) (?:my |the )?(?:cart|basket)|(?:cart|basket|order|bill|total) (?:dikhao|batao|bata do)|read (?:it |me |that )?back|recap|summar\w+|my (?:cart|basket) (?:please|now))\b|\b(view|show|see|what'?s in|whats in)\b.*\b(cart|basket)\b|^(?:cart|(?:the )?(?:total|bill)(?: (?:please|kitna|hua|kya hai))*)[ ?.!]*$")
-CLEAR = re.compile(r"\b(?:clear|empty) (?:it|that|this)(?: out)?\b(?! (?:up|with))|\b(?:cart|basket|bag|thaila) (?:ko )?(?:khali|saaf|clear|empty)\b|\b(clear|empty|reset|dump|wipe)\b.*\b(cart|basket|everything|all|it all|lot|whole)\b|\bstart (?:over|afresh|fresh|again|from scratch|from zero)\b|"
-                   r"\b(?:remove|delete|scrap|drop|throw|take|toss) (?:it |them )?(?:all|everything)\b|\b(?:sab|sabhi|sab kuch|poora|saara)(?: kuch)? (?:hata\w*|nikal\w*|saaf|clear|delete|cancel)\b|\b(?:cart|sab|sab kuch) (?:khali|saaf)\b|^(?:wipe|empty|clear) it\b")
+CLEAR = re.compile(r"\b(?:clear|empty) (?:it|that|this)(?: out)?\b(?! (?:up|with))|\bget rid of (?:all(?: of (?:it|them|this))?|everything|the lot)\b(?! (?:the|but|except))|\b(?:cart|basket|bag|thaila) (?:ko )?(?:khaa?li|saaf|clear|empty)\b|\b(clear|empty|reset|dump|wipe)\b.*\b(cart|basket|everything|all|it all|lot|whole)\b|\bstart (?:over|afresh|fresh|again|from scratch|from zero)\b|"
+                   r"\b(?:remove|delete|scrap|drop|throw|take|toss) (?:it |them )?(?:all|everything)\b|\b(?:sab|sabhi|sab kuch|poora|saara)(?: kuch)? (?:hata\w*|nikal\w*|saaf|clear|delete|cancel)\b|\b(?:cart|sab|sab kuch) (?:khaa?li|saaf)\b|^(?:wipe|empty|clear) it\b")
+# "Remove everything except the idli" once emptied the whole cart.
+_ALL_BUT = re.compile(r"\b(?:everything|all(?: of (?:it|them))?|sab|sab kuch)(?: else)? (?:except|but|apart from|other than|besides)\b|\b(?:ke alawa|ke siva\w*|chh?od ?(?:ke|kar)) (?:baaki )?(?:sab|baaki)")
+
+
+def clears(t: str) -> bool:
+    return bool(CLEAR.search(t) and not _ALL_BUT.search(t))
+
+
 USUAL = re.compile(r"\b(same again(?: as| like)? last time|my regular|the regular|pichl[iae] baar|pichhl[iae] baar|(?:repeat|same) (?:my |the |as )?(?:last|previous|old|order)|same thing (?:i had|as|again)|same (?:thing|order|dish|food|one)s? (?:that )?(?:i |we )(?:just |had |already |last )*(?:had|ordered|got|ate)|what i (?:had|ordered|got) (?:last|before|yesterday)|(?:last|previous) order (?:again|repeat)|hamesha wala|roz wala|(?:pehle|pichl[iae] baar|last time|kal|us din) (?:wala|wali|jo|mangwa\w*|manga\w*|liya|order)|jo (?:pehle|kal|last time)|usual|same as (last|before)|(?<!than )last time|reorder|order again|phir se|wahi)\b")
 CHECKOUT = re.compile(r"\b(?:bring|get|put|want) (?:it|that|them) back\b|\bundo (?:it|that)\b|\b(ready to (?:order|check ?out|pay|buy)|(?:let'?s |time to )?wrap (?:this|it) up|that'?s (?:all|it|everything)|that (?:is|will be) all|i'?m done|we'?re done|nothing else|bas (?:itna|yahi)(?: hi)?|order (?:kar (?:do|dijiye)|karo|laga do)|finali[sz]e|complete (?:my |the )?order|proceed(?: to pay\w*)?|checkout|check out|place (the |my )?order|confirm( the| my)? order)\b")
 ADDRESS = re.compile(r"\b(?:change|update|set|switch) (?:my |the )?(?:city|location|town)\b|\b(change|update|set|use|deliver to)\b.*\baddress\b|\b(?:address|pata) (?:badal\w*|change|update|galat|wrong)\b|\bdeliver (it )?to\b")
@@ -1127,6 +1217,7 @@ _CANCEL_ONLY_IF = re.compile(r"\b(?:if|unless|until|agar|warna|otherwise|or else
 def _plainly(t: str) -> bool:
     """Is this a request to cancel, and nothing else? "My friend cancelled", "cancel the coke" and "cancel it if it's late" are not."""
     t = re.sub(r"\b(this|that|last|latest) one\b", r"\1", t)
+    t = re.sub(r"(?<=[a-z]) (?:ab |mujhe |mereko )*nahi (?:chahiye|mangta)(?: (?:ab|hai|mujhe|yaar|bhai))*(?= *(?:$|[,.!]))", " ", t)  # "cancel kar do nahi chahiye ab"
     t = re.sub(r"\bwhat(?:ever)? i(?:'ve)? (?:just |had |have )*(?:ordered|placed|bought|asked for)\b", "order", t)
     t = re.sub(r"\bif (?:that'?s|it'?s|that is|it is) (?:alright|all right|ok|okay|fine|possible|not too late)\b|\bif (?:possible|you can|you could|i may)\b|\bi think(?: (?:it would|it'd|it's) be (?:better|best) to| i (?:would|will|'?d|need|want|should)\b)?", " ", t)
     if _CANCEL_ONLY_IF.search(t) or re.search(r"\?\s*\w", t) and re.search(r"\bcancel\w*\s*\?", t):
@@ -1147,7 +1238,7 @@ def cancelling(text: str, cart_empty: bool) -> str | None:
         return "keep"
     if _CANCEL_POLICY.search(t):
         return "policy"
-    if not cart_empty and any(is_food_word(w) for w in read(text).words):
+    if not cart_empty and (any(is_food_word(w) for w in read(text).words) or re.search(r"\bcancel (?:only |just )?(?:the |that |my )?(?:(?:non[ -]?)?veg\w*|first|second|third|last|other|spicy|cheaper|costlier|expensive) (?:one|dish|item|thing|wal[aei])\b", t)):
         return "item"
     if not _plainly(t):
         return "unsure"
@@ -1629,7 +1720,7 @@ def asks_a_doctor(text: str) -> bool:
 def shown_meat(text: str) -> bool:
     """"Non veg dikha do" asks for meat in general, no dish."""
     t = normalize(text)
-    return bool(re.search(r"\bnon[ -]?veg\w*\b|\bmeat\b", t)) and not re.search(r"\b(?:no|not|without|bina|nahi|mat|don'?t|never|avoid|free|less)\b", t)
+    return bool(re.search(r"\bnon[ -]?veg\w*\b|\bmeat\b", t)) and not re.search(r"\b(?:no|not|nothing|without|bina|nahi|mat|don'?t|doesn'?t|can'?t|cannot|won'?t|never|avoid|free|less|forbids?|prohibits?|bans?)\b", t)
 
 
 def asks_unlabelled(text: str, msg: Message) -> bool:
@@ -1932,7 +2023,7 @@ def kind(text: str, msg: Message | None = None) -> str:
     t, msg = normalize(text), msg or read(text)
     if KEEP_ONLY.search(t):
         return "keep"
-    if CLEAR.search(t):
+    if clears(t):
         return "clear"
     if forget_for(t):
         return "swap"

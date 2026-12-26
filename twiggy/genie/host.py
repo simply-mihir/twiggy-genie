@@ -568,6 +568,27 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
     return None
 
 
+async def _no_longer_fits(c: Ctx) -> bool:
+    """An allergy or a diet named with food in the cart: what does not fit comes out first, whatever else the message asks for, and whoever plans the reply.
+    "Make it two, I'm allergic to prawns" once made it two prawn curries, which could then not be ordered. True if that was all there was to do."""
+    turn, msg = c.turn, c.msg
+    if understand.is_question(c.text) or c.agreed:
+        return False
+    menu = await turn.act("get_menu", {"restaurant_id": turn.cart["restaurant_id"], "only_safe": True} | ({"diet": "veg"} if msg.diet in ("veg", "vegan") else {}))
+    safe = {d["id"] for d in menu.data["dishes"]} if menu.ok else None
+    if safe is None or not (clash := [i for i in turn.cart["items"] if i["dish_id"] not in safe]):
+        return False
+    here = {w for i in clash for w in map(understand.stem, re.findall(r"[a-z]+", i["name"].lower()))}
+    if not [w for w in msg.words if understand.is_food_word(w) and w != "meat" and w not in here]:
+        c.engine = "rules"
+        turn.say(await RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish).recheck(msg))
+        return True
+    for i in clash:
+        await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
+    turn.say(turn.phrase("took_out", what=", ".join(i["name"] for i in clash)))
+    return False
+
+
 async def route(_: State, runtime: Run) -> dict:
     """Ask, act or answer: decided by code, before any model is involved."""
     c = runtime.context
@@ -585,6 +606,9 @@ async def route(_: State, runtime: Run) -> dict:
             return {"next": END if empty else "preview"}
     if c.beyond and not text:
         return {"next": END if empty else "preview"}
+    if not empty and (msg.allergens or msg.diet) and await _no_longer_fits(c):
+        return {"next": "preview" if turn.cart["items"] else END}
+    empty = not turn.cart["items"]
     c.had_cart, c.before = not empty, list(turn.cart["items"])
     was_there = state.pop("taken_out", None)
     simple = c.planner != "llm" and not settings.llm_always  # code may answer by itself
@@ -725,7 +749,7 @@ async def route(_: State, runtime: Run) -> dict:
         return {"next": "address"}
     if c.over_limit and yes:
         return {"next": "raise_limit"}
-    if understand.CLEAR.search(low):
+    if understand.clears(low):
         return {"next": "clear"}
     if (what := understand.cancelling(text, empty)) and what != "item":
         return {"next": "cancel"}

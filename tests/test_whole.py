@@ -363,7 +363,7 @@ def test_naming_what_is_in_the_cart_does_not_double_it(text, again):
     assert [i["quantity"] for i in c.cart["items"]] == [again] and c.orders == []
 
 
-@pytest.mark.parametrize("text,allergens", [("mujhe 4 Peanut Chikki chahiye, lekin meri tree nuts allergy hai", ["tree_nut"]), ("peanut but also dairy allergy", ["dairy", "peanut"]), ("2 prawn curry and egg allergy", ["egg", "shellfish"])])
+@pytest.mark.parametrize("text,allergens", [("mujhe 4 Peanut Chikki chahiye, lekin meri tree nuts allergy hai", ["tree_nut"]), ("peanut but also dairy allergy", ["dairy", "peanut"]), ("2 prawn curry and egg allergy", ["egg"])])
 def test_the_dish_and_then_the_allergy(text, allergens):
     assert understand.read(text).allergens == allergens
 
@@ -409,3 +409,59 @@ def test_an_allergy_right_after_the_dish():
     assert got.allergens == ["gluten"] and "biryani" in got.words
     assert understand.read("prawn egg allergic").allergens == ["egg", "shellfish"]
     assert cover.opening("one chettinad chicken and a veg dish") == "one chettinad chicken for me and something veg for my wife"
+
+
+IDLI_AND_DOSA = [{"dish_id": "A", "name": "Idli Sambar (Large)", "quantity": 2}, {"dish_id": "B", "name": "Mysore Masala Dosa (Special)", "quantity": 1}]
+
+
+@pytest.mark.parametrize("text,idli,dosa", [
+    ("remove everything except the idli", 2, 0), ("everything but the mysore dosa can go", 0, 1), ("idli ke alawa sab hata do", 2, 0), ("reduce idli by one", 1, 1), ("decrease the idli by 1 please", 1, 1),
+    ("increase the idli by 2", 4, 1), ("idli rehne do", 0, 1), ("i changed my mind about the mysore dosa", 2, 0), ("no need for the idli", 0, 1), ("mysore dosa out", 2, 0), ("3 idli instead", 3, 1),
+    ("mysore dosa should be 3", 2, 3), ("just one idli not two please", 1, 1), ("one idli is enough", 1, 1), ("not the idli", 0, 1), ("mysore dosa mat bhejna", 2, 0),
+])
+def test_one_edit_that_reads_like_its_opposite(text, idli, dosa):
+    """Each of these once did the opposite: emptied the cart, added one more, or took out the other dish."""
+    assert whole.change(text, IDLI_AND_DOSA).counts == {"A": idli, "B": dosa}
+
+
+def test_all_but_one_does_not_clear_the_cart():
+    assert not understand.clears("remove everything except the idli") and understand.clears("remove everything") and understand.clears("cart khaali kar do") and understand.clears("get rid of all of it")
+
+
+@pytest.mark.parametrize("text,rest", [
+    ("one chettinad chicken for 9 pm", "one chettinad chicken"), ("one chettinad chicken tomorrow at 1", "one chettinad chicken"), ("2 masala dosa for tomorrow please", "2 masala dosa"),
+    ("Ordering one Chettinad Chicken, can you schedule the delivery for 9 pm instead of now?", "ordering one chettinad chicken"),
+])
+def test_a_time_beside_a_dish_is_answered_and_the_dish_is_kept(text, rest):
+    assert asides.beyond(text) == (["only_now"], rest)
+
+
+@pytest.mark.parametrize("text", ["guests are coming at 8 pm, biryani for 6", "party at 8 pm, 6 samosa", "is masala dosa available at 9 pm?", "i had masala dosa at 9 pm", "masala dosa for 2"])
+def test_a_time_that_is_not_for_the_order(text):
+    assert asides.beyond(text) == ([], text)
+
+
+def test_small_things_set_220_to_222_found():
+    assert understand.read("four sprouts chaat under fourteen hundred rupees").max_total == 1400
+    assert whole.veg_and_meat("biryani for 4, one plate each. 2 veg 2 meat") == (2, 2)
+    assert understand.cancelling("yse cancel kar do chahiye nahi ab", True) == "order"
+    assert normalize("I want three Chettinad Chicken pl-ease wait no plus wait no plus... please, three Chettinad Chicken").count("chettinad") == 1
+    assert normalize("2 masala dosa and 2 masala dosa").count("masala") == 2
+
+
+@pytest.mark.parametrize("text,dish", [
+    ("1 chicken biryani for me and any veg dish for my friend", "chicken biryani"), ("one egg biryani for me, my sister is vegetarian so pick something for her", "egg biryani"),
+    ("i want one Chettinad Chicken for me and something vegetarion for my flatmate, u choose pls", "chettinad chicken"),
+])
+def test_one_with_meat_and_one_without(text, dish):
+    assert whole.opening(text) == f"one {dish} for me and something veg for my wife"
+
+
+def test_small_things_set_230_to_232_found():
+    cart = [{"dish_id": "A", "name": "Sprouts Chaat (Regular)", "quantity": 2}, {"dish_id": "B", "name": "Millet Khichdi (Combo)", "quantity": 1}]
+    assert whole.change("I'd like 2 more Sprouts Chaat, but please keep the Millet Khichdi exactly as it is.", cart).counts == {"A": 4, "B": 1}
+    assert whole.change("actually just keep the two sprouts chaat remove the khichdi", cart).counts == {"A": 2, "B": 0}
+    assert whole.change("Actually, scratch that, cancel the khichdi.", cart).counts == {"A": 2, "B": 0}
+    assert understand.cancelling("cancel the veg one", False) == "item"
+    assert "hata" not in normalize("2 Sprouts Chaat do, par main tomato bilkul nahi kha sakta, please hata dena")
+    assert asides.beyond("could i order 2 Pav Bhaji? also can delivery be at 9 pm instead of now?") == (["only_now"], "could i order 2 pav bhaji")

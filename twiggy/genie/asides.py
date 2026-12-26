@@ -737,6 +737,9 @@ _BEYOND = [(key, re.compile(rf"\b(?:{rx})", re.I)) for key, rx in [
     ("no_wrap", r"(?:(?:please |also |can you |could you |would you |if you could ){0,4}(?:do|get|have|make|add|arrange|want|need|send|pack|with|and) )?(?:it |them |this |the order |some |the |a |as ){0,3}(?:gift[ -]?(?:wrap\w*|pack\w*)|wrap\w* (?:it |them |this )?(?:up )?(?:as a gift|nicely|for a gift|like a gift))\b(?: (?:for it|please|too|also|kar do|kar dena|karwa do|bhi|on it|it))*"),
     ("no_side_things", r"(?:(?:please |also |can you |could you |and |with |send |add |include |give me |get me |throw in |i need |need |put in ){0,4})?(?:(?:some|a few|few|extra|more|lots of|plenty of|zyada|thode|the|\d) ){1,3}(?:paper )?(?:napkins?|tissues?|cutlery|spoons?|forks?|sachets?|ketchup|straws?)\b(?: (?:bhi|too|also|please|bhej\w*|daal\w*|rakh\w*|do|dena|dijiye|with it|with that|in the bag|along))*"),
     ("no_cab", r"(?:(?:please |also |can you |could you |and |i need |need |book |get |call |arrange ){0,4})(?:me )?(?:a |an |the )?(?:cab|taxi|uber|ola|auto|ride)\b(?: (?:for|at|by|to|around)? ?(?:me|\d{1,2}(?::\d\d)?(?: ?(?:am|pm|baje))?|tonight|home))*(?: (?:book|bula|mangwa|bhi|kar) ?(?:do|dena|de|lo)?)*"),
+    ("only_now", r"(?:(?:and|but|also|please) )*(?:can|could|will|would|may) (?:the |my )?(?:delivery|order|food|it|that|this) (?:be|come|arrive|reach|get here|be delivered|be sent)(?: here| delivered)?(?: (?:at|for|around))? \d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)\b(?: (?:tonight|today|tomorrow|instead(?: of (?:right )?now)?|not (?:right )?now|please))*"),
+    # "can you schedule the delivery for 9 pm instead of now?", said beside a dish
+    ("only_now", r"(?:(?:and|but|also|please|can you|could you|will you|would you|can i|i'd like to|i want to) )*(?:schedule|set|book|time|plan) (?:the |my |an? |this |it |that |them )?(?:order |delivery |drop-?off )?(?:to (?:arrive|come|be delivered) )?(?:for|at|around|by|to) (?:tomorrow |tonight )?(?:at )?\d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)\b(?: (?:tonight|today|tomorrow|instead(?: of (?:right )?now)?|not (?:right )?now|please))*"),
     ("only_now", r"(?:(?:and |but |make (?:that|it) |have (?:it|them) |please |i want |can you |could you ){0,3})(?<!schedule a )(?<!schedule my )(?<!schedule the )(?:deliver\w*|send|sent|bring|delivery|bhej\w*)(?: (?:it|that|them|this|karna|do|dena))?(?: scheduled| set)?(?: (?:for|at|around|after|exactly))+ \d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)\b(?: (?:tonight|today|instead(?: of (?:right )?now)?|not (?:right )?now|please|tak))*|\d{1,2} ?(?:pm|am|baje) (?:ko |tak |pe )?(?:bhej\w*|deliver\w*|chahiye)(?: (?:do|dena|dijiye|karna|abhi nahi))*"),
     ("only_now", r"[a-z ]{2,30}? (?:tomorrow|kal)(?= (?:and|aur)\b.{1,40}\b(?:now|abhi)\b)|(?<=now )(?:and|aur) [a-z ]{2,30} (?:tomorrow|kal)\b|(?:the )?(?:(?:half|one|some|\d|a few) (?:right )?now(?: and|,)? (?:the )?)?(?:half|rest|other(?: half| one)?|remaining|one|\d) (?:later|at \d{1,2}(?::\d\d)?(?: ?(?:am|pm))?(?! (?:rs|rupees))|after \d+ (?:hours?|hrs?)|tomorrow|tonight at \d+)\b"),
     ("no_reminder", rf"(?:remind (?:me|us)(?! (?:what|which|how|of|again))|set (?:a |an |me a )?(?:reminder|alarm)|(?:mujhe )?yaad (?:dila|kara)\w*)\b{_REST}"),
@@ -759,9 +762,17 @@ def _side_word(word: str) -> str:
     return next((w for w in get_close_matches(word, _SIDE_WORDS, 1, 0.82) if w[0] == word[0]), word)
 
 
+_DISH_THEN_TIME = re.compile(r" (?:please )?(?:(?:for|at|around) \d{1,2}(?::\d\d)? ?(?:am|pm|baje|o'?clock)(?: (?:tonight|today|tomorrow|instead(?: of (?:right )?now)?))*|(?:for )?tomorrow(?: (?:morning|afternoon|evening|night))?(?: (?:at|around) \d{1,2}(?::\d\d)?(?: ?(?:am|pm|baje|o'?clock))?)?)(?: please)?(?= *(?:$|[,.;!?]))")
+_NOT_THE_ORDER = re.compile(r"\b(?:open\w*|clos\w*|available|had|ate|ordered|was|were|coming|come|party|match|meeting|did|yesterday|kal|half|now|later)\b")
+
+
 def beyond(text: str) -> tuple[list[str], str]:
     """"One dosa, and remind me to order dinner at 8": what cannot be done, and the rest of the message."""
     rest, keys = re.sub(r"[a-z]{6,}", lambda m: _side_word(m[0]), normalize(text)), []
+    if m := _DISH_THEN_TIME.search(rest):  # "one chettinad chicken for 9 pm" was ordered for now, without a word about nine
+        before = re.split(r"[,.;!?]", rest[:m.start()])[-1]
+        if "#" in whole.mark(before, []) and not _NOT_THE_ORDER.search(before):
+            rest, keys = (rest[:m.start()] + rest[m.end():]).strip(), ["only_now"]
     for key, rx in _BEYOND:
         rest, n = rx.subn("|", rest)
         keys += [key] * bool(n)
