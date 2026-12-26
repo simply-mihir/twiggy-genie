@@ -1499,10 +1499,14 @@ _LOOSE = frozenset("healthy light crispy food special combo large regular south 
 _DISLIKED = re.compile(r"\b(?:hates?|dislikes?|no|not|bored of|tired of|except|without|instead of|rather than|(?:does|do|did|ca|wo)(?:n'?t| not) (?:eat|like|want|stand|have)) (?:the |any |more )?(\w+)")
 
 
+def named_food(words: list[str]) -> list[str]:
+    return list(dict.fromkeys(w for w in words if (sounds_like_food(w) or w in MADE_OF) and w not in _LOOSE))
+
+
 def foods_asked(text: str, msg: Message, cart: list[str]) -> set[str]:
     """The food they named that is not in the cart yet. "Something to go with my biryani" names none."""
     there = set().union(*map(described, cart)) | {stem(w) for w in _DISLIKED.findall(normalize(text))} | {*msg.without}
-    return {w for w in msg.words if (sounds_like_food(w) or w in MADE_OF) and w not in _LOOSE and w not in there}
+    return {w for w in named_food(msg.words) if w not in there}
 
 
 def is_a(name: str, food: set[str]) -> bool:
@@ -1523,9 +1527,9 @@ _TAKE_OUT = re.compile(r"\b(?:take|get|leave|pull|kick)\b.{1,30}\b(?:out|off|awa
 
 def takes_out_nothing(text: str, msg: Message, cart: list[str]) -> bool:
     """"Remove the dessert", with only biryani in the cart: a model must not take out the biryani for it."""
-    if kind(text, msg) != "remove" and not _TAKE_OUT.search(normalize(text)):
-        return False
-    food = {w for w in (*msg.words, *msg.without) if (sounds_like_food(w) or w in MADE_OF) and w not in _LOOSE}
+    if msg.uncheckable or kind(text, msg) != "remove" and not _TAKE_OUT.search(normalize(text)):
+        return False  # "is it good for diabetics?" leaves out desserts by itself
+    food = {*named_food([*msg.words, *msg.without])}
     return bool(food) and not any(is_a(name, food) for name in cart)
 
 
@@ -1533,7 +1537,7 @@ def adds(text: str, msg: Message, cart: list[str]) -> set[str]:
     """"Add a dessert too", in words that are all plain: the food to look for."""
     food = foods_asked(text, msg, cart)
     t = re.sub(r"\bas well\b|\b(?:can|could|will) (?:you|u|i|we)\b|\b(?:throw|put) in\b", " ", normalize(text))
-    plain = all(w in _PLAIN_EDIT or w in _NUM or w in ("and", "with", "cold", "nice", "dish", "item", "thing") or stem(w) in msg.words for w in re.findall(r"[^\W\d_][\w'-]*", t))
+    plain = all(w in _PLAIN_EDIT or w in _NUM or w in ("and", "with", "cold", "nice", "chahiye", "saath", "mein", "sath", "dish", "item", "thing") or stem(w) in msg.words for w in re.findall(r"[^\W\d_][\w'-]*", t))
     alone = not (msg.has_limits or msg.restaurant or msg.maybe or msg.unlabelled or msg.uncheckable or msg.allergens or msg.without or msg.unknown)
     return food if plain and alone and food and {*msg.words} <= food | _LOOSE and len(split_dishes(msg)) < 2 and kind(text, msg) == "order" else set()
 

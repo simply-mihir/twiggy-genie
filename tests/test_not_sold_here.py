@@ -20,7 +20,7 @@ def names(c: Chat) -> list[str]:
 
 @pytest.mark.parametrize("city,first", [("Hyderabad", "biryani"), ("Chennai", "idli"), ("Mumbai", "idli")])
 @pytest.mark.parametrize("text,what", [("add a dessert too", "dessert"), ("and something sweet", "dessert"), ("add some naan as well", "naan"), ("add a pizza", "pizza"),
-                                       ("add an ice cream", "ice cream"), ("ek meetha bhi add karo", "dessert")])
+                                       ("add an ice cream", "ice cream"), ("ek meetha bhi add karo", "dessert"), ("kuch meetha bhi chahiye saath mein", "dessert")])
 def test_what_nobody_sells_is_not_replaced(auto, city, first, text, what):
     c = Chat("auto", city=city)
     c.say(first)
@@ -30,6 +30,16 @@ def test_what_nobody_sells_is_not_replaced(auto, city, first, text, what):
     assert names(c) == before and c.orders == [] and auto["seen"] == []  # no model was needed to say so
     c.say("yes")
     assert len(c.orders) == 1  # the order shown again is the one a yes places
+
+
+@pytest.mark.parametrize("text", ["honestly my evening needs a dessert with this", "yaar thoda garlic naan for the road"])
+def test_a_model_cannot_double_the_dish_they_have_instead(auto, text):
+    c = Chat("auto", city="Mumbai")
+    c.say("idli")
+    line = c.cart["items"][0]
+    auto["script"] = [f"PICK {line['dish_id']} x2 | plenty", [("update_cart_item", {"dish_id": line["dish_id"], "quantity": 2})], "There is none here. Would you like something else?"]
+    c.say(text)
+    assert [(i["dish_id"], i["quantity"]) for i in c.cart["items"]] == [(line["dish_id"], 1)]
 
 
 @pytest.mark.parametrize("text", ["honestly my evening needs a dessert, add one", "yaar throw in some garlic naan for the road", "swap it for a dessert"])
@@ -52,11 +62,13 @@ def test_a_model_cannot_take_out_what_was_not_named(auto):
     assert [i["dish_id"] for i in c.cart["items"]] == [i["dish_id"] for i in before]
 
 
-def test_remove_the_dessert_when_there_is_none(auto):
+@pytest.mark.parametrize("text", ["actually remove the dessert", "get the dessert out of my order", "take the dessert out", "I don't want the dessert anymore", "dessert hata do"])
+def test_remove_the_dessert_when_there_is_none(auto, text):
     c = Chat("auto", city="Hyderabad")
     c.say("biryani")
     before = names(c)
-    assert "no dessert in your cart" in c.say("actually remove the dessert") and names(c) == before
+    reply = c.say(text)
+    assert ("no dessert in your cart" in reply or "dessert" in reply and "nahi" in reply) and names(c) == before
 
 
 @pytest.mark.parametrize("city,first,text,kind", [("Chennai", "idli", "add rice", "rice"), ("Bengaluru", "masala dosa", "add a vada", "vada")])

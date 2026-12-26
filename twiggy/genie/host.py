@@ -614,6 +614,8 @@ def _plainly(said: str, items: list[dict], state: dict) -> tuple[str, list[str]]
     if understand.is_yes(said) or items and state.get("last_order") and re.search(r"\bcancel", normalize(said)) and "@" not in whole.mark(normalize(said), items) or not items and (state.get("maybe") or state.get("offer")) or items and state.get("offer"):
         return None
     msg = understand.read(said)
+    if items and understand.takes_out_nothing(said, msg, [i["name"] for i in items]):
+        return None  # "take the dessert out", with only a biryani there: it must not be read as the biryani
     if items and understand.certain(said, msg, False) and (asked := intent.read(said, items)) and asked[0] in ("how long will it take?", "how spicy is it?"):
         return asked  # "confirm the delivery time estimate for 1 paneer salad": a question, answered with one
     if items and not (msg.has_limits or msg.maybe or msg.unlabelled) and (n := intent.as_many(said, items)):
@@ -690,6 +692,12 @@ async def route(_: State, runtime: Run) -> dict:
     if simple and not empty and understand.for_the_kitchen(text, msg):
         turn.say(turn.phrase("as_listed"))
         await turn.show_preview()
+        return {"next": END}
+    if (simple and not empty and not (understand.ADD.search(low) or understand.SWAP.search(low)) and understand.kind(text, msg) != "swap"
+            and len(understand.split_dishes(msg)) < 2 and understand.takes_out_nothing(text, msg, [i["name"] for i in c.before])):
+        c.engine = "rules"
+        turn.say(turn.phrase("not_in_cart", what=" ".join(understand.named_food([*msg.words, *msg.without]))))
+        await turn.show_preview()  # as it was
         return {"next": END}
     if simple and not empty and not (c.agreed and state.get("pending")) and (wish := await to_thread.run_sync(_edit, text, c.before, bool(state.get("last_order")))):
         if wish.text:  # a dish from the menu, in words the rules are sure about
@@ -1371,6 +1379,9 @@ async def _do(c: Ctx, decision: decide_.Decision) -> bool:
     if not picks or any(i not in known and i not in had for i in picks) or any(
             understand.other_meat(c.msg, known[i]["name"]) or understand.not_asked_for(c.text, c.msg, known[i]["name"], [v["name"] for v in had.values()]) or c.msg.dish_diet == "veg" and had and known[i].get("veg_type") == "nonveg" for i in new):
         return False
+    if not c.msg.quantity and understand.kind(c.text, c.msg) == "order" and any(
+            i in had and n > had[i]["quantity"] and understand.not_asked_for(c.text, c.msg, had[i]["name"], [v["name"] for v in had.values()]) for i, n in picks.items()):
+        return False  # "something sweet with it", and it doubled the idli
     if not new and not all(picks.values()) and understand.takes_out_nothing(c.text, c.msg, [v["name"] for v in had.values()]):
         return False
     where = {d["id"]: d["restaurant_id"] for d in [*turn.state.get("shown", []), *turn.seen]}
@@ -1569,6 +1580,11 @@ async def tools(state: State, runtime: Run) -> dict:
               and (understand.other_dish(c.text, c.msg, dish["name"]) or understand.not_asked_for(c.text, c.msg, dish["name"], [i["name"] for i in c.before]))):
             content = {"error": {"code": "NOT_WHAT_THEY_ASKED", "message": f"They asked for {' '.join(c.msg.words)}, and this is {dish['name']}. "
                                  "Add what they named, or if there is none, say so and ask before adding something else."}}
+        elif (call["function"]["name"] == "update_cart_item" and not c.msg.quantity and understand.kind(c.text, c.msg) == "order"
+              and (line := next((i for i in c.turn.cart["items"] if i["dish_id"] == args.get("dish_id")), None)) and (args.get("quantity") or 0) > line["quantity"]
+              and understand.not_asked_for(c.text, c.msg, line["name"], [i["name"] for i in c.before])):
+            content = {"error": {"code": "NOT_WHAT_THEY_ASKED", "message": f"They asked for {' '.join(c.msg.words)}, not for more {line['name']}. "
+                                 "Add what they named, or if there is none, say so and leave the cart as it is."}}
         elif call["function"]["name"] == "update_cart_item" and args.get("quantity") == 0 and understand.takes_out_nothing(c.text, c.msg, [i["name"] for i in c.turn.cart["items"]]):
             content = {"error": {"code": "NOT_WHAT_THEY_ASKED", "message": "Nothing in the cart is what they want taken out. Leave the cart as it is and say so."}}
         else:
