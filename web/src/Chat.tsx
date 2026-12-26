@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from "react";
 import { api, ApiError, chat, messageOf, rupees, type Cart, type Group, type Order, type Preview, type Profile, type Starters } from "./api";
 import { DishPhoto, photoOf } from "./Dish";
+import { Feast } from "./Feast";
 import { canSpeak, speak, useListening } from "./voice";
 
 type Step = { text: string; label: string; ok: boolean };
@@ -159,9 +160,12 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
   }));
 
   const started = messages.some((m) => m.from !== "update");
+  const greeted = useRef(false); // once shown, the dish stays, so that it can fade away
+  greeted.current ||= !started && !!starters;
   return (
-    <section className="chat" aria-label="Chat with Genie">
-      <div className={"log" + (started ? "" : " new")} ref={log} role="log" aria-live="polite">
+    <section className={"chat" + (started ? "" : " new")} aria-label="Chat with Genie">
+      {greeted.current && <Feast me={me} />}
+      <div className="log" ref={log} role="log" aria-live="polite">
         {!started && starters && (
           <div className="hello">{starters.greeting.replace("?", "")}{me.name && `, ${me.name}`}{starters.greeting.endsWith("?") ? "?" : "!"} {starters.reason} What are you in the mood for?</div>
         )}

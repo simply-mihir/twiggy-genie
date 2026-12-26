@@ -143,9 +143,33 @@ html.touring:has(.door[open]) { overflow: hidden; }
 header { display: flex; align-items: center; gap: .4rem; margin: 0 clamp(.8rem, 3vw, 2.4rem); padding: .8rem 0; border-bottom: 1px solid var(--line); }
 .who { flex: 1; margin-left: 1.4rem; color: var(--soft); font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: clamp(1rem, 3vw, 2.4rem); padding: 1rem clamp(.8rem, 3vw, 2.4rem); max-width: 1320px; width: 100%; margin: 0 auto; }
-.chat { display: flex; flex-direction: column; min-height: 0; }
+.chat { container-type: size; position: relative; display: flex; flex-direction: column; min-height: 0; }
 .log { flex: 1; overflow-y: auto; padding: 1rem .8rem 1.25rem .25rem; display: flex; flex-direction: column; gap: 1.1rem; }
-.log.new { justify-content: center; }
+.chat.new > :not(.feast) { position: relative; }
+.chat.new .log { flex: 0 1 auto; margin-top: auto; }
+.chat.new .chips { margin-bottom: auto; }
+.feast { position: absolute; object-fit: contain; pointer-events: none; transition: opacity .7s var(--out), transform .7s var(--out); }
+.feast.wide { mask: linear-gradient(90deg, transparent, #000 22%, #000 82%, transparent); }
+.chat:not(.new) .feast { opacity: 0; transform: scale(1.05); }
+@container (width >= 34rem) { /* beside the greeting */
+  .feast { top: 0; right: 0; width: 52%; height: calc(100% - 5.5rem); object-position: 100% 50%; }
+  .chat.new .feast ~ .log { max-width: 52%; } .chat.new .feast ~ .chips { max-width: 60%; }
+  .chat.new .feast ~ .log .hello { font-size: clamp(1.7rem, 2.8vw, 2.5rem); }
+}
+@container (width < 34rem) { /* above it, in the room that is left */
+  .feast { top: 0; left: 0; width: 100%; height: 15rem; object-position: 50% 100%; }
+  .chat.new .feast { position: static; flex: 0 1000 15rem; min-height: 0; margin-top: auto; }
+  .chat.new .feast ~ .log { margin-top: 0; }
+  .chat.new .chips button { padding-inline: .8rem; font-size: .9rem; } .chat.new .chips .pictured { padding-left: .3rem; } .chat.new .chips .dish { width: 36px; height: 36px; }
+}
+@container (height < 26rem) or ((width < 34rem) and (height < 30rem)) { /* no room: the words come first */
+  .feast { display: none; }
+  .chat.new .feast ~ .log, .chat.new .feast ~ .chips { max-width: none; } .chat.new .feast ~ .log { margin-top: auto; }
+}
+@container (height < 26rem) {
+  .chat.new .chips { flex-wrap: nowrap; overflow-x: auto; } .chat.new .chips button { flex: none; }
+  .chat.new .log .hello, .chat.new .feast ~ .log .hello { font-size: 1.5rem; }
+}
 .hello { font: 500 clamp(1.7rem, 3.6vw, 3rem)/1.14 var(--serif); max-width: 20em; text-wrap: balance; }
 .msg { max-width: min(35rem, 92%); white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg.user { align-self: flex-end; background: var(--fill); color: var(--on-fill); padding: .55rem 1rem; border-radius: 18px 18px 4px 18px; }
@@ -253,7 +277,6 @@ hr { border: 0; border-top: 1px solid var(--line); }
   .composer input { padding-inline: .3rem; min-width: 0; }
   .composer .primary { padding-inline: 1rem; }
   .who { visibility: hidden; }
-  button.quiet { padding: .5rem .6rem; letter-spacing: .08em; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -283,6 +306,7 @@ hr { border: 0; border-top: 1px solid var(--line); }
   @keyframes dim { from { opacity: 0; } }
   @keyframes sink { to { opacity: 0; transform: scale(1.04); } }
   @keyframes dawn { from { opacity: 0; transform: translateY(18px); } }
+  .feast { animation: serve 1.1s var(--out) backwards; }
   .hello { animation: unveil 1s .15s var(--out) both; }
   .chips button { animation: pop .55s var(--spring) both; animation-delay: calc(var(--i) * .09s + .5s); }
   .chips .dish { transition: rotate .7s var(--out), scale .4s var(--spring); } .chips button:hover .dish { rotate: 40deg; scale: 1.14; }
@@ -297,6 +321,7 @@ hr { border: 0; border-top: 1px solid var(--line); }
   .steps li.now::after, .mic[aria-pressed=true]::after { animation: ring 1.6s var(--out) infinite; }
   .mic[aria-pressed=true]::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid var(--red); }
   dialog[open]:not(.door) { animation: pop .4s var(--out); } dialog[open]:not(.door)::backdrop { animation: dim .3s; }
+  @keyframes serve { from { opacity: 0; transform: translateX(3rem) rotate(6deg); } }
   @keyframes unveil { from { clip-path: inset(0 0 100% 0); transform: translateY(24px); } to { clip-path: inset(0 0 -20% 0); } }
   @keyframes hover { from { transform: translateY(4px) rotate(-5deg); } to { transform: translateY(-5px) rotate(5deg); } }
   @keyframes grow { from { transform: scaleY(0); } }
