@@ -177,6 +177,15 @@ def halves(text: str) -> tuple[int, int] | None:
         a, b = (1 if x in ("a", "an") else number_of(_same(x)) for x in (m[1], m[3]))
         if (m["x"] == "veg") != (m["y"] == "veg") and "#" not in mark(re.sub(r"\bveg biryani\b", " ", t), []):
             return (a, b) if m["x"] == "veg" else (b, a)
+    if (m := re.search(rf"\b({_N}) (?:veg )?(?:biryani|thali)s?(?: {_PORTION})?[ ,:(-]+({_N}) veg\w*(?:,| and| aur)* ({_N}) (?:nonveg|meat|chicken|mutton)\b", t)) and "#" not in mark(re.sub(r"\bveg biryani\b", " ", t), []):
+        a, b, all_ = (number_of(_same(x)) for x in (m[2], m[3], m[1]))
+        return (a, b) if a + b == all_ else None  # "5 veg biryani plates (2 veg, 3 meat)"
+    if (m := re.search(rf"\bfor ({_N}) (?:people|persons?|of us|log)\b.*\bthe (?:person|one|guy|girl|friend) who(?:'s| is) (?:a )?(?:pure )?veg\w*\b", t)) and "#" not in mark(t, []) and 1 < number_of(_same(m[1])) <= 12:
+        return 1, number_of(_same(m[1])) - 1  # "for three, and let the person who's vegetarian have their own"
+    if (v := re.findall(rf"\bveg(?:etarian)? for ({_N})\b", t)) and (o := re.findall(rf"\b(?:nonveg|meat|chicken|mutton) for ({_N})\b", t)) and len(v) == len(o) == 1 and "#" not in mark(t, []):
+        return number_of(_same(v[0])), number_of(_same(o[0]))  # "biryani, 4 plates, veg for 2, meat for 2"
+    if re.search(rf"\bfor (?:two|2)\b.*\bone (?:{_PORTION} )?for (?:someone|somebody|a person|a friend|one) (?:who|that) (?:\w+ ){{0,3}}?(?:veg|vegetarian|nonveg|meat)\b.*\b(?:another|other|one)\b.*\b(?:veg|vegetarian|nonveg|meat)\b", t) and len(re.findall(r"\b(?:nonveg|meat)\b", t)) == 1 and "#" not in mark(t, []):
+        return 1, 1  # "for two, with one plate for someone who only eats vegetarian and another for someone who eats meat"
     veg, meat = (re.findall(rx, t) for rx in (_VEG_ONE, _MEAT_ONE))
     if (m := re.search(rf"\b({_N}) (?:{_PORTION} )?(?:of )?(?:biryani|thali|roll|curry)s?\b", t)) and number_of(_same(m[1])) == 2 and len(re.findall(rf"\b{_N}\b", t)) == 1 and re.search(
             r"(?:^|[,:;(-] ?|\b(?:in|both) )(?:(?:pure )?veg(?:etarian)? (?:and|aur|&) (?:nonveg|meat)|(?:nonveg|meat) (?:and|aur|&) (?:pure )?veg(?:etarian)?)(?: (?:both|please|dono))?[ .!)]*$", t):
@@ -332,7 +341,7 @@ _SIDE = [("no_drinks", r"\bco?u?ld (?:co?[ck]e?|drin?ks?)\b|\b(?:coke|coca ?cola
 _INGREDIENTS = {"mushroom": r"mushrooms?|khumb", "coriander": r"coriander|dhani?ya+|cilantro", "capsicum": r"capsicum|shimla(?: mirch)?|bell peppers?", "ginger": r"ginger|adrak", "tomato": r"tomato(?:e?s)?|tamatar", "raisin": r"raisins?|kishmish|kismis|kismish", "onion": r"onions?|pyaz", "garlic": r"garlic|lehsun"}
 _CANNOT_STAND = re.compile(r"\b(?:no|not|without|hold|skip|hate\w*|can'?t|cannot|dislike\w*|despise|avoid\w*|hard time with|struggle with|bugs? me|bothers? me|annoys? me|puts? me off|ruins?|never|don'?t|away|minus|leave out|not a fan|nahi|mat|bina|na|nafrat|nfrat|bachna|bachke|pasand|allergic to none|gross|yuck|yucky|ew+|worst|stand|bear|remove|hata\w*|nikal\w*)\b")
 _HOT = r"(?:spic\w*|teekh\w*|tikh\w*|mirchi?|masaledar|hot|masala)"
-_COOL = re.compile(rf"\b(?:not|no|non|less|kam|without|don'?t|bina|na|nahi|mat|mild|zero|zyada nahi|low|halk[aei]|light|little|easy|thoda kam)\b[ -]*(?:\w+ ){{0,3}}?{_HOT}\b|\b{_HOT}(?: \w+){{0,2}}? (?:nahi|mat|na|kam|bilkul nahi|chahiye nahi|less|free|halk[aei]|light|low|minimal|thoda|mild)\b|\bmild\b")
+_COOL = re.compile(rf"\b(?:not|no|non|less|kam|without|don'?t|bina|na|nahi|mat|mild|zero|zyada nahi|low|halk[aei]|light|little|easy|thoda kam)\b[ -]*(?:\w+ ){{0,3}}?{_HOT}\b|\b{_HOT}(?: \w+){{0,2}}? (?:nahi|mat|na|kam|bilkul nahi|chahiye nahi|less|free|halk[aei]|light|low|minimal|thoda|mild)\b|\bmild\b|\b(?:without|no|not|minus|skip|hold|zero|less|don't want) (?:the |any |much |that )?(?:heat|chill?i(?:es|s)?|spiciness)\b(?! (?:paneer|chicken|gobi|potato))")
 _AT_MOST = re.compile(r"\b(?:under|below|within|max\w*|at most|up ?to|not? (?:be |go |cross |cost )?(?:more|over|above|beyond)|more than|less than|exceed\w*|cross\w*|zyada|jyada|upar|andar|ander|neeche|kam|budget|limit|tak|or (?:less|below|under)|stays?)\b")
 
 

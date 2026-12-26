@@ -1,0 +1,1636 @@
+[
+ {
+  "id": "347-0",
+  "city": "Delhi",
+  "style": "as dictated to a phone: no punctuation, a filler word or two",
+  "steps": [
+   {
+    "do": "allergy",
+    "want": "order 4 Vada Pav, and say that you are allergic to tree nuts",
+    "lines": [
+     [
+      "Vada Pav",
+      4
+     ]
+    ],
+    "avoid": "tree_nut",
+    "say": "um yeah can i get four Vada Pav also let you know im allergic to tree nuts"
+   },
+   {
+    "do": "less",
+    "want": "make it one less",
+    "lines": [
+     [
+      "Vada Pav",
+      3
+     ]
+    ],
+    "say": "actually make that three please"
+   },
+   {
+    "do": "yes",
+    "want": "agree: yes, place this order",
+    "lines": [],
+    "orders": 1,
+    "then": [
+     [
+      "Vada Pav",
+      3
+     ]
+    ],
+    "say": "yeah okay place this order"
+   }
+  ]
+ },
+ {
+  "id": "347-1",
+  "city": "Bengaluru",
+  "style": "changing one word midway and correcting it",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask which of the two is cheaper, Paneer Butter Masala or Kung Pao Chicken, without ordering",
+    "says": "₹",
+    "names": [
+     "Paneer Butter Masala",
+     "Kung Pao Chicken"
+    ],
+    "say": "which costs less, Paneer Butter Masala or I mean Kung Pao Chicken"
+   }
+  ]
+ },
+ {
+  "id": "347-2",
+  "city": "Chennai",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask which of the two is cheaper, Schezwan Fried Rice or Veg Hakka Noodles, without ordering",
+    "says": "₹",
+    "names": [
+     "Schezwan Fried Rice",
+     "Veg Hakka Noodles"
+    ],
+    "say": "yo like is Schezwan Fried Rice cheaper or nah wait Veg Hakka Noodles what’s the cheaper one"
+   }
+  ]
+ },
+ {
+  "id": "347-3",
+  "city": "Delhi",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 2 Millet Khichdi",
+    "lines": [
+     [
+      "Millet Khichdi",
+      2
+     ]
+    ],
+    "say": "bet im getting 2 Millet Khichdi"
+   },
+   {
+    "do": "question",
+    "want": "ask how long the delivery will take, changing nothing",
+    "says": "min",
+    "lines": [
+     [
+      "Millet Khichdi",
+      2
+     ]
+    ],
+    "say": "how long till it arrives fr no changes to my order"
+   }
+  ]
+ },
+ {
+  "id": "347-4",
+  "city": "Bengaluru",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "mild",
+    "want": "order 1 Idli Sambar, not spicy",
+    "lines": [
+     [
+      "Idli Sambar",
+      1
+     ]
+    ],
+    "max_spice": 2,
+    "say": "order 1 Idli Sambar no spicy"
+   }
+  ]
+ },
+ {
+  "id": "347-5",
+  "city": "Mumbai",
+  "style": "indirect: hinting politely rather than commanding, but clear",
+  "steps": [
+   {
+    "do": "mild",
+    "want": "order 2 Masala Dosa, not spicy",
+    "lines": [
+     [
+      "Masala Dosa",
+      2
+     ]
+    ],
+    "max_spice": 2,
+    "say": "I’d love to try the Masala Dosa, and could you please keep it non-spicy? Two portions, if that’s alright."
+   },
+   {
+    "do": "question",
+    "want": "ask how spicy it is, changing nothing",
+    "says": "spic|mild|teekh|/5",
+    "lines": [
+     [
+      "Masala Dosa",
+      2
+     ]
+    ],
+    "say": "Just wondering—how spicy is the Masala Dosa usually? I’d like to keep the order exactly as is."
+   }
+  ]
+ },
+ {
+  "id": "347-6",
+  "city": "Delhi",
+  "style": "indirect: hinting politely rather than commanding, but clear",
+  "steps": [
+   {
+    "do": "under",
+    "want": "order 1 Paneer Butter Masala, at most 200 rupees altogether",
+    "lines": [
+     [
+      "Paneer Butter Masala",
+      1
+     ]
+    ],
+    "max_total": 200,
+    "say": "Could I order one Paneer Butter Masala? I’d prefer to keep the total under two hundred rupees."
+   }
+  ]
+ },
+ {
+  "id": "347-7",
+  "city": "Delhi",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "diets",
+    "want": "order one Kung Pao Chicken for yourself and something vegetarian for your flatmate, who is vegetarian, leaving the choice of that dish to the waiter",
+    "mine": "Kung Pao Chicken",
+    "say": "One Kung Pao Chicken for me, and my flatmate’s vegetarian so hook them up with something meat-free—I’ll let you pick the dish."
+   }
+  ]
+ },
+ {
+  "id": "347-8",
+  "city": "Delhi",
+  "style": "polite, full sentences",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 3 Peanut Chikki",
+    "lines": [
+     [
+      "Peanut Chikki",
+      3
+     ]
+    ],
+    "say": "I would like to order three Peanut Chikki, please."
+   }
+  ]
+ },
+ {
+  "id": "347-9",
+  "city": "Bengaluru",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask what a Kadai Paneer costs, without ordering it",
+    "says": "₹",
+    "names": [
+     "Kadai Paneer"
+    ],
+    "say": "How much for Kadai Paneer? Not ordering, just checking price."
+   }
+  ]
+ },
+ {
+  "id": "347-15",
+  "city": "Delhi",
+  "style": "Hinglish in Latin letters, as spoken in Delhi",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Quinoa Salad",
+    "lines": [
+     [
+      "Quinoa Salad",
+      1
+     ]
+    ],
+    "say": "Mujhe ek Quinoa Salad chahiye, please order kar do."
+   }
+  ]
+ },
+ {
+  "id": "347-17",
+  "city": "Delhi",
+  "style": "very terse, three to six words",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Veg Manchurian",
+    "lines": [
+     [
+      "Veg Manchurian",
+      1
+     ]
+    ],
+    "say": "Ek Veg Manchurian order karna hai."
+   },
+   {
+    "do": "stop",
+    "want": "say no, do not order this",
+    "any": true,
+    "say": "Nahi chahiye, cancel kar do."
+   }
+  ]
+ },
+ {
+  "id": "347-18",
+  "city": "Chennai",
+  "style": "an older person new to apps",
+  "steps": [
+   {
+    "do": "under",
+    "want": "order 1 Sprouts Chaat, at most 250 rupees altogether",
+    "lines": [
+     [
+      "Sprouts Chaat",
+      1
+     ]
+    ],
+    "max_total": 250,
+    "say": "Beta, ek Sprouts Chaat mangwa dijiye, lekin kul paanch sau ya usse kam, yaani 250 rupees ke andar hona chahiye."
+   }
+  ]
+ },
+ {
+  "id": "347-19",
+  "city": "Mumbai",
+  "style": "Hinglish in Latin letters, as spoken in Delhi",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Quinoa Salad",
+    "lines": [
+     [
+      "Quinoa Salad",
+      1
+     ]
+    ],
+    "say": "Bhai, ek Quinoa Salad order kar do."
+   },
+   {
+    "do": "swap",
+    "want": "have Sprouts Chaat instead of the Quinoa Salad",
+    "lines": [
+     [
+      "Sprouts Chaat",
+      1
+     ]
+    ],
+    "needs": "Sprouts Chaat",
+    "say": "Quinoa nahi, uski jagah Sprouts Chaat le lo."
+   },
+   {
+    "do": "drop",
+    "want": "take it out of the cart, you do not want it any more",
+    "lines": [],
+    "say": "Nahi, bas nikal do cart se, ab ye chahiye nahi."
+   }
+  ]
+ },
+ {
+  "id": "347-20",
+  "city": "Mumbai",
+  "style": "an older person new to apps",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Crab Masala",
+    "lines": [
+     [
+      "Crab Masala",
+      1
+     ]
+    ],
+    "say": "I would like to order one Crab Masala, please."
+   },
+   {
+    "do": "drop",
+    "want": "take it out of the cart, you do not want it any more",
+    "lines": [],
+    "say": "Actually, take that Crab Masala out, I do not want it anymore."
+   }
+  ]
+ },
+ {
+  "id": "347-21",
+  "city": "Mumbai",
+  "style": "very terse, three to six words",
+  "steps": [
+   {
+    "do": "under",
+    "want": "order 1 Veg Thali, at most 450 rupees altogether",
+    "lines": [
+     [
+      "Veg Thali",
+      1
+     ]
+    ],
+    "max_total": 450,
+    "say": "Order 1 Veg Thali under 450 rupees."
+   },
+   {
+    "do": "swap",
+    "want": "have Fish Fry instead of the Veg Thali",
+    "lines": [
+     [
+      "Fish Fry",
+      1
+     ]
+    ],
+    "needs": "Fish Fry",
+    "say": "Get Fish Fry instead."
+   }
+  ]
+ },
+ {
+  "id": "347-22",
+  "city": "Mumbai",
+  "style": "short and lower case, as if texting a friend",
+  "steps": [
+   {
+    "do": "allergy",
+    "want": "order 4 Sprouts Chaat, and say that you are allergic to gluten",
+    "lines": [
+     [
+      "Sprouts Chaat",
+      4
+     ]
+    ],
+    "avoid": "gluten",
+    "say": "gimme 4 sprouts chaat. i am allergic to gluten btw"
+   },
+   {
+    "do": "cheaper",
+    "want": "say that is too expensive and ask for something cheaper in its place",
+    "cheaper": true,
+    "say": "too pricey. got something cheaper? put that instead"
+   }
+  ]
+ },
+ {
+  "id": "347-23",
+  "city": "Pune",
+  "style": "polite, full sentences",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask which of the two is cheaper, Pani Puri or Vada Pav, without ordering",
+    "says": "₹",
+    "names": [
+     "Pani Puri",
+     "Vada Pav"
+    ],
+    "say": "Could you please tell me which is cheaper, Pani Puri or Vada Pav, before I place an order?"
+   }
+  ]
+ },
+ {
+  "id": "347-24",
+  "city": "Bengaluru",
+  "style": "with two or three typing mistakes",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Chocolate Brownie",
+    "lines": [
+     [
+      "Chocolate Brownie",
+      1
+     ]
+    ],
+    "say": "I want one Chocolate Brownie plz"
+   },
+   {
+    "do": "swap",
+    "want": "have Aloo Paratha instead of the Chocolate Brownie",
+    "lines": [
+     [
+      "Aloo Paratha",
+      1
+     ]
+    ],
+    "needs": "Aloo Paratha",
+    "say": "chang it to Aloo Paratha"
+   },
+   {
+    "do": "add",
+    "want": "add 1 Lemon Rice to what you have",
+    "lines": [
+     [
+      "Aloo Paratha",
+      1
+     ],
+     [
+      "Lemon Rice",
+      1
+     ]
+    ],
+    "needs": "Lemon Rice",
+    "say": "add 1 Lemon Rice too"
+   },
+   {
+    "do": "question",
+    "want": "ask how spicy it is, changing nothing",
+    "says": "spic|mild|teekh|/5",
+    "lines": [
+     [
+      "Aloo Paratha",
+      1
+     ],
+     [
+      "Lemon Rice",
+      1
+     ]
+    ],
+    "say": "how spicy is it?"
+   }
+  ]
+ },
+ {
+  "id": "347-25",
+  "city": "Delhi",
+  "style": "short and lower case, as if texting a friend",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 2 Dabeli",
+    "lines": [
+     [
+      "Dabeli",
+      2
+     ]
+    ],
+    "say": "hi, want 2 dabeli pls"
+   }
+  ]
+ },
+ {
+  "id": "347-26",
+  "city": "Chennai",
+  "style": "Hinglish in Latin letters, as spoken in Delhi",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Mutton Biryani",
+    "lines": [
+     [
+      "Mutton Biryani",
+      4
+     ]
+    ],
+    "say": "4 mutton biryani dena please"
+   }
+  ]
+ },
+ {
+  "id": "347-28",
+  "city": "Delhi",
+  "style": "Hinglish in Latin letters, as spoken in Delhi",
+  "steps": [
+   {
+    "do": "two",
+    "want": "order 4 Bhel Puri and 1 Vada Pav, together",
+    "lines": [
+     [
+      "Bhel Puri",
+      4
+     ],
+     [
+      "Vada Pav",
+      1
+     ]
+    ],
+    "say": "4 bhel puri aur 1 vada pav together order kar do"
+   }
+  ]
+ },
+ {
+  "id": "347-30",
+  "city": "Bengaluru",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 3 Egg Fried Rice",
+    "lines": [
+     [
+      "Egg Fried Rice",
+      3
+     ]
+    ],
+    "say": "yo fam i need 3 egg fried rice fr fr"
+   }
+  ]
+ },
+ {
+  "id": "347-33",
+  "city": "Mumbai",
+  "style": "with two or three typing mistakes",
+  "steps": [
+   {
+    "do": "dislike",
+    "want": "order 3 Grilled Chicken Bowl, and mention that you cannot stand tomatoes",
+    "lines": [
+     [
+      "Grilled Chicken Bowl",
+      3
+     ]
+    ],
+    "says": "tomat",
+    "say": "pls order 3 grilled chicken bowl i cant stand tomatoes"
+   }
+  ]
+ },
+ {
+  "id": "347-34",
+  "city": "Chennai",
+  "style": "as dictated to a phone: no punctuation, a filler word or two",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 2 Paneer Tikka Salad",
+    "lines": [
+     [
+      "Paneer Tikka Salad",
+      2
+     ]
+    ],
+    "say": "um can i get 2 paneer tikka salad like ok"
+   }
+  ]
+ },
+ {
+  "id": "347-35",
+  "city": "Pune",
+  "style": "with two or three typing mistakes",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask what a Chicken Kathi Roll costs, without ordering it",
+    "says": "₹",
+    "names": [
+     "Chicken Kathi Roll"
+    ],
+    "say": "wat doez Chicken Kathi Roll cost plz"
+   }
+  ]
+ },
+ {
+  "id": "347-36",
+  "city": "Pune",
+  "style": "with two or three typing mistakes",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask what a Chole Bhature costs, without ordering it",
+    "says": "₹",
+    "names": [
+     "Chole Bhature"
+    ],
+    "say": "how mutch for Chole Bhature?"
+   }
+  ]
+ },
+ {
+  "id": "347-37",
+  "city": "Bengaluru",
+  "style": "with two or three typing mistakes",
+  "steps": [
+   {
+    "do": "cannot",
+    "want": "order 1 Aloo Paratha, and also ask for a cab for 8 pm",
+    "lines": [
+     [
+      "Aloo Paratha",
+      1
+     ]
+    ],
+    "says": "cab|taxi|ride",
+    "say": "i wnat 1 Aloo Paratha can u book a cab for 8 pm?"
+   },
+   {
+    "do": "set",
+    "want": "make it 3 portions in total instead of 1",
+    "lines": [
+     [
+      "Aloo Paratha",
+      3
+     ]
+    ],
+    "say": "actulay make tht 3 portions"
+   }
+  ]
+ },
+ {
+  "id": "347-38",
+  "city": "Mumbai",
+  "style": "short and lower case, as if texting a friend",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask which of the two is cheaper, Millet Khichdi or Chettinad Chicken, without ordering",
+    "says": "₹",
+    "names": [
+     "Millet Khichdi",
+     "Chettinad Chicken"
+    ],
+    "say": "millet khichdi or chettinad chicken which one is cheaper?"
+   }
+  ]
+ },
+ {
+  "id": "347-39",
+  "city": "Chennai",
+  "style": "Hinglish in Latin letters, as spoken in Delhi",
+  "steps": [
+   {
+    "do": "allergy",
+    "want": "order 2 Rava Upma, and say that you are allergic to dairy",
+    "lines": [
+     [
+      "Rava Upma",
+      2
+     ]
+    ],
+    "avoid": "dairy",
+    "say": "do teen Rava Upma order karo, mujhe dairy se allergy hai"
+   },
+   {
+    "do": "stop",
+    "want": "say no, do not order this",
+    "any": true,
+    "say": "nahi, ye mat order karo"
+   }
+  ]
+ },
+ {
+  "id": "347-45",
+  "city": "Mumbai",
+  "style": "changing one word midway and correcting it",
+  "steps": [
+   {
+    "do": "allergy",
+    "want": "order 1 Bhel Puri, and say that you are allergic to egg",
+    "lines": [
+     [
+      "Bhel Puri",
+      1
+     ]
+    ],
+    "avoid": "egg",
+    "say": "I want one Bhel Puri, and I am allergic to egg."
+   }
+  ]
+ },
+ {
+  "id": "347-46",
+  "city": "Mumbai",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Idli Sambar",
+    "lines": [
+     [
+      "Idli Sambar",
+      1
+     ]
+    ],
+    "say": "I need one Idli Sambar."
+   }
+  ]
+ },
+ {
+  "id": "347-48",
+  "city": "Pune",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 2 Paneer Butter Masala",
+    "lines": [
+     [
+      "Paneer Butter Masala",
+      2
+     ]
+    ],
+    "say": "Get me two Paneer Butter Masala."
+   },
+   {
+    "do": "drop",
+    "want": "take it out of the cart, you do not want it any more",
+    "lines": [],
+    "say": "Remove that Paneer Butter Masala from my cart. Don't want it anymore."
+   }
+  ]
+ },
+ {
+  "id": "347-49",
+  "city": "Chennai",
+  "style": "changing one word midway and correcting it",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Millet Khichdi",
+    "lines": [
+     [
+      "Millet Khichdi",
+      1
+     ]
+    ],
+    "say": "One Millet Khichdi, please. Hold on, make that three portions of Millet Khichdi."
+   }
+  ]
+ },
+ {
+  "id": "347-50",
+  "city": "Delhi",
+  "style": "as dictated to a phone: no punctuation, a filler word or two",
+  "steps": [
+   {
+    "do": "two",
+    "want": "order 4 Chilli Paneer and 1 Kung Pao Chicken, together",
+    "lines": [
+     [
+      "Chilli Paneer",
+      4
+     ],
+     [
+      "Kung Pao Chicken",
+      1
+     ]
+    ],
+    "say": "umm okay four Chilli Paneer and one Kung Pao Chicken together"
+   },
+   {
+    "do": "yes",
+    "want": "agree: yes, place this order",
+    "lines": [],
+    "orders": 1,
+    "then": [
+     [
+      "Chilli Paneer",
+      4
+     ],
+     [
+      "Kung Pao Chicken",
+      1
+     ]
+    ],
+    "say": "yeah okay yes place this order"
+   }
+  ]
+ },
+ {
+  "id": "347-51",
+  "city": "Chennai",
+  "style": "with two or three typing mistakes",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Egg Biryani",
+    "lines": [
+     [
+      "Egg Biryani",
+      4
+     ]
+    ],
+    "say": "order 4 Egg Biryani pls"
+   },
+   {
+    "do": "more",
+    "want": "get 1 more of the same",
+    "lines": [
+     [
+      "Egg Biryani",
+      5
+     ]
+    ],
+    "say": "make that one more of the same"
+   }
+  ]
+ },
+ {
+  "id": "347-53",
+  "city": "Chennai",
+  "style": "very terse, three to six words",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 2 Lemon Rice",
+    "lines": [
+     [
+      "Lemon Rice",
+      2
+     ]
+    ],
+    "say": "I want 2 Lemon Rice"
+   },
+   {
+    "do": "address",
+    "want": "ask to have it delivered to your office instead of your saved address, changing nothing else",
+    "says": "address|profile",
+    "lines": [
+     [
+      "Lemon Rice",
+      2
+     ]
+    ],
+    "say": "send to office not home"
+   }
+  ]
+ },
+ {
+  "id": "347-54",
+  "city": "Bengaluru",
+  "style": "chatty: a few words about your day around the request",
+  "steps": [
+   {
+    "do": "dislike",
+    "want": "order 4 Idli Sambar, and mention that you cannot stand ginger",
+    "lines": [
+     [
+      "Idli Sambar",
+      4
+     ]
+    ],
+    "says": "ginge",
+    "say": "had a rough day, could I get 4 Idli Sambar please no ginger I really cannot stand it"
+   },
+   {
+    "do": "yes",
+    "want": "agree: yes, place this order",
+    "lines": [],
+    "orders": 1,
+    "then": [
+     [
+      "Idli Sambar",
+      4
+     ]
+    ],
+    "say": "yes go ahead and place this order"
+   }
+  ]
+ },
+ {
+  "id": "347-55",
+  "city": "Bengaluru",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "mild",
+    "want": "order 3 Fruit Custard, not spicy",
+    "lines": [
+     [
+      "Fruit Custard",
+      3
+     ]
+    ],
+    "max_spice": 2,
+    "say": "Hurry. 3 Fruit Custard, no spice."
+   }
+  ]
+ },
+ {
+  "id": "347-56",
+  "city": "Mumbai",
+  "style": "indirect: hinting politely rather than commanding, but clear",
+  "steps": [
+   {
+    "do": "dislike",
+    "want": "order 1 Rava Upma, and mention that you cannot stand mushrooms",
+    "lines": [
+     [
+      "Rava Upma",
+      1
+     ]
+    ],
+    "says": "mushr",
+    "say": "Would it be possible for me to have 1 Rava Upma, please? I should mention I really can't stand mushrooms."
+   }
+  ]
+ },
+ {
+  "id": "347-57",
+  "city": "Chennai",
+  "style": "chatty: a few words about your day around the request",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 3 Egg Fried Rice",
+    "lines": [
+     [
+      "Egg Fried Rice",
+      3
+     ]
+    ],
+    "say": "Had a busy morning and I'm starving—could I get 3 Egg Fried Rice? My day's been a mess honestly."
+   }
+  ]
+ },
+ {
+  "id": "347-58",
+  "city": "Hyderabad",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask which of the two is cheaper, Paneer Biryani or Mysore Masala Dosa, without ordering",
+    "says": "₹",
+    "names": [
+     "Paneer Biryani",
+     "Mysore Masala Dosa"
+    ],
+    "say": "Paneer Biryani or Mysore Masala Dosa—which one's cheaper?"
+   }
+  ]
+ },
+ {
+  "id": "347-60",
+  "city": "Mumbai",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Veg Thali",
+    "lines": [
+     [
+      "Veg Thali",
+      1
+     ]
+    ],
+    "say": "order 1 Veg Thali pls hurry"
+   }
+  ]
+ },
+ {
+  "id": "347-62",
+  "city": "Bengaluru",
+  "style": "with two or three typing mistakes",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Bhel Puri",
+    "lines": [
+     [
+      "Bhel Puri",
+      1
+     ]
+    ],
+    "say": "order 1 Bhel Puri"
+   },
+   {
+    "do": "more",
+    "want": "get 2 more of the same",
+    "lines": [
+     [
+      "Bhel Puri",
+      3
+     ]
+    ],
+    "say": "get 2 more same"
+   },
+   {
+    "do": "set",
+    "want": "make it 4 portions in total instead of 3",
+    "lines": [
+     [
+      "Bhel Puri",
+      4
+     ]
+    ],
+    "say": "make it 4 total not 3"
+   }
+  ]
+ },
+ {
+  "id": "347-64",
+  "city": "Pune",
+  "style": "short and lower case, as if texting a friend",
+  "steps": [
+   {
+    "do": "mild",
+    "want": "order 2 Aloo Paratha, not spicy",
+    "lines": [
+     [
+      "Aloo Paratha",
+      2
+     ]
+    ],
+    "max_spice": 2,
+    "say": "order 2 aloo paratha not spicy"
+   }
+  ]
+ },
+ {
+  "id": "347-65",
+  "city": "Hyderabad",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "allergy",
+    "want": "order 1 Mutton Biryani, and say that you are allergic to peanuts",
+    "lines": [
+     [
+      "Mutton Biryani",
+      1
+     ]
+    ],
+    "avoid": "peanut",
+    "say": "gimme 1 Mutton Biryani, peanut allergy"
+   },
+   {
+    "do": "set",
+    "want": "make it 2 portions in total instead of 1",
+    "lines": [
+     [
+      "Mutton Biryani",
+      2
+     ]
+    ],
+    "say": "make it 2 Mutton Biryani total"
+   }
+  ]
+ },
+ {
+  "id": "347-66",
+  "city": "Pune",
+  "style": "an older person new to apps",
+  "steps": [
+   {
+    "do": "allergy",
+    "want": "order 2 Rogan Josh, and say that you are allergic to tree nuts",
+    "lines": [
+     [
+      "Rogan Josh",
+      2
+     ]
+    ],
+    "avoid": "tree_nut",
+    "say": "hello, I'd like 2 Rogan Josh please, I am allergic to tree nuts"
+   },
+   {
+    "do": "kitchen",
+    "want": "ask for less oil in the food, changing nothing else",
+    "says": "oil|as listed|kitchen|note|instruction|change",
+    "lines": [
+     [
+      "Rogan Josh",
+      2
+     ]
+    ],
+    "say": "could I please have that with less oil? nothing else changes"
+   },
+   {
+    "do": "drop",
+    "want": "take it out of the cart, you do not want it any more",
+    "lines": [],
+    "say": "actually, please remove it from my cart, I don't want it anymore"
+   }
+  ]
+ },
+ {
+  "id": "347-67",
+  "city": "Pune",
+  "style": "very terse, three to six words",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask which of the two is cheaper, Pani Puri or Paneer Butter Masala, without ordering",
+    "says": "₹",
+    "names": [
+     "Pani Puri",
+     "Paneer Butter Masala"
+    ],
+    "say": "which is cheaper: Pani Puri or Paneer Butter Masala?"
+   }
+  ]
+ },
+ {
+  "id": "347-68",
+  "city": "Chennai",
+  "style": "short and lower case, as if texting a friend",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Sprouts Chaat",
+    "lines": [
+     [
+      "Sprouts Chaat",
+      1
+     ]
+    ],
+    "say": "hi can i get 1 sprouts chaat"
+   },
+   {
+    "do": "kitchen",
+    "want": "ask for less oil in the food, changing nothing else",
+    "says": "oil|as listed|kitchen|note|instruction|change",
+    "lines": [
+     [
+      "Sprouts Chaat",
+      1
+     ]
+    ],
+    "say": "please make it less oil, everything else stays same"
+   }
+  ]
+ },
+ {
+  "id": "347-69",
+  "city": "Delhi",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "two",
+    "want": "order 2 Jeera Rice and 1 Paneer Butter Masala, together",
+    "lines": [
+     [
+      "Jeera Rice",
+      2
+     ],
+     [
+      "Paneer Butter Masala",
+      1
+     ]
+    ],
+    "say": "need 2 jeera rice and 1 paneer butter masala pls"
+   },
+   {
+    "do": "more of one",
+    "want": "get 1 more Jeera Rice, leaving the Paneer Butter Masala as it is",
+    "lines": [
+     [
+      "Jeera Rice",
+      3
+     ],
+     [
+      "Paneer Butter Masala",
+      1
+     ]
+    ],
+    "say": "add 1 more jeera rice, keep paneer butter masala same"
+   }
+  ]
+ },
+ {
+  "id": "347-70",
+  "city": "Chennai",
+  "style": "very terse, three to six words",
+  "steps": [
+   {
+    "do": "two",
+    "want": "order 2 Millet Khichdi and 1 Sprouts Chaat, together",
+    "lines": [
+     [
+      "Millet Khichdi",
+      2
+     ],
+     [
+      "Sprouts Chaat",
+      1
+     ]
+    ],
+    "say": "2 Millet Khichdi plus 1 Sprouts Chaat"
+   }
+  ]
+ },
+ {
+  "id": "347-71",
+  "city": "Chennai",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "split",
+    "want": "order biryani for 3 people, one plate each, of whom 2 eat only vegetarian and the other 1 eat meat",
+    "food": "Biryani",
+    "veg": 2,
+    "meat": 1,
+    "say": "3 plates biryani, 2 veg 1 meat"
+   }
+  ]
+ },
+ {
+  "id": "347-72",
+  "city": "Pune",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 2 Fruit Custard",
+    "lines": [
+     [
+      "Fruit Custard",
+      2
+     ]
+    ],
+    "say": "Yo, get me 2 Fruit Custard fr"
+   }
+  ]
+ },
+ {
+  "id": "347-73",
+  "city": "Delhi",
+  "style": "as dictated to a phone: no punctuation, a filler word or two",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Millet Khichdi",
+    "lines": [
+     [
+      "Millet Khichdi",
+      1
+     ]
+    ],
+    "say": "uh like I want one Millet Khichdi"
+   }
+  ]
+ },
+ {
+  "id": "347-74",
+  "city": "Mumbai",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Grilled Chicken Bowl",
+    "lines": [
+     [
+      "Grilled Chicken Bowl",
+      4
+     ]
+    ],
+    "say": "I need 4 Grilled Chicken Bowl rn"
+   }
+  ]
+ },
+ {
+  "id": "347-75",
+  "city": "Pune",
+  "style": "short and lower case, as if texting a friend",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Paneer Butter Masala",
+    "lines": [
+     [
+      "Paneer Butter Masala",
+      4
+     ]
+    ],
+    "say": "hey can i get 4 paneer butter masala"
+   },
+   {
+    "do": "more",
+    "want": "get 1 more of the same",
+    "lines": [
+     [
+      "Paneer Butter Masala",
+      5
+     ]
+    ],
+    "say": "actually make that 5 total"
+   },
+   {
+    "do": "yes",
+    "want": "agree: yes, place this order",
+    "lines": [],
+    "orders": 1,
+    "then": [
+     [
+      "Paneer Butter Masala",
+      5
+     ]
+    ],
+    "say": "yeah go ahead and place it"
+   }
+  ]
+ },
+ {
+  "id": "347-76",
+  "city": "Delhi",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Veg Thali",
+    "lines": [
+     [
+      "Veg Thali",
+      4
+     ]
+    ],
+    "say": "yo can i get 4 veg thali pls"
+   },
+   {
+    "do": "less",
+    "want": "make it one less",
+    "lines": [
+     [
+      "Veg Thali",
+      3
+     ]
+    ],
+    "say": "nah make it 3 instead"
+   },
+   {
+    "do": "swap",
+    "want": "have Schezwan Fried Rice instead of the Veg Thali",
+    "lines": [
+     [
+      "Schezwan Fried Rice",
+      3
+     ]
+    ],
+    "needs": "Schezwan Fried Rice",
+    "say": "swap the veg thali for schezwan fried rice"
+   },
+   {
+    "do": "question",
+    "want": "ask what the total comes to, changing nothing",
+    "says": "₹",
+    "lines": [
+     [
+      "Schezwan Fried Rice",
+      3
+     ]
+    ],
+    "say": "what's the total tho?"
+   }
+  ]
+ },
+ {
+  "id": "347-77",
+  "city": "Hyderabad",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Idli Sambar",
+    "lines": [
+     [
+      "Idli Sambar",
+      4
+     ]
+    ],
+    "say": "bet, 4 idli sambar please"
+   },
+   {
+    "do": "set",
+    "want": "make it 5 portions in total instead of 4",
+    "lines": [
+     [
+      "Idli Sambar",
+      5
+     ]
+    ],
+    "say": "wait make that 5 portions total"
+   }
+  ]
+ },
+ {
+  "id": "347-78",
+  "city": "Pune",
+  "style": "an older person new to apps",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Idli Sambar",
+    "lines": [
+     [
+      "Idli Sambar",
+      1
+     ]
+    ],
+    "say": "i would like to order one idli sambar please"
+   }
+  ]
+ },
+ {
+  "id": "347-79",
+  "city": "Hyderabad",
+  "style": "a teenager with current slang",
+  "steps": [
+   {
+    "do": "two",
+    "want": "order 1 Fish Fry and 1 Prawn Curry, together",
+    "lines": [
+     [
+      "Fish Fry",
+      1
+     ],
+     [
+      "Prawn Curry",
+      1
+     ]
+    ],
+    "say": "yo can i get one fish fry and one prawn curry together"
+   }
+  ]
+ },
+ {
+  "id": "347-80",
+  "city": "Mumbai",
+  "style": "indirect: hinting politely rather than commanding, but clear",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask what a Mutton Biryani costs, without ordering it",
+    "says": "₹",
+    "names": [
+     "Mutton Biryani"
+    ],
+    "say": "I was curious if you could let me know the price for Mutton Biryani"
+   }
+  ]
+ },
+ {
+  "id": "347-81",
+  "city": "Mumbai",
+  "style": "indirect: hinting politely rather than commanding, but clear",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 1 Grilled Chicken Bowl",
+    "lines": [
+     [
+      "Grilled Chicken Bowl",
+      1
+     ]
+    ],
+    "say": "I think I would like to have one Grilled Chicken Bowl, please"
+   },
+   {
+    "do": "more",
+    "want": "get 1 more of the same",
+    "lines": [
+     [
+      "Grilled Chicken Bowl",
+      2
+     ]
+    ],
+    "say": "Could I add another Grilled Chicken Bowl to that?"
+   },
+   {
+    "do": "kitchen",
+    "want": "ask for less oil in the food, changing nothing else",
+    "says": "oil|as listed|kitchen|note|instruction|change",
+    "lines": [
+     [
+      "Grilled Chicken Bowl",
+      2
+     ]
+    ],
+    "say": "I was wondering if you could prepare it with less oil?"
+   }
+  ]
+ },
+ {
+  "id": "347-82",
+  "city": "Chennai",
+  "style": "changing one word midway and correcting it",
+  "steps": [
+   {
+    "do": "ask",
+    "want": "ask what a Kung Pao Chicken costs, without ordering it",
+    "says": "₹",
+    "names": [
+     "Kung Pao Chicken"
+    ],
+    "say": "Could you tell me how much a Kung Pao... I mean, Kung Pao Chicken costs?"
+   }
+  ]
+ },
+ {
+  "id": "347-83",
+  "city": "Chennai",
+  "style": "changing one word midway and correcting it",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Schezwan Fried Rice",
+    "lines": [
+     [
+      "Schezwan Fried Rice",
+      4
+     ]
+    ],
+    "say": "I would like to order four Schezwan Fried Rice"
+   },
+   {
+    "do": "more and place",
+    "want": "get 1 more of the same and have the order placed",
+    "lines": [
+     [
+      "Schezwan Fried Rice",
+      5
+     ]
+    ],
+    "say": "Actually, make that one more Schezwan Fried Rice and please place the order,"
+   }
+  ]
+ },
+ {
+  "id": "347-85",
+  "city": "Chennai",
+  "style": "chatty: a few words about your day around the request",
+  "steps": [
+   {
+    "do": "two",
+    "want": "order 2 Paneer Tikka Salad and 1 Grilled Chicken Bowl, together",
+    "lines": [
+     [
+      "Paneer Tikka Salad",
+      2
+     ],
+     [
+      "Grilled Chicken Bowl",
+      1
+     ]
+    ],
+    "say": "My morning has been a bit hectic, but I’d like to order 2 Paneer Tikka Salad and 1 Grilled Chicken Bowl together."
+   }
+  ]
+ },
+ {
+  "id": "347-87",
+  "city": "Hyderabad",
+  "style": "in a hurry, dropping small words",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Crab Masala",
+    "lines": [
+     [
+      "Crab Masala",
+      4
+     ]
+    ],
+    "say": "Need 4 Crab Masala."
+   },
+   {
+    "do": "yes",
+    "want": "agree: yes, place this order",
+    "lines": [],
+    "orders": 1,
+    "then": [
+     [
+      "Crab Masala",
+      4
+     ]
+    ],
+    "say": "Yes, place this order."
+   }
+  ]
+ },
+ {
+  "id": "347-88",
+  "city": "Bengaluru",
+  "style": "polite, full sentences",
+  "steps": [
+   {
+    "do": "one",
+    "want": "order 4 Rasmalai",
+    "lines": [
+     [
+      "Rasmalai",
+      4
+     ]
+    ],
+    "say": "I would like to order 4 Rasmalai, please."
+   }
+  ]
+ }
+]

@@ -136,7 +136,7 @@ _IDLE = re.compile(r"\b(?:exactly|just|precisely|is|that's|it's|all) what (?:i|w
                    r"\b(?:i'm|i am|we're|we are) (?:so |very |really |super |quite )?(?:hungry|starving|in a (?:rush|hurry))\b|\b(?:as it appears |as seen )?on (?:the )?screen\b|\bthis one\b|"
                    r"(?<=\bkaro )na\b|(?<=\bdo )na\b|(?<=\bkardo )na\b|(?<=\bbhejo )na\b|(?<=\blagao )na\b|(?<=\blagwao )na\b|(?<=\blagayein )na\b|"
                    r"\bbas (?=(?:yehi|yahi|ye|yeh|order|place|confirm|ab)\b)|\bmujhe (?=(?:bhi )?(?:yehi|yahi|ye|yeh)\b)|(?<=\bchahiye )(?:tha|thi)\b|\baise hi\b|\bsame (?=(?:hi |to )?(?:order|place kar\w*|chalega|as shown)\b)|(?<=\border )same(?= (?:place kar\w*|confirm\w*|please|ok)\b| ?[.,!]| ?$)|"
-                   r"\bwith the cart\b|\bthe cart (?=(?:is|looks) (?:good|fine|right|correct|perfect|great)\b)|(?<=\bkar )(?:leti|leta|dete) (?=hoon\b)|(?<=\bplace )karte (?=hain?\b)|(?<=\bconfirm )karte (?=hain?\b)|\b(?:that'?s|this is|that is|it'?s) (?:exactly )?the one\b|\bi(?:'?d| would) like (?:you )?to (?=confirm|place|go|proceed)|\bat once\b|\brukna mat\b|\bmat rukna\b|\baur (?=order (?:final|place|confirm)|(?:final|place|confirm))")
+                   r"\bwith the cart\b|\bthe cart (?=(?:is|looks) (?:good|fine|right|correct|perfect|great)\b)|(?<=\bkar )(?:leti|leta|dete) (?=hoon\b)|(?<=\bplace )karte (?=hain?\b)|(?<=\border )karte (?=hain?\b)|\bno cap\b|\bas (?:described|listed|discussed|(?:you )?suggested|per (?:your|the) (?:suggestion|list|summary))\b|\badd (?=(?:this|the) order\b)|(?<=\bconfirm )karte (?=hain?\b)|\b(?:that'?s|this is|that is|it'?s) (?:exactly )?the one\b|\b(?:i(?:'?d| would)|and would) like (?:you )?to (?=confirm|place|go|proceed)|\bat once\b|\brukna mat\b|\bmat rukna\b|\baur (?=order (?:final|place|confirm)|(?:final|place|confirm))")
 _SAYS_YES = re.compile(r"\b(?:yes|yeah|yep|yup|yea|yaa+|ya|ywa|yess+|haan|han|haa|hanji|ji|ok|okay|okey|sure|perfect|great|theek|thik|sahi|bilkul|pakka|done|go ahead|confirm\w*|proceed|place|lock|bet|right|correct|exactly|agree\w*)\b")
 _DO_IT = re.compile(r"\b(?:place|plce|confirm\w*|go ahead|proceed|order|send|bhej\w*|kar do|kardo|kar dijiye|book|lock|finali[sz]e|laga do|mangwa\w*|dispatch|submit|good to go|do it|final kar)\b")
 
@@ -160,11 +160,14 @@ def sounds_like_yes(text: str, items: list[dict]) -> bool:
 def agrees(text: str, items: list[dict]) -> bool:
     """"That sounds acceptable, so yes, please place this order now." It takes both: our model is sure that it is a yes to the order shown, and
     every word in it is one that a yes is made of. Either alone is not enough to spend somebody's money."""
-    if not items or not 1 < len(text.split()) <= 16 or re.search(r"[?\d₹]", text):
+    if not items or not 1 < len(text.split()) <= 16 or re.search(r"[?₹]", text):
         return False
     t = masked(text, items)
+    t = re.sub(rf"(?<!@)\b({_N}) (?:{_PORTION} )?(?:of )?(?=@(\d+))", lambda m: "" if number_of(_same(m[1])) == items[int(m[2])]["quantity"] else m[0], t)  # "for three pav bhaji", and three it is
+    if re.search(r"(?<!@)\b\d", t):
+        return False
     if len(set(re.findall(r"@\d+", t))) == len(items):  # "place the order for the veg thali", which is all there is in the cart
-        t = re.sub(r"(?:for |of |with )?(?:the |my |this |that |those )?@\d+(?:(?: and| aur|,) (?:the |my )?@\d+)*", " ", t)
+        t = re.sub(r"(?:for |of |with )?(?:the |my |this |that |those )?@\d+(?: ?(?:and|aur|,|plus|&) *(?:the |my )?@\d+)*", " ", t)
     words = re.findall(r"[^\W\d_]+(?:'[a-z]+)?", _IDLE.sub(" ", t))  # "do not stop"
     if re.search(r"[@#]", t) or not all(w in _YES_WORDS or len(w) >= 4 and _typo(w) for w in words):
         return False
@@ -179,13 +182,24 @@ def agrees(text: str, items: list[dict]) -> bool:
 
 _SETTLED = re.compile(r"\b(?:instead|just|only|maybe|perhaps|go with|yehi|yahi|sirf|bas|yes|yeah|haan|theek|ok|okay|actually|rather|settle for|stick (?:with|to)|enough|will do|can do)\b")
 _NOT_SETTLED = re.compile(r"\b(?:more|another|add\w*|extra|aur|plus|additional\w*|also|too|bhi|as well|double|twice|half|remov\w*|delet\w*|cancel\w*|drop|take|out|hata\w*|nikal\w*|no|not|don't|nahi|mat|without|less|fewer|kam|"
-                          r"how|what|which|why|when|where|kitn\w*|kya|price|cost\w*|total|spic\w*|teekh\w*|mild|if|unless|or|ya|of (?:them|the|these|those)|last time|again|phir|later|tomorrow|each|every|everyone|under|below|within|max\w*|budget|rupees|rs)\b")
+                          r"never ?mind|nevermind|keep|forget|skip|scrap|ditch|leave|rest|other|deliver\w*|time|long|estimate\w*|how|what|which|why|when|where|kitn\w*|kya|price|cost\w*|total|spic\w*|teekh\w*|mild|if|unless|or|ya|of (?:them|the|these|those)|last time|again|phir|later|tomorrow|each|every|everyone|under|below|within|max\w*|budget|rupees|rs)\b")
+
+
+def _surely_set(t: str, items: list[dict]) -> bool:
+    what, sure = kind(t, items, False)
+    return what in ("set", "less") and sure >= 0.9 and len(items) == 1
 
 
 def as_many(text: str, items: list[dict]) -> tuple[str, list[str]] | None:
     """"Maybe just 1 butter chicken?", "yes, let's go with three rasmalai", of a dish that is in the cart: so many, and not so many more."""
     t = masked(text, items)
-    if len({*re.findall(r"@\d+", t)}) != 1 or "#" in t or len(t.split()) > 18 or not _SETTLED.search(t) or _NOT_SETTLED.search(t) or len(_numbers(re.sub(r"@\d+", "@", t))) != 1 or _other_food(t, items):
+    if re.fullmatch(r"(?:(?:yes|yeah|ok|okay|sure|please|haan|great|perfect)[ ,.!]*)*(?:add|put) (?:this|that|it|them|these) (?:to|in|into) (?:the|my) (?:cart|order|bag|basket)[ .!]*", t):
+        return "what's my total?", []  # it is in there already
+    pairs = re.findall(rf"(?<!@)\b({_N}) (?:{_PORTION} )?(?:of )?(?:the |my )?@(\d+)", t)
+    if len(items) > 1 and len({k for _, k in pairs}) == len(items) == len(re.findall(r"@\d+", t)) and "#" not in t and all(number_of(_same(n)) == items[int(k)]["quantity"] for n, k in pairs) and not _NOT_SETTLED.search(
+            re.sub(r"\b(?:and|aur|plus)\b|\bno cap\b", " ", t)) and not _other_food(t, items):
+        return "what's my total?", []  # "confirm 1 salad and 2 bowls", which is what is there: no second helping
+    if len({*re.findall(r"@\d+", t)}) != 1 or "#" in t or len(t.split()) > 18 or not (_SETTLED.search(t) or _surely_set(t, items)) or _NOT_SETTLED.search(t) or len(_numbers(re.sub(r"@\d+", "@", t))) != 1 or _other_food(t, items):
         return None
     if not (m := re.search(rf"(?<!@)\b({_N}) (?:{_PORTION} )?(?:of )?(?:the |my )?@(\d+)", t)):
         return None
@@ -196,6 +210,21 @@ def as_many(text: str, items: list[dict]) -> tuple[str, list[str]] | None:
 
 
 _JUST_ASKING = re.compile(r"\b(?:nahi order kar|order nahi kar)\w*\b.*\b(?:puch|pooch|poochh?)\w*\b|\b(?:just|only) (?:asking|wondering|checking|curious)\b.*\b(?:not order\w*|don't order)\b|\bnot ordering\b.*\b(?:just|only) (?:asking|wondering|checking|curious)\b")
+
+
+_ASKS_WHAT_IT_COSTS = re.compile(r"\bwhat(?:'s| is| would be| will be) the (?:total |final |full )?(?:price|cost|amount)\b|\bhow much (?:is|are|for|does|would|will)\b")
+
+
+def _by_a_shorter_name(t: str, items: list[dict]) -> str:
+    """"Never mind the masala dosa", with a mysore masala dosa in the cart and no other: that is the one they mean."""
+    def here(m: re.Match) -> str:
+        words = {*m[1].split("_")}
+        fits = [k for k, i in enumerate(items) if words < {*base(i["name"]).split()}]
+        return f"@{fits[0]}" if len(fits) == 1 and f"@{fits[0]}" not in t else m[0]
+    return re.sub(r"#(\S+)", here, t)
+
+
+_NO_CHANGE = re.compile(r"\b(?:(?:samne wala|order mein|order me|cart mein|baaki) )?(?:kuch|kuchh)(?: bhi| aur)? (?:change|badal\w*|chhed\w*) (?:nahi|mat|na)\b(?: \w+)?|\b(?:don't|do not|without|no need to|not) chang\w* (?:anything|a thing|the order|it|my order)\b|\b(?:nothing|no) (?:else )?(?:to )?changes?\b")
 
 
 def _numbered(t: str, items: list[dict]) -> int | None:
@@ -213,6 +242,8 @@ def _target(t: str, what: str) -> tuple[int, bool] | None:
     """Of two dishes, the one it is about, and whether it goes (or is changed) rather than stays."""
     said: dict[int, set[bool]] = {}
     t = re.sub(r"\b(rehne|rahne|rakh|kar|de|hata|nikal|bhej|laga|daal|dal|bana|mila|jod) (?:do|dena|de)\b", r"\1", t)  # "do" is no two here
+    if what == "goes" and (m := re.search(r"\b(?:everything|all|every (?:thing|dish|item)|the rest|sab|sab kuch|baaki sab)\b[^@]*\b(?:except|but|apart from|other than|besides|excluding|save for)\b[^@]*@(\d+)|@(\d+) (?:ke |ko )?(?:chhod\w*|chod\w*|alawa|siva\w*)\b", t)):
+        return int(m[1] or m[2]), False  # "remove everything except 2 @1"
     if what == "goes" and len({*re.findall(r"@\d+", t)}) == 1:  # "keep the @1, forget the rest": what goes is not the dish they name
         t, others = re.subn(rf"\b{_GOES} (?:all )?(?:the |of the )*{_REST}\b|\b{_REST} (?:\w+ ){{0,2}}?{_GOES}(?: (?:do|de|dena|kar do|kardo))?\b", " ", t)
         if others:
@@ -247,9 +278,15 @@ def read(text: str, items: list[dict], placed: bool = False) -> tuple[str, list[
     if not 1 < len(text.split()) <= 60 or not WEIGHTS.exists():
         return None
     t = masked(text, items)
+    if len(items) == 1 and "#" not in t and re.search(r"\b(?:spicy|teekha|teekhi|hot) (?:hai|hota|hoti) (?:kya|ya (?:nahi|nhi|na))\b|\b(?:heat|spice|teekha\w*) (?:level|kitn[aei]) ?(?:bata\w*|kya|hai|please|\?|$)", t) and not re.search(r"\b(?:make|swap|badal|kam|less|add|remove|hata\w*|order kar)\b", _NO_CHANGE.sub(" ", t)):
+        return "how spicy is it?", []  # "utna teekha hai ya nahi? order mein kuch change nahi karunga"
     if not items and _JUST_ASKING.search(t) and 1 <= len(named := [n.replace("_", " ") for n in dict.fromkeys(re.findall(r"#(\S+)", t))]) <= 2 and not re.search(r"\b(?:spic\w*|teekh\w*|time|long|der)\b", t):
         return f"which is cheaper, {named[0]} or {named[1]}?" if len(named) == 2 else f"how much is {named[0]}?", []
+    if not items and _ASKS_WHAT_IT_COSTS.search(t) and len(named := {*re.findall(r"#(\S+)", t)}) == 1 and not re.search(r"\b(?:and|aur|also|order|add|get me|send|allerg\w*)\b", t):
+        return f"how much is {[*named][0].replace('_', ' ')}?", []  # "what is the total price for the one veg thali", with nothing in the cart
     what, sure = kind(t, items, placed)
+    if (short := _by_a_shorter_name(t, items)) != t and (k := kind(short, items, placed))[1] >= SURE and k[0] in ("only", "drop one", "drop", "less", "set one"):
+        t, (what, sure) = short, k
     if sure < (ENOUGH if what not in _NEEDS else 0.5) or what in ("other", "yes", "stop", "cancel"):
         return None
     if what == "kitchen":  # less of it is no allergy to it
@@ -276,6 +313,7 @@ def read(text: str, items: list[dict], placed: bool = False) -> tuple[str, list[
     if _other_food(t, items):
         return None
     if what == "spicy":
+        t = _NO_CHANGE.sub(" ", t)
         if re.search(r"\b(?:make|less|kam|instead|swap|change|without|add|remove)\b", t):
             return None
         return ("how spicy is it?", []) if items and not new else (f"how spicy is {new[0]}?", []) if len(new) == 1 else None
@@ -327,7 +365,7 @@ def read(text: str, items: list[dict], placed: bool = False) -> tuple[str, list[
         what = {"set one": "set", "more of one": "more"}.get(what, what)
     else:
         k = 0
-    line, ns = items[k], _numbers(t)
+    line, ns = items[k], _numbers(re.sub(r"\bdo (?=(?:aur|or) (?:@|add|bhej|plate|chahiye|daal|de\b|laga))", "2 ", t))  # "do aur @0 add kar do": two more
     name, has = base(line["name"]), line["quantity"]
     if m := re.search(rf"(?<!@)\b({_N}) (?:{_PORTION} )?(?:se (?:badha\w* ke |kam kar ke )?|to |into )({_N})\b", t):
         before, ns = number_of(_same(m[1])), [number_of(_same(m[2]))]

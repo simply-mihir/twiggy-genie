@@ -208,6 +208,8 @@ def normalize(text: str) -> str:
     t = re.sub(rf"\b((?:{_COUNT}) ((?:[a-z]+ ){{0,3}}[a-z]+))[ ,.;?—–-]+(?:(?:oh|no|wait|sorry|oops|actually|i mean|i meant)[ ,.;—–-]+)+\2(?: (?:portions?|plates?))?(?=[ ]*(?:[,.?!]|$))", r"\1", t)
     t = re.sub(rf"\b(?:{_COUNT}) ((?:[a-z]+ ){{0,3}}[a-z]+)[ ,.;?—–-]+(?:(?:oh|no|wait|sorry|oops|actually)[ ,.;—–-]+)+((?:{_COUNT}) \1)\b", r"\2", t)
     t = re.sub(r"\b(one|a|1) (plate|bowl|portion|serving) of ([a-z ]+?)[ ,.?!;]+(?:(?:oh|no|wait|sorry|oops|actually)[ ,.;—–-]+)+make (?:that|it) (?:one|a|1) (?:plate|bowl|portion|serving)\b", r"\1 \2 of \3", t)
+    t = re.sub(r"\bhatwa (?=do\b|de|dijiye|dena)", "hata ", t)
+    t = re.sub(r"\bchillin[g']?(?= |$|[,.!])", "relaxing", re.sub(r"\b(pretty|so|super|all|really|very|kinda) chill\b", r"\1 calm", t))  # no chilli
     t = re.sub(r"\b(kitn[aei]|zyada|jyada|bahut|bohot|thoda|thodi|kam) teekh?\b", r"\1 teekha", t)  # else "teek" is "theek"
     t = re.sub(r"\b([a-z]{3,}\d{2,}) (?:coupon |promo )?code\b", r"coupon code \1", t)
     t = re.sub(r"(?<!coupon )(?<!promo )\bcode (?=[a-z]+\d)", "coupon code ", t)

@@ -191,7 +191,7 @@ def _with_to(m: re.Match) -> str:
 
 _LIST_STARTS = re.compile(r".*\b(?:have|has|had|having|with|my|a|an|the|is|am|are|i'm|i|got|severe|serious|bad|mild|known|food|mujhe|mereko|humein|main|"
                           r"unko|usko|bete|beti|ko|hai|get|me|want|need|please|due|because|of)\b")
-_NOT_AN_ALLERGEN = set("any the other food foods have has had with severe serious bad mild known and are not her his their this that "
+_NOT_AN_ALLERGEN = set("isliye islie isiliye iske liye kyunki kyuki lekin magar kha khata khati sakta sakti sakte warna any the other food foods have has had with severe serious bad mild known and are not her his their this that "
                        "about some also being anything nothing everything all most kind kinds stuff things lactose tree your our "
                        "major minor huge big real fr ngl tbh lol bro bruh literally deadass actual legit proper crazy insane bestie fam yaar bhai btw fyi note medical family strong high extreme "
                        "life threatening very super so really quite kinda ongoing lifelong new old whole genuine definite absolute total "
@@ -1248,7 +1248,7 @@ GREETING = re.compile(r"^(hi|hii+|hello|hey|namaste|good (morning|evening|aftern
 SECOND_PERSON_QUESTION = re.compile(r"\b(who are you|what can you do|help)\b")
 
 
-_CANCEL_WORDS = set("""main mai hoon hu hun deta deti raha rahi karta karti leta leti cancel cancelling order orders it that this them the my our mine a an whole entire full complete food delivery meal current latest last recent today's todays placed just now
+_CANCEL_WORDS = set("""i'm main mai hoon hu hun deta deti raha rahi karta karti leta leti cancel cancelling order orders it that this them the my our mine a an whole entire full complete food delivery meal current latest last recent today's todays placed just now
     please kindly want wanna need have to would like i i'd i'll we we'd you u can could will do does let's lets get go ahead and of with for me us all everything everyone completely immediately right away asap quickly fast
     urgent urgently jaldi abhi kar karo kardo karde karna karni karwa do de dena dijiye dijiyega kijiye kr krdo mera meri mere mujhe hume humein apna ko ka ki ke hai h tha wala wali wo woh ye yeh jo is isko ise usko use sab
     poora pura yaar yar bhai bhaiya bro dude sir madam ji hey hi hello ok okay so well actually sorry wait stop no nah nope arre arey oh oops um uh nvm rn ab chahta chahti chahte hoon hun hu asking request requesting
@@ -1276,7 +1276,10 @@ def cancelling(text: str, cart_empty: bool) -> str | None:
     """What 'cancel' refers to: order | keep | policy | item | unclear | unsure. Cancelling a real order must not be a guess."""
     t = normalize(text)
     if not re.search(r"\bcancel", t):
-        return None
+        return "unsure" if cart_empty and re.search(r"\b(?:don'?t|do not|no longer) (?:want|need)\b.*\b(?:just|i) (?:placed|ordered)\b", t) else None
+    if cart_empty and re.search(r"\bcancel (?:the |my |that |this )?order (?:that |which )?(?:i )?(?:have |had )?just (?:placed|made|gave)\b", t):
+        from .whole import mark  # it reads with the help of this module
+        t = re.sub(r" for (?:(?:\w+ )?#\S+(?: ?,| and| aur)? ?)+(?=$|[.!?, ])", " ", mark(t, [])).strip()  # "for two dal makhani and one jeera rice": which order it is, and no part of it
     if _KEEP.search(t):
         return "keep"
     if _CANCEL_POLICY.search(t):

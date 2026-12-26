@@ -68,10 +68,14 @@ NOT_A_YES = """
 
 @pytest.mark.parametrize("text", [
     "That sounds acceptable, so yes, please place this order now.", "ywa, please confirm and plce this order", "Bet, that sounds fire, go ahead and lock it in.",
-    "Haan haan, kar de confirm order, rukna mat.", "ok put the order thru", "yess, pls place dis order", "Yess place ths ordrr", "Yes, that is exactly what I want, please place this order.", "yaar ye order sahi lag raha hai, place karo na", "Yes, no changes, please confirm the order", "Yes, yes, place this order. Go ahead, charge it.", "Yes, thats the one, pleas place the ordder.", "Yes, that is correct, go ahead and place the order for the Masala Dosa.",
+    "Haan haan, kar de confirm order, rukna mat.", "ok put the order thru", "Haan bilkul yehi order karte hain", "Yes, add this order", "Yes, I confirm and would like you to place this order.", "yes put the order for two Masala Dosa", "yess, pls place dis order", "Yess place ths ordrr", "Yes, that is exactly what I want, please place this order.", "yaar ye order sahi lag raha hai, place karo na", "Yes, no changes, please confirm the order", "Yes, yes, place this order. Go ahead, charge it.", "Yes, thats the one, pleas place the ordder.", "Yes, that is correct, go ahead and place the order for the Masala Dosa.",
 ])
 def test_a_yes_in_words_nobody_listed(text):
     assert intent.agrees(text, ONE) and not intent.agrees(text, [])
+
+
+def test_a_yes_with_another_number_is_none():
+    assert not intent.agrees("yes put the order for three Masala Dosa", ONE) and not intent.agrees("yes place the order for 2 people", ONE)
 
 
 def test_no_other_message_is_a_yes():
@@ -104,6 +108,9 @@ def test_a_likely_yes_in_unknown_words_shows_the_order_again(auto):
     ("Actually, switch that back to 5 Masala Dosa instead.", ONE, "make the masala dosa 5 in total"),
     ("Ek kaam kar, 3 portions kar de total, 2 wale order ko update kar.", ONE, "make the masala dosa 3 in total"),
     ("Since I am feeling a bit extra hungry today, let's make that 4 Masala Dosa instead, but keep the 3 Medu Vada as they are.", TWO, "make the masala dosa 4 in total"),
+    ("remove everything except 3 Medu Vada", TWO, "remove the masala dosa"), ("Abhi do aur Medu Vada add kar do, wahi jo pehle liye the", [VADA], "make the medu vada 5 in total"),
+    ("What is the total price for the one Veg Thali to stay within my 350 rupee limit?", [], "how much is veg thali?"),
+    ("Just need to confirm the delivery time estimate for 2 Masala Dosa", ONE, "how long will it take?"),
     ("wait, forget the masala dosa, just leave the medu vada", TWO, "remove the masala dosa"),
     ("actually just keep the medu vada, forget the rest", TWO, "remove the masala dosa"),
     ("Which cost less kathi roll or medu vada", [], "which is cheaper, chicken kathi roll or medu vada?"),
@@ -145,13 +152,29 @@ def test_an_allergy_said_in_a_hurry(text, allergens):
 @pytest.mark.parametrize(("text", "want"), [
     ("maybe just 1 masala dosa?", "make the masala dosa 1 in total"), ("can do 1 masala dosa instead", "make the masala dosa 1 in total"),
     ("Yes, that sounds good, let's go with three Masala Dosa.", "make the masala dosa 3 in total"), ("Haan, theek hai, yehi 2 masala dosa laga do", "what's my total?"),
-    ("ok add 2 masala dosa", None), ("just 1 more masala dosa", None), ("yes 2 masala dosa and a lassi", None), ("maybe 3 masala dosa under 500", None),
+    ("Yes, add this to the cart.", "what's my total?"), ("Please give me three Masala Dosa portions.", "make the masala dosa 3 in total"), ("ok add 2 masala dosa", None), ("just 1 more masala dosa", None), ("yes 2 masala dosa and a lassi", None), ("maybe 3 masala dosa under 500", None),
 ])
 def test_a_number_with_a_dish_that_is_there_is_no_more_of_it(text, want):
     """"Maybe just 1 butter chicken?" made three of two."""
     got = intent.as_many(text, ONE)
     assert (got[0] if got else None) == want
     assert intent.as_many("only one medu vada", TWO) is None
+
+
+def test_a_shorter_name_for_the_dish_that_is_there():
+    mysore = {"dish_id": "C", "name": "Mysore Masala Dosa (Large)", "quantity": 1}
+    assert intent.read("Never mind the Masala Dosa, just keep the 3 Medu Vada.", [VADA, mysore]) == ("remove the mysore masala dosa", [])
+    assert (intent.read("add a masala dosa too", [VADA, mysore]) or ("add 1 masala dosa",))[0] == "add 1 masala dosa"
+
+
+def test_what_is_in_the_cart_said_again_is_no_second_helping():
+    assert intent.as_many("Totally, confirm 2 Masala Dosa and 3 Medu Vada, no cap", TWO) == ("what's my total?", [])
+    assert intent.as_many("confirm 3 Masala Dosa and 3 Medu Vada", TWO) is None
+
+
+def test_chilling_at_home_is_no_chilli():
+    want = ("2 lemon rice, under 500 rupees", [])
+    assert loosely.order("my day's been pretty chill, just chilling at home. I'd love to order 2 Lemon Rice, keeping it under 500 rupees total.", sure=True) == want
 
 
 def test_they_like_it_hot_and_named_the_dish(auto):
@@ -168,9 +191,52 @@ def test_only_asking_puts_nothing_in_the_cart(auto):
 
 def test_one_veg_and_two_with_meat():
     assert loosely.halves("hey can i get a veg biryani plate and two meat biryani plates for 3") == (1, 2)
+    assert loosely.halves("Biryani, 4 plates, veg for 2, meat for 2") == (2, 2)
+    assert loosely.halves("Need 5 veg biryani plates (2 veg, 3 meat)") == (2, 3)
+    assert loosely.halves("biryani for three people, one each, and let the person who's vegetarian have their own plate, no meat on that one") == (1, 2)
+    assert loosely.halves("biryani for two, with one plate for someone who only eats vegetarian and another for someone who eats meat") == (1, 1)
+
+
+def test_a_yes_that_names_the_dish_places_the_order(auto):
+    """It was understood as a yes, and then answered as a question about the cart."""
+    c = Chat("auto", city="Chennai")
+    c.say("2 chettinad chicken")
+    assert "Order placed" in c.say("Yes, I confirm, place the order for 2 Chettinad Chicken")
+
+
+@pytest.mark.parametrize(("text", "what"), [
+    ("Please cancel the order I just placed for two Dal Makhani and one Jeera Rice", "order"), ("cancel the dal makhani from the order i just placed", "unsure"),
+    ("I don't want the 3 Rogan Josh I just placed", "unsure"), ("don't cancel the order i just placed for two dal makhani", "keep"),
+])
+def test_which_order_it_was_is_no_part_of_it(text, what):
+    assert understand.cancelling(normalize(text), True) == what
+
+
+@pytest.mark.parametrize("text", ["yeh utna teekha hai ya nahi? Order mein kuch change nahi karunga", "Roll ka heat level batao, samne wala kuch bhi change nahi karna."])
+def test_how_hot_is_it_changes_nothing(text):
+    """One of them had swapped the dish for a hotter one."""
+    roll = {"dish_id": "D", "name": "Chicken Kathi Roll (Large)", "quantity": 1}
+    assert intent.read(text, [roll]) == ("how spicy is it?", []) and intent.read("teekha hai, kam teekha kar do", [roll]) is None
+
+
+def test_a_reason_in_hindi_is_no_allergen():
+    msg = understand.read(normalize("2 Bhel Puri chahiye, par mujhe gluten allergy hai, isliye nahi kha sakta"))
+    assert (msg.allergens, msg.unlabelled) == (["gluten"], []) and understand.read(normalize("mujhe kiwi se allergy hai")).unlabelled == ["kiwi"]
+
+
+def test_an_order_named_by_all_that_is_in_it_is_cancelled(auto):
+    """"Cancel the chettinad chicken order I just placed" was turned down. A part of an order still is: only the whole can be cancelled."""
+    for city, first, text, gone in (("Chennai", "2 chettinad chicken", "Please cancel the Chettinad Chicken order I just placed.", True),
+                                    ("Hyderabad", "1 sprouts chaat and 1 quinoa salad", "Please cancel the order for Sprouts Chaat.", False),
+                                    ("Chennai", "2 chettinad chicken", "cancel the order for the rasmalai", False)):
+        c = Chat("auto", city=city)
+        c.say(first)
+        assert "Order placed" in c.say("yes")
+        assert ("Cancelled" in (reply := c.say(text)) or "cancelled your" in reply.lower()) is gone, reply
 
 
 def test_a_cancellation_in_the_first_person():
+    assert understand.cancelling("I'm calling off the order I just placed.", True) == "order"
     assert understand.cancelling(normalize("Nahi, ab main yeh order cancel kar deta hoon."), True) == "order"
     assert understand.cancelling(normalize("main order cancel nahi kar raha"), True) == "keep"
 
@@ -199,7 +265,7 @@ def test_if_it_is_no_trouble_is_no_allergy():
     ("I'll take 2 Kung Pao Chicken... no wait, I mean order 2 Kung Pao Chicken.", ("2 kung pao chicken", [])),
     ("2 Veg Manchurian and 1 Schezwan Fried... wait, I mean Schezwan Fried Rice please", ("2 veg manchurian and 1 schezwan fried rice", [])), ("just one Schezwan Fried Rice, but I really have a hard time with capsicum so if that could be avoided it would be great", ("1 schezwan fried rice, no capsicum", [])),
     ("Could you please prepare 2 Chicken Kathi Rolls for me? I must avoid peanuts entirely due to a bad allergy.", ("2 chicken kathi roll, i'm allergic to peanut", [])),
-    ("Millet Khichdi ek aur Grilled Chicken Bowl do do, ek saath do", ("1 millet khichdi and 2 grilled chicken bowl", [])), ("ek saath do dabeli", ("2 dabeli", [])),
+    ("Millet Khichdi ek aur Grilled Chicken Bowl do do, ek saath do", ("1 millet khichdi and 2 grilled chicken bowl", [])), ("could I have 2 Veg Hakka Noodles, could you do that without the heat please", ("2 veg hakka noodles, not spicy", [])), ("ek saath do dabeli", ("2 dabeli", [])),
     ("2 dal makhani plss, no gngier at all", None), ("send one chole bhature to my mom in Pune", None), ("3 vada pav, 1 of them mild", None), ("kitchen kab band hota hai aur dabeli bhej do", None),
 ])
 def test_what_is_known_to_be_an_order(text, want):

@@ -603,6 +603,11 @@ def _for_two(t: str) -> str | None:
     return f"one {names[0]} for me and something {'vegan' if re.search(r'\bvegan\b', t) else 'veg'} for my wife"
 
 
+def without_dishes(marked: str) -> str:
+    """"Cancel the 2 #dal_makhani order", without the dishes."""
+    return re.sub(r"\s+", " ", re.sub(rf"(?: (?:for|of|with))?(?: (?:the|my|that))?(?: (?:{_N}|a|an))? #\S+(?: ?(?:,|and|aur|&)(?: (?:the|my))?(?: (?:{_N}|a|an))? #\S+)*", " ", marked))
+
+
 def number_of(word: str) -> int:
     return int(word) if word.isdigit() else 2 if word == "do" else _NUMBERS[word]
 

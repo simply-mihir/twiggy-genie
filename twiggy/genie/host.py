@@ -604,9 +604,13 @@ def _edit(text: str, items: list[dict], has_order: bool) -> whole.Change | None:
 
 def _plainly(said: str, items: list[dict], state: dict) -> tuple[str, list[str]] | None:
     """What our own small model makes of it, unless code has read every word or something else is being asked."""
+    if items and state.get("pending") and intent.agrees(said, items):
+        return None  # "place the order for 2 chettinad chicken", which is the order that was shown
     if understand.is_yes(said) or items and state.get("last_order") and re.search(r"\bcancel", normalize(said)) and "@" not in whole.mark(normalize(said), items) or not items and (state.get("maybe") or state.get("offer")) or items and state.get("offer"):
         return None
     msg = understand.read(said)
+    if items and understand.certain(said, msg, False) and (asked := intent.read(said, items)) and asked[0] in ("how long will it take?", "how spicy is it?"):
+        return asked  # "confirm the delivery time estimate for 1 paneer salad": a question, answered with one
     if items and not (msg.has_limits or msg.maybe or msg.unlabelled) and (n := intent.as_many(said, items)):
         return n
     if understand.certain(said, msg, not items) or understand.asks_last_time(said) or understand.asks_nutrition(said) or understand.asks_popular(said, msg):
@@ -991,6 +995,11 @@ async def cancel(_: State, runtime: Run) -> None:
             for i in turn.cart["items"]:
                 await turn.act("update_cart_item", {"dish_id": i["dish_id"], "quantity": 0})
             return turn.say(turn.phrase("cleared"))
+    if what == "unsure" and not turn.cart["items"] and "#" in (at := whole.mark(normalize(runtime.context.text), [])):
+        # "Cancel the chettinad chicken order": plain enough if that is all there is in it. Part of an order cannot be cancelled.
+        latest, named = await turn.act("track_order", {}), {n.replace("_", " ") for n in re.findall(r"#([a-z_]+)", at)}
+        if latest.ok and named == {whole.base(i["name"]) for i in latest.data["items"]} and understand.cancelling(whole.without_dishes(at), True) == "order":
+            what = "order"
     if what == "order":
         await turn.cancel()
     else:
