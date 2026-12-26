@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { Chat, pictured, type ChatHandle } from "./Chat";
-import { feastFor } from "./Feast";
 import { serve, sse, streamed } from "./test-utils";
 
 const ME = { name: "Asha", diet: "veg", allergens: [], city: "Pune", area: "", address: "", budget: 500 };
@@ -152,22 +151,12 @@ it("shows a photo only for an idea that names one dish", () => {
   for (const idea of ["biryani for one under 350", "something spicy", "a dessert under 200"]) expect(pictured(idea)).toBeUndefined();
 });
 
-it("shows a dish for the hour, and never one that somebody avoids", () => {
-  const at = (hour: number, diet: string, ...allergens: string[]) => feastFor({ diet, allergens }, hour)?.photo;
-  expect([6, 13, 19, 23, 2].map((h) => at(h, "nonveg"))).toEqual(["masala-dosa", "hyderabadi-chicken-biryani", "kadai-paneer", "gulab-jamun", "gulab-jamun"]);
-  for (let h = 0; h < 24; h++) {
-    for (const diet of ["veg", "eggetarian"]) expect(at(h, diet)).not.toBe("hyderabadi-chicken-biryani");
-    expect(at(h, "veg", "dairy")).toBe("masala-dosa");
-    expect(at(h, "jain")).toBeUndefined(); // the menu has none of the four as Jain
-  }
-});
-
-it("clears the dish away for the conversation, and brings it back for a new one", async () => {
+it("sends the genie away for the conversation, and brings him back for a new one", async () => {
   const { ref } = open({ "POST /chat": reply({ type: "delta", text: "Here." }) });
   const chat = screen.getByLabelText("Chat with Genie");
   await screen.findByText(/Dinner time/);
   expect(chat.className).toBe("chat new");
-  expect(chat.querySelector(".feast")).toBeTruthy();
+  expect(chat.querySelector(".spirit")).toBeTruthy();
   await type("dosa");
   await screen.findByText("Here.");
   expect(chat.className).toBe("chat");
@@ -181,7 +170,7 @@ it("does not greet for a moment when an old chat is about to come back", async (
   open({ "GET /conversations/c9": () => new Promise<Response>((r) => { answer = r; }) });
   await act(() => new Promise((r) => setTimeout(r, 30)));
   expect(screen.queryByText(/Dinner time/)).toBeNull();
-  expect(document.querySelector(".feast")).toBeNull();
+  expect(document.querySelector(".spirit")).toBeNull();
   await act(async () => answer(Response.json({ messages: [{ role: "user", content: "dosa" }, { role: "assistant", content: "Shall I?" }], awaiting_yes: false })));
   expect(await screen.findByText("Shall I?")).toBeTruthy();
   expect(screen.queryByText(/Dinner time/)).toBeNull();

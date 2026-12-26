@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from "react";
 import { api, ApiError, chat, messageOf, rupees, type Cart, type Group, type Order, type Preview, type Profile, type Starters } from "./api";
 import { DishPhoto, photoOf } from "./Dish";
-import { Feast } from "./Feast";
+import { Genie, Lamp } from "./Genie";
 import { canSpeak, speak, useListening } from "./voice";
 
 type Step = { text: string; label: string; ok: boolean };
@@ -161,11 +161,11 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
   }));
 
   const started = messages.some((m) => m.from !== "update"), welcome = !started && !resuming && starters;
-  const greeted = useRef(false); // once shown, the dish stays, so that it can fade away
+  const greeted = useRef(false); // once shown, the genie stays, so that he can go back into his lamp
   greeted.current ||= !!welcome;
   return (
     <section className={"chat" + (started ? "" : " new")} aria-label="Chat with Genie">
-      {greeted.current && <Feast me={me} />}
+      {greeted.current && <Genie here={!started} reading={!!draft} />}
       <div className="log" ref={log} role="log" aria-live="polite">
         {welcome && (
           <div className="hello">{welcome.greeting.replace("?", "")}{me.name && `, ${me.name}`}{welcome.greeting.endsWith("?") ? "?" : "!"} {welcome.reason} What are you in the mood for?</div>
@@ -183,7 +183,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
                 <ul>{m.steps.map((s, i) => <li key={i} className={s.ok ? "" : "bad"}>{s.text}</li>)}</ul>
               </details>
             )}
-            {m.working ? <div className="typing">Genie is working on it<i /><i /><i /></div> : <>
+            {m.working ? <div className="typing"><Lamp />Genie is working on it<i /><i /><i /></div> : <>
               {before && <div>{before}</div>}
               {m.preview && <PreviewCard order={m.preview} />}
               <div>{rest}</div>
