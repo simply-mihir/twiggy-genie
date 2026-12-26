@@ -83,8 +83,8 @@ function Home({ me, setMe, options }: { me: Profile; setMe: (p: Profile) => void
         <strong className="brand">Twiggy</strong>
         <span className="who">{[DIETS[me.diet], me.allergens.length > 0 && "no " + me.allergens.map((a) => a.replace("_", " ")).join(", "),
           me.area ? `${me.area}, ${me.city}` : me.city].filter(Boolean).join(" · ")}</span>
-        <button type="button" onClick={() => chat.current?.restart()}>New chat</button>
-        <button type="button" onClick={() => setProfileOpen(true)}>Profile</button>
+        <button type="button" className="quiet" onClick={() => chat.current?.restart()}>New chat</button>
+        <button type="button" className="quiet" onClick={() => setProfileOpen(true)}>Profile</button>
       </header>
       <main>
         <Chat ref={chat} me={me} onCart={setCart} onOrder={(o) => { setOrder(o); refresh(); }} onGroup={setGroup} />

@@ -12,7 +12,7 @@ The rules that matter (allergens, diet, closed restaurants, confirmation before 
 
 | Layer | Built with |
 |---|---|
-| Web app | React 19, TypeScript, Vite |
+| Web app | React 19, TypeScript, Vite. No UI or animation library: the motion is CSS |
 | API | Python, FastAPI, SQLAlchemy |
 | Database | Postgres (Docker locally, Neon or Supabase in production), Alembic migrations |
 | MCP server and client | Official MCP Python SDK |
@@ -243,6 +243,10 @@ npm --prefix web test
 
 Tests the web app: the chat stream, yes/no buttons, errors, refreshes and voice, with the browser's speech engines replaced by fakes.
 
+## Look and photos
+
+The look follows Seoul, a free design from [MotionSites.ai](https://motionsites.ai/design/seoul-street-menu); the code is our own. All 46 dishes have a photo that shows that dish, from Wikimedia Commons and Flickr under open licences. They are cropped, and [credits.json](web/src/dishes/credits.json) says whose each one is; the site lists them under "About the photos". Fonts and photos come from our own server, so the page still loads nothing from elsewhere. It follows the light or dark setting of the device, and nothing moves for someone who asked for less motion.
+
 ## Deploy
 
 `render.yaml` and the `Dockerfile` deploy the whole thing as one service. Create a Postgres database (Neon and Supabase have free tiers), create a Render Blueprint from this repo, and paste in `DATABASE_URL` and the LLM settings. Migrations run and seed data is loaded on boot.
@@ -261,7 +265,7 @@ Tests the web app: the chat stream, yes/no buttons, errors, refreshes and voice,
 | M4 Genie agent | `genie/host.py` (the graph), `planner_llm.py`, `planner_rules.py` |
 | M5 Guardrails | `guardrails.py`, called by `checkout.py` on add, preview and place |
 | M6 Evals | `evals/run.py`, and `evals/unseen.py` for chats nobody has tried |
-| G1 Streaming and tool trace | `api.py` (`/api/chat`), `web/src/Chat.tsx` |
+| G1 Streaming and tool trace | `api.py` (`/api/chat`), `web/src/Chat.tsx`: each step is named as it happens, and an order is a card built from the server's preview, not from the model's words |
 | G2 Preference memory | `orders.past`: "my usual", also offered when the chat opens |
 | G3 Live tracking in the chat | `/api/orders/{id}/events` (SSE) |
 | Bonus: voice in and out | `web/src/voice.ts`. Speaking needs Chrome, Edge or Safari |

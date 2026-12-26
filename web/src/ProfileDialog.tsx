@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, messageOf, type Options, type Profile } from "./api";
+import { Credits } from "./Credits";
 import { ProfileFields, readProfile } from "./ProfileFields";
 
 type Token = { id: string; label: string; expires_at: number };
@@ -50,6 +51,7 @@ export function ProfileDialog({ me, options, onClose, onSaved }: Props) {
         sessionStorage.clear();
         location.reload();
       }}>Log out</button>
+      <Credits />
     </dialog>
   );
 }

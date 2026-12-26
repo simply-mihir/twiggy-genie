@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { api, ApiError, chat, messageOf, type Cart, type Group, type Order, type Profile, type Starters } from "./api";
+import { api, ApiError, chat, messageOf, rupees, type Cart, type Group, type Order, type Preview, type Profile, type Starters } from "./api";
+import { DishPhoto } from "./Dish";
 import { canSpeak, speak, useListening } from "./voice";
 
 type Step = { text: string; label: string; ok: boolean };
-type Message = { id: number; from: "user" | "genie" | "update"; text: string; steps: Step[]; working?: boolean; ask?: boolean; fixes?: string[] };
+type Message = { id: number; from: "user" | "genie" | "update"; text: string; steps: Step[]; working?: boolean; ask?: boolean; fixes?: string[]; preview?: Preview };
 export type ChatHandle = { send: (text: string) => void; note: (text: string) => void; restart: () => void };
 type Props = {
   me: Profile; onCart: (c: Cart) => void; onOrder: (o: Order) => void; onGroup: (g: Group) => void; ref: Ref<ChatHandle>;
@@ -19,6 +20,33 @@ const describe = (args: Record<string, unknown>) =>
 
 let nextId = 1;
 const message = (from: Message["from"], text: string, extra: Partial<Message> = {}): Message => ({ id: nextId++, from, text, steps: [], ...extra });
+/** Where the order is listed in the text, the card goes instead: what stands before it, and what comes after. */
+function around(text: string, p: Preview): [string, string] {
+  const lines = text.split("\n"), from = lines.indexOf(p.restaurant_name);
+  const to = lines.findIndex((l, i) => i > from && l.startsWith("Total ₹"));
+  if (from < 0 || to < 0) return ["", text];
+  return [lines.slice(0, from).join("\n").trim(), lines.slice(to + 1).join("\n").trim()];
+}
+
+function PreviewCard({ order }: { order: Preview }) {
+  return (
+    <div className="card" role="group" aria-label={`Order from ${order.restaurant_name}`}>
+      <div className="card-head"><strong>{order.restaurant_name}</strong><span className="muted">about {order.eta_minutes} min</span></div>
+      <ul>
+        {order.items.map((i, n) => (
+          <li key={i.dish_id + (i.added_by ?? "")} style={{ animationDelay: `${Math.min(n, 6) * 70}ms` }}>
+            <DishPhoto name={i.name} />
+            <span>{i.quantity} × {i.name}{i.added_by && <em className="by">{i.added_by}</em>}</span>
+            <span className="price">{rupees(i.line_total)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="total"><span>Total</span><span>{rupees(order.total)}</span></div>
+      <p className="muted">To {order.delivery_address}</p>
+    </div>
+  );
+}
+
 const SAVED = "twiggy-conversation";
 
 export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
@@ -56,7 +84,14 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
     return () => { current = false; };
   }, []);
 
-  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [messages]);
+  useEffect(() => {
+    const box = log.current!, down = () => box.scrollTo?.({ top: box.scrollHeight });
+    down();
+    if (typeof ResizeObserver === "undefined") return;
+    const sizes = new ResizeObserver(down); // on a phone the cart takes room from the chat when it fills
+    sizes.observe(box);
+    return () => sizes.disconnect();
+  }, [messages]);
 
   async function send(raw: string) {
     const text = raw.trim();
@@ -75,6 +110,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
           case "meta": conversation.current = e.conversation_id; sessionStorage.setItem(SAVED, e.conversation_id); break;
           case "delta": show(said + e.text); break;
           case "replace": show(e.text); break;
+          case "preview": change(() => ({ preview: e.preview })); break;
           case "ask": change(() => ({ ask: true })); break;
           case "fixes": change(() => ({ fixes: e.replies })); break;
           case "cart": onCart(e.cart); break;
@@ -82,7 +118,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
           case "group": onGroup(e.group); break;
           case "error": show([said, e.message].filter(Boolean).join("\n\n")); break;
           case "tool": {
-            const label = TOOL[e.name] ?? e.name, args = describe(e.args);
+            const done = TOOL[e.name] ?? e.name, label = e.ok ? done : `${done}: not yet`, args = describe(e.args);
             change((m) => ({ steps: [...m.steps, { label, ok: e.ok, text: `${label}${args && ` (${args})`}: ${e.summary}` }] }));
           }
         }
@@ -114,19 +150,28 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
   const started = messages.some((m) => m.from !== "update");
   return (
     <section className="chat" aria-label="Chat with Genie">
-      <div className="log" ref={log} role="log" aria-live="polite">
+      <div className={"log" + (started ? "" : " new")} ref={log} role="log" aria-live="polite">
         {!started && starters && (
-          <div className="msg genie">{starters.greeting.replace("?", "")}{me.name && `, ${me.name}`}{starters.greeting.endsWith("?") ? "?" : "!"} {starters.reason} What are you in the mood for?</div>
+          <div className="hello">{starters.greeting.replace("?", "")}{me.name && `, ${me.name}`}{starters.greeting.endsWith("?") ? "?" : "!"} {starters.reason} What are you in the mood for?</div>
         )}
-        {messages.map((m) => (
+        {messages.map((m) => {
+          const [before, rest] = m.preview ? around(m.text, m.preview) : ["", m.text];
+          return (
           <div key={m.id} className={`msg ${m.from}`}>
-            {m.steps.length > 0 && (
+            {m.working && m.steps.length > 0 && (
+              <ol className="live">{m.steps.map((s, i) => <li key={i} className={s.ok ? "" : "bad"}>{s.label}</li>)}</ol>
+            )}
+            {!m.working && m.steps.length > 0 && (
               <details className="trace">
                 <summary>{m.steps.length} step{m.steps.length > 1 && "s"}: {m.steps[m.steps.length - 1].label.toLowerCase()}</summary>
                 <ul>{m.steps.map((s, i) => <li key={i} className={s.ok ? "" : "bad"}>{s.text}</li>)}</ul>
               </details>
             )}
-            <div className={m.working ? "typing" : ""}>{m.text}</div>
+            {m.working ? <div className="typing">Genie is working on it<i /><i /><i /></div> : <>
+              {before && <div>{before}</div>}
+              {m.preview && <PreviewCard order={m.preview} />}
+              <div>{rest}</div>
+            </>}
             {m.ask && !busy && (
               <div className="confirm">
                 <button type="button" className="primary" onClick={() => send("yes")}>Yes, place it</button>
@@ -139,7 +184,8 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
               </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
       {!started && starters && (
         <div className="chips">

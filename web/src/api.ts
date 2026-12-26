@@ -5,6 +5,7 @@ export type Profile = {
 export type Options = { cities: string[]; areas: Record<string, string[]>; allergens: string[]; mcp_url: string; llm: boolean };
 export type Line = { dish_id: string; name: string; quantity: number; line_total: number; added_by: string | null };
 export type Cart = { restaurant_name: string | null; items: Line[]; total: number; eta_minutes: number | null };
+export type Preview = Cart & { restaurant_name: string; delivery_address: string };
 export type Order = {
   order_id: string; status: string; restaurant_name: string; total: number; items: Line[];
   history: { status: string }[]; can_cancel: boolean;
@@ -25,7 +26,8 @@ export type ChatEvent =
   | { type: "group"; group: Group }
   | { type: "error"; message: string }
   | { type: "fixes"; replies: string[] }
-  | { type: "ask" | "preview" | "done" };
+  | { type: "preview"; preview: Preview }
+  | { type: "ask" | "done" };
 
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly code = "") { super(message); }

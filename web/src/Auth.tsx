@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { api, messageOf, type Options, type Profile } from "./api";
+import { Credits } from "./Credits";
+import { Stage } from "./Stage";
 import { ProfileFields, readProfile } from "./ProfileFields";
 
 export function Auth({ options, onDone }: { options: Options; onDone: (p: Profile) => void }) {
@@ -23,9 +25,10 @@ export function Auth({ options, onDone }: { options: Options; onDone: (p: Profil
 
   return (
     <section className="auth">
-      <div className="auth-card">
-        <h1>Twiggy</h1>
-        <p>Tell Genie what you feel like eating. It knows your diet, your allergies and your budget, and never orders without a yes.</p>
+      <strong className="brand">Twiggy</strong>
+      <div className="copy">
+        <h1>Say what <br />you crave</h1>
+        <p className="muted">Tell Genie what you feel like eating. It knows your diet, your allergies and your budget, and never orders without a yes.</p>
         <form onSubmit={submit} noValidate>
           <label>Email <input name="email" type="email" autoComplete="email" required /></label>
           <label>Password <input name="password" type="password" minLength={8} required
@@ -38,6 +41,8 @@ export function Auth({ options, onDone }: { options: Options; onDone: (p: Profil
           {signingUp ? "Have an account? Log in" : "New here? Create an account"}
         </button>
       </div>
+      <Stage />
+      <Credits />
     </section>
   );
 }

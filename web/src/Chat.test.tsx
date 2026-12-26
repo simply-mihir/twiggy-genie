@@ -67,6 +67,47 @@ it("offers one-tap corrections under a guess, and only under the latest one", as
   expect(screen.queryByRole("button", { name: "cheap" })).toBeNull();
 });
 
+const PREVIEW = {
+  restaurant_name: "Dosa Hub 3", total: 440, eta_minutes: 31, delivery_address: "12 Beach Road",
+  items: [{ dish_id: "D1", name: "Masala Dosa (Large)", quantity: 2, line_total: 400, added_by: null }, { dish_id: "D2", name: "Medu Vada", quantity: 1, line_total: 40, added_by: "Ravi" }],
+};
+const LISTED = "Done, 2 × Masala Dosa.\n\nDosa Hub 3\n• 2 × Masala Dosa (Large): ₹400\n• 1 × Medu Vada (Ravi): ₹40\nTotal ₹440, about 31 min, to 12 Beach Road.\nThis is over the ₹300 budget you set.\nShall I place this order? (yes / no)";
+
+it("shows the order as a card instead of its lines, and keeps every other word", async () => {
+  open({ "POST /chat": reply({ type: "preview", preview: PREVIEW }, { type: "delta", text: LISTED }, { type: "ask" }) });
+  await type("2 masala dosa");
+  const card = await screen.findByRole("group", { name: "Order from Dosa Hub 3" });
+  for (const words of ["2 × Masala Dosa (Large)", "₹400", "₹440", "Ravi", "To 12 Beach Road", "about 31 min"]) expect(card.textContent).toContain(words);
+  const all = card.parentElement!.textContent!;
+  expect(all.match(/₹440/g)).toHaveLength(1);
+  expect(all.indexOf("Done, 2 × Masala Dosa.")).toBeLessThan(all.indexOf("Dosa Hub 3"));
+  expect(all.indexOf("This is over the ₹300 budget you set.")).toBeGreaterThan(all.indexOf("₹440"));
+  expect(screen.getByRole("button", { name: "Yes, place it" })).toBeTruthy();
+});
+
+it("leaves the text whole when the order is not listed in it", async () => {
+  open({ "POST /chat": reply({ type: "preview", preview: PREVIEW }, { type: "delta", text: "Dosa Hub 3 is slow today.\n• but good" }) });
+  await type("dosa");
+  expect(await screen.findByText(/Dosa Hub 3 is slow today\.\s+• but good/)).toBeTruthy();
+});
+
+it("does not say that a refused step was done", async () => {
+  open({ "POST /chat": reply({ type: "tool", name: "place_order", args: {}, ok: false, summary: "Over your budget" }, { type: "delta", text: "Place it anyway?" }) });
+  await type("yes");
+  expect(await screen.findByText("1 step: placed the order: not yet")).toBeTruthy();
+});
+
+it("names the steps while they happen", async () => {
+  let more = (_: string) => {}, end = () => {};
+  open({ "POST /chat": () => new Response(new ReadableStream({
+    start(c) { more = (t) => c.enqueue(new TextEncoder().encode(t)); end = () => c.close(); } })) });
+  await type("dosa");
+  await act(async () => more(sse({ type: "tool", name: "search_restaurants", args: {}, ok: true, summary: "3 dishes" })));
+  expect((await screen.findByText("Searched restaurants")).closest("ol")!.className).toBe("live");
+  await act(async () => { more(sse({ type: "delta", text: "Found one." }, { type: "done" })); end(); });
+  expect(await screen.findByText("1 step: searched restaurants")).toBeTruthy();
+});
+
 it("shows the corrected text when the server withdraws a claim", async () => {
   open({ "POST /chat": reply({ type: "delta", text: "I've added it." }, { type: "replace", text: "" }, { type: "delta", text: "Which dish?" }) });
   await type("dosa");

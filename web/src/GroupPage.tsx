@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, messageOf, pretty, rupees, type Dish, type GroupView, type Options } from "./api";
+import { DishPhoto } from "./Dish";
 import { Split, Stepper } from "./Panels";
 import { DietFields } from "./ProfileFields";
 
@@ -44,6 +45,7 @@ export function GroupPage({ code }: { code: string }) {
 
   return (
     <div className="group">
+      <strong className="brand">Twiggy</strong>
       <h1>{group.host}'s order from {group.restaurant_name}</h1>
       {!group.open ? (
         <section>
@@ -64,6 +66,7 @@ export function GroupPage({ code }: { code: string }) {
           <label>Find a dish <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} /></label>
           {shown.map((d) => (
             <div className="line" key={d.id}>
+              <DishPhoto name={d.name} />
               <span>{d.name}<span className="muted dish-note">Spice {d.spice_level}/5, rated {d.rating}</span></span>
               <span className="price">{rupees(d.price)}</span>
               {mine(d.id) ? <Stepper name={d.name} quantity={mine(d.id)} max={5} onChange={(q) => set(d.id, q)} />
@@ -80,6 +83,7 @@ export function GroupPage({ code }: { code: string }) {
           <h2>So far</h2>
           {group.items.map((i) => (
             <div className="line" key={i.dish_id + (i.added_by ?? "")}>
+              <DishPhoto name={i.name} />
               <span>{i.quantity} × {i.name}<em className="by">{i.mine ? "You" : i.added_by ?? group.host}</em></span>
               <span className="price">{rupees(i.line_total)}</span>
             </div>
