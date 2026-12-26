@@ -46,6 +46,7 @@ log = logging.getLogger("twiggy.genie")
 _CLAIMS_PLACED = re.compile(r"\border (?:has been |is |was )?(?:now )?(?:placed|confirmed)\b|\bplaced (?:your|the) order\b"
                             r"|\border (?:ho gaya|kar diya|place (?:ho|kar))", re.I)
 
+_DONE_WITH = re.compile(r"(?:done|ho gaya)\b[^.!?\n]*\d+ ×", re.I)  # "Done, 3 × Masala Dosa"
 _CLAIMS_ADDED = re.compile(r"(?:^|[.!\n]\s*)(?:done[,!.]? )?added\b|\bi(?:['’]ve| have)?(?: just| now)? added\b|\b(?:has|have) been added to (?:your|the) cart\b"
                            r"|\b(?:add|daal) (?:kar )?(?:diya|di|diye)\b"
                            r"|\bi(?:['’]ve| have)?(?: just| now| also)? (?:swapped|switched|changed|replaced|removed|updated|set|made|put|upgraded|downgraded)\b (?!sure\b)"
@@ -238,7 +239,11 @@ class Turn:
         """Preview, and if the user's own limit is in the way, ask whether to raise it. Raising is not ordering."""
         if self.changed and self.msg:
             items = self.cart.get("items", [])
-            for dish, n in (cover.miscounted(self.text, self.before, items) | cover.grew(self.text, self.before, items) | cover.uninvited(self.text, self.before, items)).items():
+            unasked = cover.grew(self.text, self.before, items) | cover.uninvited(self.text, self.before, items)
+            if unasked:  # and what was said about it was not so either: "I added your idli again"
+                true = "".join(x for x in re.split(r"(?<=[.!?\n])(?=\s|$)", self.reply) if not (_CLAIMS_ADDED.search(x.strip()) or _DONE_WITH.match(x.strip()))).strip()
+                self.withdraw(true)
+            for dish, n in (cover.miscounted(self.text, self.before, items) | unasked).items():
                 if n <= settings.max_quantity:
                     await self.act("update_cart_item", {"dish_id": dish, "quantity": n})
         if late := self.left_unsaid():

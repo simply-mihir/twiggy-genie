@@ -135,3 +135,14 @@ def test_a_model_that_says_it_ordered_is_not_heard_at_all(fake_llm, lie):
     c = Chat("llm")
     reply = c.say("masala dosa please")
     assert "ho gaya hai" not in reply and "has been placed" not in reply and "(yes / no)" in reply and c.orders == [] and c.cart["items"]
+
+
+@pytest.mark.parametrize("claim", ["Wahi masala dosa dobara add kar diya hai.", "I added the Masala Dosa again.", "Done, 4 × Masala Dosa."])
+def test_what_code_undoes_is_not_claimed_either(fake_llm, claim):
+    """Regression from the live site: the cart was right, and the sentence above it said a dish had been added."""
+    c = Chat("llm")
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001", "quantity": 2})], "Here you go."]
+    c.say("2 masala dosa please")
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001", "quantity": 2})], claim]
+    reply = c.say("so the thing is that my day was long, baaki wahi hai")
+    assert [i["quantity"] for i in c.cart["items"]] == [2] and claim not in reply and "(yes / no)" in reply or "(haan / nahi)" in reply
