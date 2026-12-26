@@ -89,7 +89,7 @@ html.touring:has(.door[open]) { overflow: hidden; }
 .tour h1 i, .tour h2 i { display: block; font-style: normal; }
 .desc { font-size: max(1rem, calc(19 * var(--u))); color: var(--soft); max-width: 25em; margin-top: calc(16 * var(--u)); text-wrap: pretty; }
 .talk { width: 100%; min-height: 15.2em; margin-top: calc(20 * var(--u)); font-size: max(.95rem, calc(17 * var(--u))); }
-.sample { margin: 0; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .4em 1em; width: min(100%, 31em); padding: .7em .9em .9em; background: rgb(23 20 19 / .84); border: 1px solid rgb(239 227 207 / .2); border-radius: 18px; }
+.sample { --soft: var(--ink); margin: 0; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .4em 1em; width: min(100%, 31em); padding: .7em .9em .9em; background: rgb(23 20 19 / .84); border: 1px solid rgb(239 227 207 / .2); border-radius: 18px; }
 .sample figcaption { font: 500 .72em var(--caps); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
 .said { background: rgb(239 227 207 / .07); padding: .4em .8em; border-radius: 10px; }
 .said > span:first-child { color: var(--soft); }
