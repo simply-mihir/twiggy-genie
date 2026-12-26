@@ -465,3 +465,17 @@ def test_small_things_set_230_to_232_found():
     assert understand.cancelling("cancel the veg one", False) == "item"
     assert "hata" not in normalize("2 Sprouts Chaat do, par main tomato bilkul nahi kha sakta, please hata dena")
     assert asides.beyond("could i order 2 Pav Bhaji? also can delivery be at 9 pm instead of now?") == (["only_now"], "could i order 2 pav bhaji")
+
+
+@pytest.mark.parametrize("text", ["reduce idli by one", "decrease the idli by 1", "increase the idli by 2", "bump the idli up by one", "actually lower idli by 1 please"])
+def test_by_one_is_no_deadline(text):
+    """At 12:19 "by one" was read as "by one o'clock", and Genie spoke of a 41 minute limit nobody had set."""
+    assert not understand.read(text).has_limits
+
+
+def test_a_real_deadline_is_still_one():
+    assert understand.read("2 idli by 1 pm").max_eta and understand.read("dosa by 9 o'clock").max_eta
+
+
+def test_a_swelling_is_heard_and_is_no_dish():
+    assert understand.read("prawns make my throat swell").words == []

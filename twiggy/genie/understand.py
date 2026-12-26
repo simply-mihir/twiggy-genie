@@ -280,6 +280,8 @@ _MAX_ETA = [
     re.compile(rf"\b{_HOURS}\s*(?:mein|me|ke andar|max|tak|ka (?:break|time|lunch)|hi hai|bacha|bache)\b"),
     re.compile(rf"^{_HOURS}$"),
 ]
+# "Reduce idli by one" is no deadline: at 12:19 it was read as "by one o'clock", in 41 minutes.
+_BY_SO_MANY = re.compile(r"(\b(?:reduce|decrease|increase|lower|raise|cut|bump|drop|bring|up|down|badha\w*|ghata\w*)\b[^.,;!?]{0,40}?) by (?:\d+|one|two|three|four|five|six|a couple)\b(?! ?(?:am|pm|baje|o'?clock|:\d))")
 _BY_CLOCK = re.compile(r"\b(?:by|before)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm|o'?clock|baje)\b|\b(\d{1,2})\s*(baje) (?:tak|se pehle)\b|"
                        r"\b(?:by|before) (\d{1,2})(?::(\d{2}))?(?=\s*(?:[,.;!?]|$|tonight|today|sharp|please))")
 _EACH = re.compile(r"\b(?:each|apiece|per (?:person|head|plate|dish|piece|portion)|a (?:plate|head))\b")
@@ -847,7 +849,7 @@ def read(text: str) -> Message:
     rest = re.sub(r"\b(?:starts?|starting|begins?|leaves?|departs?|kicks? off) (?:at|by) (?=\d)", "by ", rest)  # "the movie starts at 8"
     rest = re.sub(r"\bbefore (?:my|the|our|meri|mera) (?=\d{1,2}(?::\d\d)? ?(?:am|pm|o'?clock)\b)", "before ", rest)
     # Limits come first: "300 ke andar, moongfali se allergy" must not lose its "ke andar" to the list of allergies.
-    if m := _BY_CLOCK.search(rest):
+    if m := _BY_CLOCK.search(_BY_SO_MANY.sub(lambda m: m[1] + " " * (len(m[0]) - len(m[1])), rest)):  # the same length, so that the match can be cut out
         msg.max_eta = _minutes_until(int(m[1] or m[4] or m[6]), int(m[2] or m[7] or 0), m[3] or m[5] or "")
         rest = _cut(rest, m)
     for rx in _MAX_ETA:
@@ -1025,6 +1027,8 @@ def read(text: str) -> Message:
             msg.without[msg.without.index(w)] = f"{stem(m[1])} {w}"
     if any(map(sounds_like_food, msg.words)) or msg.has_limits:
         # "chicken lasagna under 300": lasagna next to a dish may well be one. Said apart from any, it is probably not.
+        if msg.allergens or msg.unlabelled:  # "prawns make my throat swell": the swelling was heard, it is no dish
+            msg.words = [w for w in msg.words if not _HARM.search(w) and w not in ("out", "break", "body")]
         msg.unknown = [w for w in msg.words if not sounds_like_food(w)]
     if msg.diet != "eggetarian" and (veg_dish or "fasting food" in msg.uncheckable) and not _MEAT & set(msg.words):  # "one veg and one chicken biryani" is not a rule about either
         msg.dish_diet = "veg"
