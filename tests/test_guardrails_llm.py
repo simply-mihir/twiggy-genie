@@ -145,4 +145,4 @@ def test_what_code_undoes_is_not_claimed_either(fake_llm, claim):
     c.say("2 masala dosa please")
     fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001", "quantity": 2})], claim]
     reply = c.say("so the thing is that my day was long, baaki wahi hai")
-    assert [i["quantity"] for i in c.cart["items"]] == [2] and claim not in reply and "(yes / no)" in reply or "(haan / nahi)" in reply
+    assert [i["quantity"] for i in c.cart["items"]] == [2] and claim not in reply and ("(yes / no)" in reply or "(haan / nahi)" in reply)
