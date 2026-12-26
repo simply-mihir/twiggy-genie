@@ -479,3 +479,61 @@ def test_a_real_deadline_is_still_one():
 
 def test_a_swelling_is_heard_and_is_no_dish():
     assert understand.read("prawns make my throat swell").words == []
+
+
+@pytest.mark.parametrize("text", ["my flat number is 402", "coupon SAVE100", "i have 500 followers", "waited 45 minutes last time", "dosa costs 300 there", "my roll number is 1200", "haven't eaten in 12 hours", "order number 4521"])
+def test_a_number_that_limits_nothing(text):
+    msg = understand.read(text)
+    assert (msg.max_total, msg.max_eta) == (None, None)
+
+
+@pytest.mark.parametrize("text", ["order 2 veg thali", "i was hoping to order 2 veg thali, if that works for you", "veg thali - 2", "veg thali (two)", "veg thali, 2 nos", "i'm craving veg thali, get me two", "veg thali x 2",
+                                  "I am really craving something spicy, so I want to order 2 veg thali"])
+def test_two_wherever_the_number_stands(text):
+    assert understand.read(text).quantity == 2
+
+
+def test_a_price_with_a_comma_after_a_taste():
+    assert understand.read("something spicy 1,200 max").max_total == 1200
+
+
+def test_small_things_set_240_to_242_found():
+    upma, dabeli, sweet = ([{"dish_id": "A", "name": n, "quantity": q}] for n, q in (("Rava Upma (Combo)", 1), ("Dabeli", 2), ("Rasmalai", 1)))
+    assert whole.change("I have changed my mind entirely, please remove the Rava Upma from my cart.", upma).counts == {"A": 0}
+    assert whole.change("Actually, I’ve changed my mind after all this running around—could you remove those two Dabeli from the cart, I don’t want them anymore.", dabeli).counts == {"A": 0}
+    assert whole.change("i changed my mind about the dabeli", dabeli).counts == {"A": 0}
+    assert whole.change("make tht 3 portions in totl instead of 1", sweet).counts == {"A": 3}
+    assert whole.change("bas Rasmalai wahi order raha hai", sweet).counts == {"A": 1}
+    assert whole.wants_cheaper("Wait, that seems too expensive. Can I get something cheaper instead of the Rasmalai?", sweet) and not whole.wants_cheaper("something cheaper instead of the rasmalai", [*sweet, *dabeli])
+    assert whole.asks_price("Egg Fried Rice ka kitna h?") == "how much is egg fried rice?"
+    assert whole.opening("Peanut Chikki, four, no spice.") == "4 peanut chikki, not spicy"
+    assert whole.opening("i wnt ordr 1 Hydarabi Chikin Briyani") == "1 hyderabadi chicken biryani"
+    assert whole.opening("I would like to order one Chicken Kathi Roll and one Pav Bhaji, please put them together.") == "1 chicken kathi roll and 1 pav bhaji"
+    assert asides.beyond("Deliver to office, not saved address.") == (["address"], "")
+    assert asides.beyond("Office pe deliver karwa lo, saved address nahi, bas Rasmalai wahi order raha hai.") == (["address"], "bas rasmalai wahi order raha hai")
+    assert asides.without_drink("4 Paneer Butter Masala please. I'd also really appreciate a cold coke on the side, please.") == "4 paneer butter masala please"
+
+
+def test_small_things_set_250_to_252_found():
+    three = [{"dish_id": "A", "name": "Veg Manchurian (Combo)", "quantity": 3}]
+    two = [{"dish_id": "A", "name": "Prawn Curry", "quantity": 1}, {"dish_id": "B", "name": "Fish Fry (Special)", "quantity": 1}]
+    assert whole.change("nvm take the Veg Manchurian out im not feeling it", three).counts == {"A": 0}
+    assert whole.change("i'm not feeling it", three) is None
+    assert whole.change("mak it 2 Prawn Curry keep Fish Fry same", two).counts == {"A": 2, "B": 1}
+    assert whole.change("deliver both veg manchurian", three).counts == {"A": 3}
+    assert whole.veg_and_meat("biryani for 4 people one plate each mein do sirf vegetarian khaate hain aur do non vegetarian") == (2, 2)
+    assert whole.veg_and_meat("5 biryani, do veg aur teen mutton") == (2, 3)
+    assert whole.wants_cheaper("That is too expensive, what is cheaper instead?") and not whole.wants_cheaper("what is cheaper, idli or dosa")
+    assert asides.beyond("Deliver both Veg Manchurian to my office instead of saved address.") == (["address"], "deliver both veg manchurian")
+    assert understand.read("millet khichdi teen number and tree nuts allergy hai").quantity == 3
+
+
+@pytest.mark.parametrize("text", ["keep the prawn curry same", "keep the prawn curry as it is", "leave the fish fry as it is"])
+def test_keeping_one_dish_the_same_drops_no_other(text):
+    items = [{"dish_id": "A", "name": "Prawn Curry", "quantity": 1}, {"dish_id": "B", "name": "Fish Fry (Special)", "quantity": 2}]
+    assert whole.change(text, items).counts == {"A": 1, "B": 2}
+
+
+@pytest.mark.parametrize("text", ["something cheaper but I am allergic to dairy", "too expensive, something cheaper without onion", "too expensive, veg only please"])
+def test_cheaper_with_a_limit_is_left_to_the_rules(text):
+    assert not whole.wants_cheaper(text, [{"dish_id": "A", "name": "Rasmalai", "quantity": 1}])

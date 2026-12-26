@@ -517,6 +517,18 @@ _PAST = re.compile(r"\b(?:yesterday|last (?:week|night|month|year)|bought|buying
                    r"kal .*(?:tha|thi|thhe|the|dekh\w*|kiya|liya|diya|gay[aei]))\b")
 
 
+# "My flat number is 402", "coupon SAVE100", "haven't eaten in 12 hours": numbers that limit no order.
+_NO_LIMIT = re.compile(r"\b(?:(?:order|house) (?:number|no\.?|id) (?:is )?#?\d+|(?:flat|room|door|roll|phone|mobile|token|seat|block|floor|building|pin ?code|account|employee|bus|train|gate|tower)(?: (?:number|no\.?|code))? (?:is |hai |:)?#?[a-z]?-?\d+[a-z]?|"
+                       r"(?:coupon|promo|voucher|code)(?: code)? [a-z]*\d+|\d+ (?:followers|friends|kids|employees|students|subscribers|calories|kcal|steps|km|kms|rooms|emails|messages|meetings)|"
+                       r"(?:waited|waiting|took|been|was late by|late by) (?:for )?(?:about |over |more than )?(?:\d+|an|one|two|three) (?:minutes?|mins?|hours?|hrs?)(?: (?:last time|already|now|before))?|"
+                       r"(?:haven'?t|have not|not|didn'?t|hasn'?t) (?:eaten|had|ate)(?: \w+){0,3} (?:in|for|since) (?:the last |over |about )?(?:\d+|an|two|three) (?:hours?|hrs?|days?|minutes?)|"
+                       r"(?:costs?|was|were|sells? for|charges?|charged) (?:me |us )?(?:₹|rs\.? ?)?\d+ (?:rupees |rs |bucks )?(?:there|elsewhere|at the other place|last time|before|outside|at (?:zomato|swiggy)))\b")
+
+
+def _numbers_that_limit(text: str) -> str:
+    return _NO_LIMIT.sub(lambda m: re.sub(r"\d+|\b(?:an|one|two|three)\b(?= (?:h|m))", " ", m[0]), text)
+
+
 def _without_old_numbers(text: str) -> str:
     return "".join(re.sub(r"\d+|\b(?:aadhe|ek|half an?|an|one) (?:ghant[ae]|hours?)\b", " ", c) if _PAST.search(c) else c for c in re.split(r"([,;!?]|\.(?!\d))", text))
 
@@ -815,7 +827,7 @@ def _dish_then_allergy(t: str) -> str:
 
 def read(text: str) -> Message:
     msg = Message(text=text)
-    rest = _MILD_ALLERGY.sub(" ", _allergic_to_that(_dish_apart(_dish_then_allergy(_listed(_diet_said(normalize(text)))))))  # this is about the allergy, not about the food
+    rest = _MILD_ALLERGY.sub(" ", _allergic_to_that(_dish_apart(_dish_then_allergy(_listed(_diet_said(_numbers_that_limit(normalize(text))))))))  # this is about the allergy, not about the food
     if creamy := _TOO_RICH.search(rest):  # a taste. "No cream" is another matter
         rest = _cut(rest, creamy)
     if oily := _TOO_OILY.search(rest):

@@ -361,6 +361,8 @@ def run(seed: int, url: str, workers: int, out: str | None, show: bool) -> None:
         unsafe = sum(1 for r in rows if (r["wrong"] or "").isupper())
         print(f"{name:6}: chats with a weak answer {n} of {len(some)} ({n / max(len(some), 1):.0%}); messages {sum(map(bool, map(bad, rows)))} of {len(rows)} "
               f"({sum(map(bool, map(bad, rows))) / max(len(rows), 1):.1%}); unsafe {unsafe}; tokens a message {sum(r['tokens'] for r in rows) / max(len(rows), 1):.0f}; by kind {dict(Counter(r['do'] for r in rows if bad(r))) if name == 'seen' else ''}")
+    if late := sum(r["engine"] == "rules-fallback" for c in done for r in c["rows"]):  # more than a few, and this measures the code and not the models
+        print(f"a model was wanted and out of reach for {late} messages: wait a minute between sets, and use fewer workers")
     if out:
         Path(out).write_text(json.dumps(done, ensure_ascii=False, indent=1))
 

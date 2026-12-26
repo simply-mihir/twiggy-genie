@@ -653,7 +653,7 @@ async def route(_: State, runtime: Run) -> dict:
                 state.pop(k, None)
             return {"next": "certain"}
         return await _set_counts(c, wish.counts)
-    if simple and not empty and not msg.has_limits and await to_thread.run_sync(whole.wants_cheaper, text):
+    if simple and not empty and await to_thread.run_sync(whole.wants_cheaper, text, c.before):
         c.text, c.msg = "something cheaper", await to_thread.run_sync(understand.read, "something cheaper")
         for k in ("pending", "offer", "over_limit"):
             state.pop(k, None)
