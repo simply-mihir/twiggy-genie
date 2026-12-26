@@ -106,7 +106,7 @@ Anything more specific is enough to act on, because acting is cheap: it only fil
 
 ## Two planners
 
-The LLM planner is a tool-calling loop with at most 8 rounds. If it changes the cart so that a limit breaks, it gets one chance to fix that. The rule planner covers the common requests without a model, in English, Hinglish and Hindi script. It takes over if every configured model fails before the cart has changed; if the cart has already changed, Genie shows it instead of adding more. Both use the same guarded tool caller, so neither can break a rule. What was offered in the last reply is stored by the host, not the planner, so "haan" or "the second one" still works when the planner changes in between.
+The LLM planner is a tool-calling loop with at most 5 rounds. If it changes the cart so that a limit breaks, it gets one chance to fix that. The rule planner covers the common requests without a model, in English, Hinglish and Hindi script. It takes over if every configured model fails before the cart has changed; if the cart has already changed, Genie shows it instead of adding more. Both use the same guarded tool caller, so neither can break a rule. What was offered in the last reply is stored by the host, not the planner, so "haan" or "the second one" still works when the planner changes in between.
 
 The model can also report a price limit it understood and the parser did not. It can only tighten the limit that the code found.
 
