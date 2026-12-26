@@ -4,16 +4,17 @@ import { still } from "./motion";
 type Place = { x: number; y: number; w: number; h: number }; // the middle, and the most it may measure, as parts of the screen
 export type Dish = {
   whole: string; empty: string; pieces: string;
+  under?: string; // what the photo hides: the chutney below the dosa's tip, the dosa behind the bowls. The map's green says whose it is.
   wide: Place; tall: Place;
   mouth: [x: number, y: number, half: number]; // where heat rises from, as parts of the photo
   fire: number; steam: number;
   corner?: boolean; // the photo ends at the right and below, so it stays in that corner of the screen
 };
-type Piece = { img: HTMLCanvasElement; x: number; y: number; w: number; h: number; at: number; turn: number; drift: number; weight: number };
+type Piece = { img: HTMLCanvasElement; over?: HTMLCanvasElement; x: number; y: number; w: number; h: number; at: number; turn: number; drift: number; weight: number };
 type Bit = { x: number; y: number; at: number; size: number; colour: string; drift: number };
-type Ready = { whole: HTMLImageElement; empty: HTMLImageElement; pieces: Piece[]; bits: Bit[]; landed: number };
+type Ready = { whole: HTMLImageElement; empty: HTMLImageElement; pieces: Piece[]; bits: Bit[]; landed: number; layers: boolean };
 
-const FALL = 0.55, CELL = 3; // seconds in the air; the map of pieces is a third of the photo's size
+const FALL = 0.55; // seconds in the air
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const ease = (p: number) => (p < 0.5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2);
 const rise = (t: number, from: number, to: number) => clamp((t - from) / (to - from));
@@ -41,17 +42,16 @@ function load(src: string) {
 const sheet = (w: number, h: number) => Object.assign(document.createElement("canvas"), { width: w, height: h });
 
 async function prepare(dish: Dish, seed: number): Promise<Ready> {
-  const [whole, empty, map] = await Promise.all([dish.whole, dish.empty, dish.pieces].map(load));
-  const roll = dice(seed), W = map.width, H = map.height;
+  const [whole, empty, map, under] = await Promise.all([dish.whole, dish.empty, dish.pieces, ...(dish.under ? [dish.under] : [])].map(load));
+  const roll = dice(seed), W = map.width, H = map.height, cell = whole.width / W; // the map is smaller than the photo
   const read = (img: HTMLImageElement) => {
     const g = sheet(W, H).getContext("2d", { willReadFrequently: true })!;
     g.drawImage(img, 0, 0, W, H);
     return g.getImageData(0, 0, W, H).data;
   };
-  const ids = read(map), photo = read(whole);
+  const ids = read(map), photo = read(whole), hidden = (i: number) => (under ? ids[i * 4 + 1] : 0);
   const box = new Map<number, [number, number, number, number, number]>(); // left, top, right, bottom, cells
-  for (let i = 0; i < W * H; i++) {
-    const id = ids[i * 4];
+  for (let i = 0; i < W * H; i++) for (const id of [ids[i * 4], hidden(i)]) {
     if (!id) continue;
     const x = i % W, y = (i / W) | 0, b = box.get(id);
     if (!b) box.set(id, [x, y, x, y, 1]);
@@ -60,26 +60,41 @@ async function prepare(dish: Dish, seed: number): Promise<Ready> {
   // What lies lowest goes in first. A dish of few, large parts lets each one be seen.
   const order = [...box].sort(([a, p], [b, q]) => (box.size < 10 ? a - b : q[3] - p[3] + (roll() - 0.5) * H * 0.12));
   const step = box.size < 10 ? 0.34 : 1.35 / box.size;
-  const pieces = order.map(([id, [l, t, r, b, cells]], n): Piece => {
-    const w = r - l + 5, h = b - t + 5, mask = new ImageData(w, h); // two cells to spare on each side
-    for (let y = t; y <= b; y++) for (let x = l; x <= r; x++) if (ids[(y * W + x) * 4] === id)
-      for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) mask.data[((y - t + 2 + dy) * w + x - l + 2 + dx) * 4 + 3] = 255; // a hair wider, so no seams show
-    const small = sheet(w, h), img = sheet(w * CELL, h * CELL), g = img.getContext("2d")!;
-    small.getContext("2d")!.putImageData(mask, 0, 0);
-    g.drawImage(small, 0, 0, w * CELL, h * CELL);
-    g.globalCompositeOperation = "source-in";
-    g.drawImage(whole, -(l - 2) * CELL, -(t - 2) * CELL);
-    const x = (l - 2) * CELL, y = (t - 2) * CELL;
-    return { img, x, y, w: w * CELL, h: h * CELL, at: n * step, turn: (roll() - 0.5) * 5, drift: (roll() - 0.5) * 0.3, weight: Math.sqrt(cells / (W * H)) };
-  });
+  const pieces: Piece[] = [], breath = () => new Promise((go) => setTimeout(go));
+  for (const [n, [id, [l, t, r, b, cells]]] of order.entries()) {
+    await breath(); // one piece at a time, so the dish on the screen keeps moving meanwhile
+    const w = r - l + 5, h = b - t + 5; // two cells to spare on each side
+    const cut = (from: HTMLImageElement, mine: (i: number) => boolean) => {
+      const mask = new ImageData(w, h), small = sheet(w, h), img = sheet(w * cell, h * cell), g = img.getContext("2d")!;
+      for (let y = t; y <= b; y++) for (let x = l; x <= r; x++) if (mine(y * W + x))
+        for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) mask.data[((y - t + 2 + dy) * w + x - l + 2 + dx) * 4 + 3] = 255; // a hair wider, so no seams show
+      small.getContext("2d")!.putImageData(mask, 0, 0);
+      g.drawImage(small, 0, 0, w * cell, h * cell);
+      g.globalCompositeOperation = "source-in";
+      g.drawImage(from, -(l - 2) * cell, -(t - 2) * cell);
+      return img;
+    };
+    const seen = (i: number) => ids[i * 4] === id, x = (l - 2) * cell, y = (t - 2) * cell;
+    const img = cut(whole, seen);
+    let over: HTMLCanvasElement | undefined;
+    if (under) { // the whole piece, and the part of it that lies on top of another
+      const g = img.getContext("2d")!;
+      g.globalCompositeOperation = "source-over";
+      await breath();
+      g.drawImage(cut(under, (i) => hidden(i) === id), 0, 0);
+      await breath();
+      over = cut(whole, (i) => seen(i) && hidden(i) > 0 && hidden(i) !== id);
+    }
+    pieces.push({ img, over, x, y, w: w * cell, h: h * cell, at: n * step, turn: (roll() - 0.5) * 5, drift: (roll() - 0.5) * 0.3, weight: Math.sqrt(cells / (W * H)) });
+  }
   const landed = pieces[pieces.length - 1].at + FALL, bits: Bit[] = [];
   while (bits.length < 170) {
     const i = (roll() * W * H) | 0;
     if (!ids[i * 4]) continue;
-    bits.push({ x: (i % W) * CELL, y: ((i / W) | 0) * CELL, at: roll() * landed, size: 2 + roll() * 4, drift: (roll() - 0.5) * 0.5,
+    bits.push({ x: (i % W) * cell, y: ((i / W) | 0) * cell, at: roll() * landed, size: 2 + roll() * 4, drift: (roll() - 0.5) * 0.5,
       colour: `rgb(${photo[i * 4]} ${photo[i * 4 + 1]} ${photo[i * 4 + 2]})` });
   }
-  return { whole, empty, pieces, bits, landed };
+  return { whole, empty, pieces, bits, landed, layers: !!under };
 }
 
 const HEAT = `precision highp float; uniform vec2 r; uniform vec3 m; uniform float t,f,s;
@@ -183,16 +198,21 @@ export function kitchen(table: HTMLCanvasElement, air: HTMLCanvasElement, sectio
       const done = rise(since, 0.1, 0.35);
       if (done < 1) {
         g!.drawImage(r.empty, 0, 0, r.whole.width, r.whole.height);
-        const drop = (H * 1.05) / size, air: [Piece, NonNullable<ReturnType<typeof fall>>][] = [];
-        for (const p of r.pieces) {
+        const drop = (H * 1.05) / size, air: Piece[] = [];
+        const put = (p: Piece, img = p.img) => {
           const f = fall(t, p.at, p.turn, drop);
-          if (!f) continue;
-          if (t < p.at + FALL) air.push([p, f]); else g!.drawImage(p.img, p.x, p.y + f.y);
-        }
-        for (const [p, f] of air) { // what is still falling is in front of what lies in the bowl
+          if (!f) return;
+          if (t >= p.at + FALL) { g!.drawImage(img, p.x, p.y + f.y); return; }
           g!.save();
           g!.translate(p.x + p.w / 2 + f.y * p.drift, p.y + p.h / 2 + f.y); g!.rotate(f.turn);
-          g!.drawImage(p.img, -p.w / 2, -p.h / 2); g!.restore();
+          g!.drawImage(img, -p.w / 2, -p.h / 2); g!.restore();
+        };
+        if (r.layers) { // whole things: the last one slides in behind the others, and its tip comes to lie on them
+          for (let i = r.pieces.length; i--;) put(r.pieces[i]);
+          for (const p of r.pieces) if (p.over) put(p, p.over);
+        } else {
+          for (const p of r.pieces) if (t < p.at + FALL) air.push(p); else put(p);
+          for (const p of air) put(p); // what is still falling is in front of what lies in the bowl
         }
         for (const b of r.bits) {
           const f = fall(t, b.at, 0, drop);

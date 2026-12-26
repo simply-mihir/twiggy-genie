@@ -24,9 +24,9 @@ def test_every_photo_is_credited():
 
 
 def test_each_dish_on_the_first_page_can_be_built():
-    """A whole dish, its empty vessel, and the map of its pieces."""
+    """A whole dish, its empty vessel, and the map of its pieces. The dosa's bowls also need what the dosa hides of them, or they would fall in broken."""
     files = {p.name for p in OPENING.iterdir()}
-    assert files == {name + end for name in STAGE for end in (".webp", "-empty.webp", "-pieces.png")}
+    assert files == {name + end for name in STAGE for end in (".webp", "-empty.webp", "-pieces.png")} | {"masala-dosa-under.webp"}
 
 
 def test_the_examples_on_the_first_page_are_on_the_menu():

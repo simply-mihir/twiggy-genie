@@ -7,7 +7,7 @@ import { kitchen, type Dish, type Kitchen } from "./kitchen";
 import { glide, still } from "./motion";
 
 const FILES = import.meta.glob<string>("./stage/*", { eager: true, query: "?url", import: "default" });
-const photos = (name: string) => ({ whole: FILES[`./stage/${name}.webp`], empty: FILES[`./stage/${name}-empty.webp`], pieces: FILES[`./stage/${name}-pieces.png`] });
+const photos = (name: string) => ({ whole: FILES[`./stage/${name}.webp`], empty: FILES[`./stage/${name}-empty.webp`], pieces: FILES[`./stage/${name}-pieces.png`], under: FILES[`./stage/${name}-under.webp`] });
 const DISHES: Dish[] = [
   { ...photos("hyderabadi-chicken-biryani"), wide: { x: .7, y: .58, w: .6, h: .8 }, tall: { x: .52, y: .79, w: 1.06, h: .4 }, mouth: [.36, .3, .27], fire: 1, steam: .5 },
   { ...photos("masala-dosa"), wide: { x: .71, y: .56, w: .56, h: .84 }, tall: { x: .5, y: .79, w: .94, h: .44 }, mouth: [.52, .42, .3], fire: 0, steam: .55 },
