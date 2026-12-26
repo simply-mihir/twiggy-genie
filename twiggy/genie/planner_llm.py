@@ -5,7 +5,7 @@ import json
 import logging
 import re
 import time
-from collections import OrderedDict, defaultdict, deque
+from collections import Counter, OrderedDict, defaultdict, deque
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
 
@@ -21,8 +21,9 @@ from openai import (
     RateLimitError,
 )
 
-from ..config import Provider, settings
+from ..config import settings
 from ..db import User
+from .queue import Place
 
 log = logging.getLogger("twiggy.genie")
 
@@ -164,14 +165,14 @@ _says_when_done: set[str] = set()  # models seen sending a finish_reason, so a m
 # A model that is out of quota says when to come back. Until then nobody asks it again: with the daily quota gone,
 # asking cost every message about three seconds. Not longer than this, though, in case someone tops it up.
 _LONGEST_REST_S = 600
-_REFUSED_REST_S = 20
+_REFUSED_REST_S = 5  # asking again too soon costs 0.02 s, and resting too long costs a guess
 _SHORT_REST_S = 60  # for one that failed twice running: overloaded models take ten seconds to say so
 _resting: dict[str, tuple[float, OpenAIError]] = {}  # model -> (until when, what it said)
 _refused: dict[str, float] = {}  # model -> when it last named a limit
 _failures: dict[str, int] = {}  # in a row
 _stalls: dict[str, int] = {}  # times in a row it had to be given company
 _slow: dict[str, float] = {}  # model -> until when it is asked last, for stalling twice running
-_sent: defaultdict[str, deque[float]] = defaultdict(deque)  # provider -> when we asked it, this last minute
+_sent: defaultdict[str, deque[float]] = defaultdict(deque)  # model -> when we asked it, this last minute. NVIDIA counts for each model by itself
 
 
 def _rest(model: str, e: OpenAIError) -> None:
@@ -195,9 +196,8 @@ def _rest(model: str, e: OpenAIError) -> None:
         int(said[1] or 0) * 3600 + int(said[2] or 0) * 60 + float(said[3] or 0)) if said else 0
     if seconds > 1:
         _resting[model] = (time.monotonic() + min(seconds, _LONGEST_REST_S), e)
-    elif whole.per_minute:  # it does not say when, and its limit is for the account: asking a sibling would be refused too
-        for m in whole.models:
-            _resting[m] = (time.monotonic() + _REFUSED_REST_S, e)
+    elif whole.per_minute:  # it does not say when. Only this model: measured, a sibling answered all four times while this one refused sixteen
+        _resting[model] = (time.monotonic() + _REFUSED_REST_S, e)
 
 
 def _reason(e: OpenAIError) -> str:
@@ -212,14 +212,44 @@ def _rests_for(model: str) -> float:
     left = _resting[model][0] - time.monotonic() if model in _resting else 0
     if left <= 0:
         _resting.pop(model, None)
-    return max(left, _paced(settings.llm_provider(model)), 0)
+    return max(left, _paced(model), 0)
 
 
-def _paced(provider: Provider) -> float:
-    sent, now = _sent[provider.name], time.monotonic()
+def _paced(model: str) -> float:
+    sent, now, per_minute = _sent[model], time.monotonic(), settings.llm_provider(model).per_minute
     while sent and now - sent[0] >= 60:
         sent.popleft()
-    return 60 - (now - sent[0]) if provider.per_minute and len(sent) >= provider.per_minute else 0
+    return 60 - (now - sent[len(sent) - per_minute]) if per_minute and len(sent) >= per_minute else 0
+
+
+_in_line: Counter[str] = Counter()  # model -> messages waiting for a request of theirs to be allowed again
+
+
+async def my_turn(place: Place) -> None:
+    """Every model rests, one of them only because of our own count per minute. So we know when the next request is allowed, and a
+    short wait beats a guess: when Genie had to guess, one answer in six was weak. Each message waits for a request of its own, so
+    in a rush the ones that would wait too long do not wait at all. Nobody waits for a model that refused: it often does so again.
+    Meanwhile somebody else can have our place among those being worked on."""
+    models = _models()
+    if not models or not all(map(_rests_for, models)):
+        return
+    free = []
+    for m in models:
+        if not (per_minute := settings.llm_provider(m).per_minute) or m in _resting:
+            continue
+        k = len(_sent[m]) - per_minute + _in_line[m]
+        if _in_line[m] < per_minute:
+            free.append((_sent[m][k] + 60 if k >= 0 else 0, m))
+    at, model = min(free, default=(float("inf"), ""))
+    left = at - time.monotonic()
+    log.info("every model rests; the next request is allowed in %.1f s", left)
+    if left <= settings.llm_wait_s:
+        _in_line[model] += 1
+        try:
+            async with place.lent():
+                await asyncio.sleep(max(left, 0) + 0.02)
+        finally:
+            _in_line[model] -= 1
 
 
 def _excuse() -> OpenAIError:
@@ -265,7 +295,7 @@ def client(model: str) -> AsyncOpenAI:
 def _asking(model: str) -> AsyncOpenAI:
     """The client, and a note that we used it."""
     p, now = settings.llm_provider(model), time.monotonic()
-    _sent[p.name].append(now)
+    _sent[model].append(now)
     _touched[p.base_url] = now
     return client(model)
 

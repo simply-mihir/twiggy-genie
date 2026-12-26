@@ -86,3 +86,28 @@ def test_a_few_words_that_ask_for_no_more_never_make_the_cart_grow():
     assert cover.grew("hmm that looks odd", had, now) == {"A": 2}
     for text in ("double it", "2 more", "one more", "another", "my brother is joining", "add masala dosa", "same again"):
         assert cover.grew(text, had, now) == {}
+
+
+@pytest.mark.parametrize("text,more", [
+    ("mere office par deliver kar dena, saved address nahi, baaki wahi hai", False), ("please send it to my office, everything else stays the same", False),
+    ("nvm take the Masala Dosa out im not feeling it at all", False), ("deliver the masala dosa to my office and not to my home", False),
+    ("i was told the veg one is nicer, is that right", False), ("no no please don't add more of the masala dosa", False),
+    ("we are hungry so make it two more of the masala dosa", True), ("my wife wants one as well so please get her that", True),
+    ("bhai ek aur masala dosa bhi bhej do jaldi se", True), ("actually i want the masala dosa for my brother as well", True), ("please add the masala dosa for my friend who is here", True)])
+def test_a_dish_in_the_cart_grows_only_if_they_ask_for_more(text, more):
+    had, now = [{"dish_id": "A", "name": "Masala Dosa (Large)", "quantity": 2}], [{"dish_id": "A", "name": "Masala Dosa (Large)", "quantity": 4}]
+    assert cover.grew(text, had, now) == ({} if more else {"A": 2})
+
+
+@pytest.mark.parametrize("text,stays", [("ek aur bana do total teen aur order place kar do", False), ("one more, three in total, and place the order now", False),
+                                        ("surprise me with a dessert", True), ("add something for my friend", True), ("add one gulab jamun", True), ("yes add it", True), ("the second one please", True)])
+def test_a_dish_nobody_asked_for_does_not_stay_in_the_cart(text, stays):
+    had = [{"dish_id": "A", "name": "Chocolate Brownie (Large)", "quantity": 2}]
+    assert cover.uninvited(text, had, [*had, {"dish_id": "B", "name": "Rasmalai", "quantity": 1}]) == ({} if stays else {"B": 0})
+    assert cover.uninvited(text, had, [{"dish_id": "B", "name": "Rasmalai", "quantity": 1}]) == {}  # a swap
+
+
+@pytest.mark.parametrize("text,yes", [("Yes, put the order through.", True), ("put it through please", True), ("don't put the order through", False), ("can you put the order through to my office", False),
+                                      ("put the order through tomorrow", False), ("put the order through?", False), ("yes put it through but make it two", False)])
+def test_putting_an_order_through(text, yes):
+    assert understand.is_yes(text) is yes

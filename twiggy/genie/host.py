@@ -238,7 +238,7 @@ class Turn:
         """Preview, and if the user's own limit is in the way, ask whether to raise it. Raising is not ordering."""
         if self.changed and self.msg:
             items = self.cart.get("items", [])
-            for dish, n in (cover.miscounted(self.text, self.before, items) | cover.grew(self.text, self.before, items)).items():
+            for dish, n in (cover.miscounted(self.text, self.before, items) | cover.grew(self.text, self.before, items) | cover.uninvited(self.text, self.before, items)).items():
                 if n <= settings.max_quantity:
                     await self.act("update_cart_item", {"dish_id": dish, "quantity": n})
         if late := self.left_unsaid():
@@ -804,6 +804,8 @@ async def route(_: State, runtime: Run) -> dict:
             return {"next": "certain"}
     if c.planner != "rules" and understand.off_topic(text, msg):
         return {"next": "off_topic"}
+    if c.planner == "auto" and settings.llm_enabled and not understand.only_names_food(text, msg):  # those the code reads as well
+        await planner_llm.my_turn(c.place)
     if (c.planner == "auto" and settings.llm_enabled and empty
             and (planner_llm.only_backups() or not settings.llm_always and planner_llm.quick_line()) and not (c.asked or c.settled or state.get("shown"))
             and not understand.only_names_food(text, msg) and understand.worth_restating(text, msg)):
@@ -1694,6 +1696,8 @@ async def check(state: State, runtime: Run) -> dict:
     """The model is done. If the cart changed, preview it; one refused preview goes back to the model to fix."""
     c, turn = runtime.context, runtime.context.turn
     await _finish_swap(c)
+    if turn.changed and _CLAIMS_PLACED.search(turn.reply) and not _DENIES.search(turn.reply):
+        turn.withdraw()  # "order ho gaya!": the cart and the question say what is true
     if not turn.changed and _says_little(turn.reply):
         turn.withdraw()
         if state.get("retried"):
@@ -1873,6 +1877,7 @@ async def brief(_: State, runtime: Run) -> dict:
                 _offer_fixes(turn, msg)
             return {"next": END}
         turn.state.pop("offer", None)
+    await planner_llm.my_turn(c.place)
     if planner_llm.all_resting():
         c.engine = "rules-fallback"
         return {"next": "rules"}

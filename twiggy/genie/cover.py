@@ -80,7 +80,7 @@ def miscounted(text: str, before: list[dict], cart: list[dict]) -> dict[str, int
 
 _WRONG = re.compile(r"(?:(?:no|nope|nah|hey|um+|uh+|sorry|wait|but|oh|this|that|it|it's|that's|is|are|was|the|my|order|cart|yeh?|ye|woh?|toh?|bhai|yaar|all|totally|completely|you|got|have|something|looks|seems|bilkul|sab)[ ,.!]+)*"
                     r"(?:incorrect|wrong|not (?:right|correct|what i (?:asked for|ordered|wanted|said|meant))|isn't (?:right|correct)|(?:a )?mistake|galat|sahi nahi)(?: (?:order|cart|hai|h|though|bro|bhai|yaar|please|it|this|that))*[ .!]*")
-_WANTS_MORE = re.compile(r"\b(?:\d+|more|another|extra|add\w*|again|also|too|plus|and|aur|bhi|double|twice|thrice|both|same|repeat|one|two|three|four|five|six|ek|do|teen|char|chaar|paanch|each|everyone|all|us|join\w*|coming|party|hungry|bigger|increase|bring|get|order|yes|ok|okay|sure|haan)\b")
+_WANTS_MORE = re.compile(r"\b(?:\d+|more|another|extra|add(?:ed|ing|on)?|again|also|too|plus|and|aur|bhi|double|twice|thrice|both|same|repeat|one|two|three|four|five|six|ek|do|teen|char|chaar|paanch|each|everyone|all|us|join\w*|coming|party|hungry|bigger|increase|bring|get|order|yes|ok|okay|sure|haan)\b")
 
 
 def only_wrong(text: str) -> bool:
@@ -88,13 +88,45 @@ def only_wrong(text: str) -> bool:
     return bool(_WRONG.fullmatch(normalize(text)))
 
 
+# Words that look like a number or a wish for more, and are neither.
+_NO_COUNT = re.compile(r"\b(?:(?:the|that|this|veg|wrong|right|which|no|any|every|other|last|first) one|(?:everything|every thing|all|the) (?:else|rest)\b.{0,25}\bsame|"
+                       r"(?:kar|karwa|kara|de|bhej|hata|rakh|rehne|laga|badal|chhod|nikal|bata|dilwa|pahuncha) do|(?:not|no|don'?t|do not|didn'?t|nahi|mat) (?:\w+ ){0,2}(?:want|need|order|ask\w*|more|extra|add(?:ing)?|double|another)|(?:nahi|mat) chahiye|chahiye nahi|no more|"
+                       r"(?:under|below|within|in|upto|up to|max\w*|than|₹|rs\.?) ?(?:rs\.? ?|₹ ?)?\d+|\d+ ?(?:min\w*|rs|rupees|bucks|hours?|am|pm|baje))\b")
+_ASKS_FOR_MORE = re.compile(r"\b(?:\d+|more|another|extra|add(?:ed|ing|on)?|again|also|too|as well|plus|aur|bhi|double|twice|thrice|triple|repeat|one|two|three|four|five|six|ek|do|teen|char|chaar|paanch|each|everyone|both of us|all of us|join\w*|coming|party|increase|badha\w*|zyada|"
+                            r"for (?:my|me|him|her|them|us)|same for|(?:i|we) (?:want|need|would like|will have)|i'll have|(?:get|give) (?:me|us)|can (?:i|we) (?:get|have)|chahiye|mangwa\w*)\b")
+
+
 def grew(text: str, before: list[dict], cart: list[dict]) -> dict[str, int]:
-    """What there is more of, after a few words that ask for no more of anything. A model once doubled the order over "incorrect"."""
-    t = normalize(text)
-    if not before or len(t.split()) > 6 or _WANTS_MORE.search(t) or dishes(text) or any(sounds_like_food(stem(w)) or is_food_word(stem(w)) for w in re.findall(r"[a-z]+", t)):
-        return {}
+    """What there is more of, though they asked for no more of anything, whoever filled the cart. A model once doubled the order over
+    "incorrect", and once over "deliver to my office, everything else the same"."""
     had = {i["dish_id"]: i["quantity"] for i in before}
-    return {i["dish_id"]: had[i["dish_id"]] for i in cart if i["quantity"] > had.get(i["dish_id"], i["quantity"])}
+    more = {i["dish_id"]: had[i["dish_id"]] for i in cart if i["quantity"] > had.get(i["dish_id"], i["quantity"])}
+    if not more:
+        return {}
+    t = normalize(text)
+    if len(t.split()) > 6:
+        return {} if _ASKS_FOR_MORE.search(_NO_COUNT.sub(" ", t)) else more
+    if _WANTS_MORE.search(t) or dishes(text) or any(sounds_like_food(stem(w)) or is_food_word(stem(w)) for w in re.findall(r"[a-z]+", t)):
+        return {}
+    return more
+
+
+# A choice left to us, or an answer to something we showed: then a dish they did not name may be right.
+_OPEN = re.compile(r"\b(?:some|something|anything|kuch|koi|else|dessert|sweet|meetha|drinks?|sides?|starters?|snacks?|breads?|surprise|suggest\w*|recommend\w*|choose|pick|whatever|instead|swap\w*|change|replace|switch|combo|meal|usual|last|same|again|friends?|wife|"
+                   r"husband|brother|sister|mom|dad|mother|father|people|veg|vegetarian|vegan|spicy|mild|cheap\w*|popular|best|good|nice|light|heavy|healthy|yes|yeah|yep|ok|okay|sure|haan|han|ji|it|this|that|those|them|these|first|second|third|both|all|option)\b")
+
+
+def uninvited(text: str, before: list[dict], cart: list[dict]) -> dict[str, int]:
+    """Dishes that joined an order though nobody named one or left the choice open. "One more, three in total, and place it" once
+    brought two desserts. Only where all they had is still there: otherwise it is a swap."""
+    had = {i["dish_id"] for i in before}
+    new = [i["dish_id"] for i in cart if i["dish_id"] not in had]
+    if not had or not new or not had <= {i["dish_id"] for i in cart}:
+        return {}
+    t = normalize(text)
+    if _OPEN.search(t) or dishes(text) or any(sounds_like_food(stem(w)) or is_food_word(stem(w)) for w in re.findall(r"[a-z]+", t)):
+        return {}
+    return dict.fromkeys(new, 0)
 
 
 def missed(text: str, msg: Message, reply: str, before: list[dict], cart: list[dict]) -> list[str]:

@@ -254,6 +254,14 @@ def change(text: str, items: list[dict]) -> Change | None:
     text = re.sub(r"(?i)^(?:(?:actually|wait|no|oh|hey|ok|sorry)[ ,]+)*(?:i've |i’ve |i have |i )?(?:just )?changed my mind(?! (?:about|on)\b)[^,.;–—-]{0,50}[ ,.;–—-]+(?=\w+ \w)", "", text)  # "I have changed my mind entirely, please remove …"
     if items and "@" in mark(normalize(text), items) and re.search(r"(?i)\b(?:remove|take|drop|delete|cancel|hata\w*|nikal\w*)\b", text):  # why it goes changes nothing
         text = re.sub(r"(?i)(?<=\w)[ ,.;–—-]+(?:because |cause |coz |cuz |since |as )?i(?:'|’)?m (?:just |really )*not (?:really )?(?:feeling|in the mood for) (?:it|them|that)(?: (?:today|anymore|any more|now|tonight))?[ .!]*$", "", text)
+    if len(items or []) == 1:
+        t = re.sub(r"^(?:(?:actually|ok|okay|hey|no|wait|please|sorry|hmm)[ ,]+)*(?:(?:can|could|would|will) you (?:please )?)?", "", mark(normalize(text), items))
+        if m := re.fullmatch(r"(?:please )?(?:change|switch|swap) (?:it|that|this) (?:to|for|into|with) (?:(?:one|1|an?) )?#(\S+) instead(?: of (?:the |my |this |that )?@0)?(?: please)?[ .!?]*", t):
+            return change(f"replace {base(items[0]['name'])} with {m[1].replace('_', ' ')}", items)
+        more = r"(?P<n>ek|do|teen|\d) aur (?:bana|kar|de|bhej|daal|dal|rakh|add kar) (?:do|dena|dijiye|lo)(?:[ ,]*(?:aur )?(?:total|kul|matlab) (?P<all>do|teen|char|chaar|paanch|\d+))?(?:[ ,]*(?:aur |and )?(?:order )?(?:place|confirm)(?: kar)?(?: (?:do|dena|dijiye|it))?)?[ .!]*"
+        if m := re.fullmatch(more, t):  # "ek aur bana do, total teen, aur order place kar do"
+            sum_ = items[0]["quantity"] + number_of(m["n"])
+            return Change(counts={items[0]["dish_id"]: sum_}) if not m["all"] or number_of(m["all"]) == sum_ else None
     text = re.sub(r"(?i)(?<=[a-z]) (?=keep (?:the |my )?[a-z ]{3,40} (?:the )?same[ .!]*$)(?<! and )(?<!, )", ", ", text) if items else text  # "make it 2 prawn curry keep fish fry same"
     if items and (found := _one_edit(text, items)):
         return found
@@ -467,7 +475,7 @@ _A_STORY = re.compile(r"\b(?:coming up|ahead of me|(?:busy|hectic|long|rough|cra
 
 def _without_chatter(t: str) -> str:
     """Without what they say about their day: a part with no dish, food, number or limit in it, nothing that rules anything out, and nothing asked of anybody."""
-    parts = re.split(r"((?<=[.!?])\s+|\s*,\s+|\s*[—–]\s*|\s+(?:so|but|because|since)\s+)", t)
+    parts = re.split(r"((?<=[.!?])\s+|\s*,\s+|\s*[—–]\s*|\s+(?:so(?! far\b)|but|because|since)\s+)", t)
     parts[::2] = [re.sub(r"\bjust (?=(?:got|reached|came|finished|woke) )", "", p) for p in parts[::2]]
     keep = [p for p in parts[::2] if not re.fullmatch(r"(?:i |hey |so )*(?:got|reached|came|back)(?: back)? (?:home |back )?(?:from|to|at)? ?(?:college|work|office|school|the gym|gym|class|tuition|home|a trip)", p.strip()) and (not _A_STORY.search(p) or re.search(r"[@#\d]|\b(?:ek|one) (?:aur|more)\b", p) or _ILL.search(p) or _A_WISH.search(p) or _somebody(p) or any(rx.search(p) for sign, rx in _SIGNS if sign not in ("SAMEDISH", "OUT", "ONLY", "MORE")) or any(
         is_food_word(stem(w)) or sounds_like_food(stem(w)) for w in re.findall(r"[a-z]+", p) if w not in _FRIENDLY and not w.endswith("ing")))]
@@ -523,7 +531,8 @@ def opening(text: str) -> str | None:
     if re.fullmatch(r"(?:just |only )?(?:\d+|one|two|three|ek) #\S+ now(?: (?:thanks|please|yaar|bro))*[ .!]*", t):
         return None  # "one pani puri now", with three in the cart, is one: not to be cut down to "1 pani puri"
     t = re.sub(r"\bplace (?:an?|my) (?:new |fresh )?order (?:for|of)\b", "order", t)
-    if (m := re.fullmatch(r"(?:[a-z']+ ){0,4}(?:1|one|ek) (#\S+) (?:and|aur|plus|&) (?:a|one|1|ek|some) (?:veg|vegetarian|veggie) (?:dish|item|thing|one|option|main)(?: please)?[ .!]*", t)) and dish_kind(m[1][1:].replace("_", " ")) == "nonveg":
+    t = re.sub(r"^((?:[a-z']+ ){0,3})(#\S+) do (?=(?:order|chahiye|chahie|mangwa\w*|manga\w*|lena|leni)\b)", r"\g<1>2 \2 ", t)  # "dabeli do order karna hai"
+    if (m := re.fullmatch(r"(?:[a-z']+ ){0,4}(?:1|one|ek) (#\S+) (?:and|aur|plus|&) (?:(?:a|one|1|ek|some) )?(?:veg|vegetarian|veggie) (?:dish|item|thing|one|option|main)(?: please)?[ .!]*", t)) and dish_kind(m[1][1:].replace("_", " ")) == "nonveg":
         return f"one {m[1][1:].replace('_', ' ')} for me and something veg for my wife"  # "one chettinad chicken and a veg dish"
     if _OTHERS_VEG.search(t) and (theirs := _for_two(t)):
         return theirs

@@ -1,6 +1,8 @@
 """Reading a whole message or none of it, the last look at a reply, and a model's one line. Most of these are messages a model wrote
 for evals/unseen.py that once went wrong."""
 
+from datetime import datetime
+
 import pytest
 from test_genie import Chat
 from test_genie import fake_llm as fake_llm  # noqa: PLC0414
@@ -473,7 +475,8 @@ def test_by_one_is_no_deadline(text):
     assert not understand.read(text).has_limits
 
 
-def test_a_real_deadline_is_still_one():
+def test_a_real_deadline_is_still_one(monkeypatch):
+    monkeypatch.setattr(understand, "_clock", lambda: datetime(2026, 12, 26, 12, 19))  # after 1 pm this failed, and only then
     assert understand.read("2 idli by 1 pm").max_eta and understand.read("dosa by 9 o'clock").max_eta
 
 
@@ -537,3 +540,19 @@ def test_keeping_one_dish_the_same_drops_no_other(text):
 @pytest.mark.parametrize("text", ["something cheaper but I am allergic to dairy", "too expensive, something cheaper without onion", "too expensive, veg only please"])
 def test_cheaper_with_a_limit_is_left_to_the_rules(text):
     assert not whole.wants_cheaper(text, [{"dish_id": "A", "name": "Rasmalai", "quantity": 1}])
+
+
+def test_small_things_set_260_to_262_found():
+    rice, brownie = [{"dish_id": "A", "name": "Paneer Biryani", "quantity": 1}], [{"dish_id": "A", "name": "Chocolate Brownie (Large)", "quantity": 2}]
+    assert whole.opening("Hey! My day has been quite hectic so far. Could I please order one Schezwan Fried Rice and one Chilli Paneer together?") == "1 schezwan fried rice and 1 chilli paneer"
+    assert whole.opening("One Chicken Kathi Roll and veg dish") == "one chicken kathi roll for me and something veg for my wife"
+    assert whole.opening("Dabeli do order karna hai") == "2 dabeli"
+    assert whole.change("Actually, could you change it to one Egg Fried Rice instead of the Paneer Biryani?", rice).text == whole.change("replace paneer biryani with egg fried rice", rice).text
+    assert whole.change("ek aur bana do total teen aur order place kar do", brownie).counts == {"A": 3}
+    assert whole.change("ek aur bana do total paanch", brownie) is None  # the numbers do not add up: not for code to choose
+
+
+@pytest.mark.parametrize("text", ["Is address ki jagah mere office par deliver kijiye.", "saved address ki jagah office par bhej do", "ghar ki jagah office bhej dena", "mere office par deliver kijiye", "office par deliver kijiye is address ki jagah"])
+def test_another_address_in_hindi_swaps_no_dish(text):
+    """"Ki jagah" is "instead of", and once the dish went instead of the address."""
+    assert asides.beyond(text) == (["address"], "")

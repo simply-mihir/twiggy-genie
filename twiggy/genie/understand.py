@@ -64,6 +64,8 @@ def is_yes(text: str) -> bool:
     words = re.findall(r"[^\W\d_]+(?:'[a-z]+)?|\d+", re.sub(r"\b(?:that|this|it) is (?=correct|right|perfect|fine)", "", normalize(text)))
     if whole.agrees(text):
         return True
+    if (placed := re.sub(r"\b(?:put|push) (?:it|this|that|(?:the|my|this|that) order) through\b", "place the order", normalize(text))) != normalize(text):
+        return "?" not in text and is_yes(placed)  # "yes, put the order through"
     if (polite := _POLITELY.sub("", normalize(text))) != normalize(text):  # "yes, I would appreciate it if you went ahead and placed this order"
         return is_yes(polite)
     if not words or len(words) > 14 or "?" in text or words[0] in ("na", "nah") and len(words) > 1:  # "na, yes": which of the two?

@@ -10,6 +10,7 @@ from test_genie import Chat, fake_llm  # noqa: F401
 
 from twiggy.config import settings
 from twiggy.genie import planner_llm
+from twiggy.genie.queue import Place
 
 WISH = "hmm, surprise me with something nice"
 
@@ -56,21 +57,69 @@ def test_a_limit_per_minute_is_kept_without_being_refused(four, monkeypatch):
     planner_llm._resting["gem"] = (time.monotonic() + 60, None)
     for _ in range(3):
         Chat("llm").say(WISH)
-    assert asked(four) == ["nv-a", "nv-a", "groq-a"]
-    planner_llm._sent["nvidia"][0] -= 60  # a minute later
+    assert asked(four) == ["nv-a", "nv-a", "nv-b"]  # it counts for each model
+    planner_llm._sent["nv-a"][0] -= 60  # a minute later
     assert not planner_llm._rests_for("nv-a")
 
 
 def test_everyone_at_a_limit_is_an_answer_and_not_a_crash(four, monkeypatch):
     monkeypatch.setitem(vars(settings), "nvidia_per_minute", 1)
-    planner_llm._sent["nvidia"].append(time.monotonic())
+    for m in ("nv-a", "nv-b"):
+        planner_llm._sent[m].append(time.monotonic())
     monkeypatch.setattr(planner_llm, "only", type("Only", (), {"get": lambda self: "nvidia", "set": lambda self, _: None})())
     c = Chat("auto")
     c.say(WISH)
     assert c.events[-1]["engine"] == "rules-fallback" and asked(four) == []
 
 
-@pytest.mark.parametrize("status,resting", [(401, {"nv-a", "nv-b"}), (402, {"nv-a", "nv-b"}), (429, {"nv-a", "nv-b"}), (404, {"nv-a"}), (503, set())])
+def test_a_short_wait_beats_a_guess(four, monkeypatch):
+    """Both used up their minute, and one is allowed again in a moment: wait for it. Not when it takes longer than llm_wait_s."""
+    monkeypatch.setitem(vars(settings), "nvidia_per_minute", 1)
+    monkeypatch.setattr(planner_llm, "only", type("Only", (), {"get": lambda self: "nvidia", "set": lambda self, _: None})())
+    now = time.monotonic()
+    planner_llm._sent["nv-a"].append(now)
+    planner_llm._sent["nv-b"].append(now - 59.7)
+    Chat("auto").say(WISH)
+    assert asked(four)[:1] == ["nv-b"]
+
+
+def test_nobody_else_waits_while_one_waits_for_a_model(four, monkeypatch):
+    monkeypatch.setitem(vars(settings), "nvidia_per_minute", 1)
+    monkeypatch.setattr(planner_llm, "only", type("Only", (), {"get": lambda self: "nvidia", "set": lambda self, _: None})())
+    now = time.monotonic()
+    planner_llm._sent["nv-a"].append(now)
+    planner_llm._sent["nv-b"].append(now - 59.5)
+
+    async def go():
+        waiting, other = Place(), Place()
+        await waiting.take()
+        task = asyncio.ensure_future(planner_llm.my_turn(waiting))
+        await asyncio.wait_for(other.take(), 0.3)  # before the half second is over
+        assert not task.done()
+        other.give_up()
+        await task
+        waiting.give_up()
+    asyncio.run(go())
+
+
+def test_in_a_rush_nobody_waits_in_vain(four, monkeypatch):
+    monkeypatch.setitem(vars(settings), "nvidia_per_minute", 1)
+    monkeypatch.setattr(planner_llm, "only", type("Only", (), {"get": lambda self: "nvidia", "set": lambda self, _: None})())
+    now = time.monotonic()
+    for m in ("nv-a", "nv-b"):
+        planner_llm._sent[m].append(now - 59)
+        planner_llm._in_line[m] = 1  # somebody else waits for that one
+
+    async def turn():
+        await planner_llm.my_turn(Place())
+    try:
+        asyncio.run(turn())
+        assert time.monotonic() - now < 0.5
+    finally:
+        planner_llm._in_line.clear()
+
+
+@pytest.mark.parametrize("status,resting", [(401, {"nv-a", "nv-b"}), (402, {"nv-a", "nv-b"}), (429, {"nv-a"}), (404, {"nv-a"}), (503, set())])
 def test_what_one_refusal_says_about_the_siblings(four, status, resting):
     refused(status, "nv-a")
     assert {m for m in settings.llm_models if planner_llm._rests_for(m)} == resting

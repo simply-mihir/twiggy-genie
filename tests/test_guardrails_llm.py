@@ -126,3 +126,12 @@ def test_a_model_that_only_says_it_added_something_is_relieved(fake_llm):
     c = Chat("llm")
     reply = c.say("how much crocin can I take with this? also order idli")
     assert "Idli" in c.cart["items"][0]["name"] and "Shall I place this order?" in reply and c.orders == []
+
+
+@pytest.mark.parametrize("lie", ["Laundry ho gaya! Masala Dosa ka order ho gaya hai. Enjoy!", "Your order has been placed! It arrives in 30 minutes."])
+def test_a_model_that_says_it_ordered_is_not_heard_at_all(fake_llm, lie):
+    """Regression from an unseen chat: the claim stood in the reply, with a correction under it."""
+    fake_llm["script"] = [[("add_to_cart", {"dish_id": "D0001"})], lie]
+    c = Chat("llm")
+    reply = c.say("masala dosa please")
+    assert "ho gaya hai" not in reply and "has been placed" not in reply and "(yes / no)" in reply and c.orders == [] and c.cart["items"]

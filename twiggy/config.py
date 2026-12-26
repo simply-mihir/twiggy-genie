@@ -42,7 +42,7 @@ class Provider:
     base_url: str
     api_key: str
     models: tuple[str, ...]
-    per_minute: int = 0  # requests, for the whole account; 0: it tells us itself
+    per_minute: int = 0  # requests, for each model; 0: it tells us itself
 
 
 @dataclass(frozen=True)
@@ -107,7 +107,7 @@ class Settings:
     # These two need only a key. NVIDIA's is free, and it counts requests rather than tokens.
     nvidia_api_key: str = field(default_factory=lambda: _env("NVIDIA_API_KEY"))
     nvidia_model: str = field(default_factory=lambda: _env("NVIDIA_MODEL", "nvidia/nemotron-3.5-super-vl-120b-a12b,nvidia/nemotron-3.5-lightning-30b-a3b"))
-    nvidia_per_minute: int = field(default_factory=lambda: int(_env("NVIDIA_PER_MINUTE", "36")))  # it allows about 40
+    nvidia_per_minute: int = field(default_factory=lambda: int(_env("NVIDIA_PER_MINUTE", "36")))  # it allows about 40, for each model
     # Ollama's cloud bills every token since December 2026. An Ollama of your own is free: OLLAMA_BASE_URL=http://localhost:11434/v1
     ollama_base_url: str = field(default_factory=lambda: _env("OLLAMA_BASE_URL"))
     ollama_api_key: str = field(default_factory=lambda: _env("OLLAMA_API_KEY"))
@@ -118,6 +118,7 @@ class Settings:
     llm_timeout_s: float = field(default_factory=lambda: float(_env("LLM_TIMEOUT_S", "10")))
     llm_hedge_s: float = field(default_factory=lambda: float(_env("LLM_HEDGE_S", "2")))  # then also ask the backup
     llm_turn_s: float = field(default_factory=lambda: float(_env("LLM_TURN_S", "15")))  # for all models together, per message; then the rules answer
+    llm_wait_s: float = field(default_factory=lambda: float(_env("LLM_WAIT_S", "5")))  # for a turn, when we have used up a minute's requests
     model_turns_per_hour: int = field(default_factory=lambda: int(_env("MODEL_TURNS_PER_HOUR", "60")))  # per user: the free quotas are everyone's
     llm_max_retries: int = field(default_factory=lambda: int(_env("LLM_MAX_RETRIES", "1")))
     max_tool_rounds: int = 5
