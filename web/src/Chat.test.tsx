@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { Chat, type ChatHandle } from "./Chat";
+import { Chat, pictured, type ChatHandle } from "./Chat";
 import { serve, sse, streamed } from "./test-utils";
 
 const ME = { name: "Asha", diet: "veg", allergens: [], city: "Pune", area: "", address: "", budget: 500 };
@@ -143,4 +143,10 @@ it("adds live order updates to the chat", async () => {
   const { ref } = open();
   act(() => ref.current!.note("Dosa Hub 3 is cooking your food"));
   expect(screen.getByText("Dosa Hub 3 is cooking your food").parentElement!.className).toBe("msg update");
+});
+
+it("shows a photo only for an idea that names one dish", () => {
+  expect(pictured("vada pav for two")).toMatch(/vada-pav/);
+  expect(pictured("Masala Dosa (Large) from Dosa Hub 3")).toMatch(/masala-dosa/);
+  for (const idea of ["biryani for one under 350", "something spicy", "a dessert under 200"]) expect(pictured(idea)).toBeUndefined();
 });

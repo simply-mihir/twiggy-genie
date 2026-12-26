@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type Ref } from "react";
 import { api, ApiError, chat, messageOf, rupees, type Cart, type Group, type Order, type Preview, type Profile, type Starters } from "./api";
-import { DishPhoto } from "./Dish";
+import { DishPhoto, photoOf } from "./Dish";
 import { canSpeak, speak, useListening } from "./voice";
 
 type Step = { text: string; label: string; ok: boolean };
@@ -44,6 +44,17 @@ function PreviewCard({ order }: { order: Preview }) {
       <div className="total"><span>Total</span><span>{rupees(order.total)}</span></div>
       <p className="muted">To {order.delivery_address}</p>
     </div>
+  );
+}
+
+/** Only an idea that names one dish has a photo. "Biryani" could be anybody's, and "vada pav for two" is a vada pav. */
+export const pictured = (idea: string) => photoOf(idea.replace(/ (?:for|under|in|from) .*$/, ""));
+function Idea({ text, idea, onPick, n }: { text: string; idea: string; onPick: () => void; n: number }) {
+  const src = pictured(idea);
+  return (
+    <button type="button" className={src ? "pictured" : undefined} style={{ "--i": n } as CSSProperties} onClick={onPick}>
+      {src && <img className="dish" src={src} alt="" width={160} height={160} />}{text}
+    </button>
   );
 }
 
@@ -157,7 +168,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
         {messages.map((m) => {
           const [before, rest] = m.preview ? around(m.text, m.preview) : ["", m.text];
           return (
-          <div key={m.id} className={`msg ${m.from}`}>
+          <div key={m.id} className={`msg ${m.from}${m.working ? " working" : ""}`}>
             {m.working && m.steps.length > 0 && (
               <ol className="live">{m.steps.map((s, i) => <li key={i} className={s.ok ? "" : "bad"}>{s.label}</li>)}</ol>
             )}
@@ -189,8 +200,8 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
       </div>
       {!started && starters && (
         <div className="chips">
-          {starters.usual && <button type="button" onClick={() => send("my usual")}>My usual: {starters.usual}</button>}
-          {starters.ideas.map((i) => <button key={i} type="button" onClick={() => send(i)}>{i}</button>)}
+          {starters.usual && <Idea n={0} text={`My usual: ${starters.usual}`} idea={starters.usual} onPick={() => send("my usual")} />}
+          {starters.ideas.map((i, n) => <Idea key={i} n={n + 1} text={i} idea={i} onPick={() => send(i)} />)}
         </div>
       )}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(draft); }}>

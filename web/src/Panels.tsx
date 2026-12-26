@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from "react";
 import { finished, pretty, rupees, type Cart, type Group, type Line, type Order } from "./api";
 import { DishPhoto } from "./Dish";
+import thali from "./thali.webp";
 import { useCount, useLeaving } from "./motion";
 
 type CartProps = {
@@ -22,7 +23,7 @@ export function CartPanel({ cart, group, onQuantity, onReview, onShare, onUnshar
     return (
       <section aria-label="Cart" className="empty">
         <h2>Cart</h2>
-        <div className="plate" aria-hidden="true" />
+        <img className="plate" src={thali} alt="" width={360} height={360} />
         <p className="muted">Empty for now. Ask Genie for something, or pick a suggestion.</p>
         {group && <Share group={group} onUnshare={onUnshare} />}
       </section>
@@ -93,16 +94,16 @@ export function OrderPanel({ order, onCancel }: { order: Order; onCancel: () => 
       <h2>Latest order</h2>
       <p className="muted">{order.restaurant_name}, {rupees(order.total)}</p>
       <Split items={order.items} mine="You" />
-      <span className={"state" + (order.status === "DELIVERED" ? " ok" : "")}>{pretty(order.status)}</span>
+      <span key={order.status} className={"state" + (order.status === "DELIVERED" ? " ok" : "")}>{pretty(order.status)}</span>
       {order.status !== "CANCELLED" && (
-        <div className={"route" + (order.status === "DELIVERED" ? " there" : "")} style={{ "--at": at / (STEPS.length - 1) } as CSSProperties} aria-hidden="true">
-          <i /><svg viewBox="0 0 32 24"><g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <div className={"route" + (order.status === "DELIVERED" ? " there" : order.status === "OUT_FOR_DELIVERY" ? " out" : "")} style={{ "--at": at / (STEPS.length - 1) } as CSSProperties} aria-hidden="true">
+          <i /><div className="rider"><b /><b /><b /><svg viewBox="0 0 32 24"><g fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="7" cy="19.5" r="3" /><circle cx="26" cy="19.5" r="3" />
-            <path d="M10 19.5h9c.5-5 2-7.5 5-8.5L21.5 4H18M24 11l1.5 5.5M3.5 17c.3-3 2-4.5 4.5-4.5h7.5" /><path d="M4 4h8v6H4z" fill="currentColor" /></g></svg>
+            <path d="M10 19.5h9c.5-5 2-7.5 5-8.5L21.5 4H18M24 11l1.5 5.5M3.5 17c.3-3 2-4.5 4.5-4.5h7.5" /><path d="M4 4h8v6H4z" fill="currentColor" /></g></svg></div>
         </div>
       )}
       {order.status !== "CANCELLED" && (
-        <ol className="steps">{STEPS.map((s) => <li key={s} className={reached.includes(s) ? "done" : ""}>{pretty(s)}</li>)}</ol>
+        <ol className="steps">{STEPS.map((s) => <li key={s} className={(reached.includes(s) ? "done" : "") + (s === order.status && !finished(s) ? " now" : "")}>{pretty(s)}</li>)}</ol>
       )}
       {!finished(order.status) && order.can_cancel && <button type="button" onClick={onCancel}>Cancel order</button>}
     </section>

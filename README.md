@@ -12,7 +12,7 @@ The rules that matter (allergens, diet, closed restaurants, confirmation before 
 
 | Layer | Built with |
 |---|---|
-| Web app | React 19, TypeScript, Vite. No UI or animation library: the motion is CSS |
+| Web app | React 19, TypeScript, Vite. No UI or animation library: the motion is CSS and a small canvas and WebGL engine of our own |
 | API | Python, FastAPI, SQLAlchemy |
 | Database | Postgres (Docker locally, Neon or Supabase in production), Alembic migrations |
 | MCP server and client | Official MCP Python SDK |
@@ -245,7 +245,9 @@ Tests the web app: the chat stream, yes/no buttons, errors, refreshes and voice,
 
 ## Look and photos
 
-The look follows Seoul, a free design from [MotionSites.ai](https://motionsites.ai/design/seoul-street-menu); the code is our own. All 46 dishes have a photo that shows that dish, from Wikimedia Commons and Flickr under open licences. They are cropped, and [credits.json](web/src/dishes/credits.json) says whose each one is; the site lists them under "About the photos". Fonts and photos come from our own server, so the page still loads nothing from elsewhere. It follows the light or dark setting of the device, and nothing moves for someone who asked for less motion.
+The look follows Seoul, a free design from [MotionSites.ai](https://motionsites.ai/design/seoul-street-menu); the code is our own. All 46 dishes have a photo that shows that dish, from Wikimedia Commons and Flickr under open licences. They are cropped, those on the first page are also cut out and taken to pieces, and [credits.json](web/src/dishes/credits.json) says whose each one is; the site lists them under "About the photos". Fonts and photos come from our own server, so the page still loads nothing from elsewhere.
+
+On the first page each screen is one dish that builds itself: [kitchen.ts](web/src/kitchen.ts) drops the pieces of the dish's own photo into its empty vessel, then fire or steam finishes it, while the words beside it show one thing Genie does. The examples there are rows of the real menu, and a test checks that they stay so. In the app a dish flies from the chat into the cart, and an order leaves on the scooter. The first page is always dark; the app follows the light or dark setting of the device. Nothing moves for someone who asked for less motion, and without a graphics chip the dishes build without fire.
 
 ## Deploy
 

@@ -1,13 +1,25 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, messageOf, type Options, type Profile } from "./api";
-import { Credits } from "./Credits";
-import { Stage } from "./Stage";
 import { ProfileFields, readProfile } from "./ProfileFields";
+import { Tour } from "./Tour";
 
 export function Auth({ options, onDone }: { options: Options; onDone: (p: Profile) => void }) {
-  const [signingUp, setSigningUp] = useState(false);
+  const [door, setDoor] = useState<"login" | "signup">();
+  const enter = useCallback((signUp: boolean) => setDoor(signUp ? "signup" : "login"), []);
+  return (
+    <>
+      <Tour onEnter={enter} paused={!!door} />
+      {door && <Door options={options} signUp={door === "signup"} onDone={onDone} onClose={() => setDoor(undefined)} />}
+    </>
+  );
+}
+
+function Door({ options, signUp, onDone, onClose }: { options: Options; signUp: boolean; onDone: (p: Profile) => void; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [signingUp, setSigningUp] = useState(signUp);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => { if (!dialog.current?.open) dialog.current?.showModal(); }, []);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -24,11 +36,12 @@ export function Auth({ options, onDone }: { options: Options; onDone: (p: Profil
   }
 
   return (
-    <section className="auth">
-      <strong className="brand">Twiggy</strong>
-      <div className="copy">
-        <h1>Say what <br />you crave</h1>
-        <p className="muted">Tell Genie what you feel like eating. It knows your diet, your allergies and your budget, and never orders without a yes.</p>
+    <dialog ref={dialog} className="door" aria-labelledby="door-title" onClose={onClose}
+      onClick={(e) => { if (e.target === dialog.current) dialog.current?.close(); }}>
+      <div>
+        <button className="quiet shut" type="button" onClick={() => dialog.current?.close()}>Close</button>
+        <h2 id="door-title">{signingUp ? "Create your account" : "Welcome back"}</h2>
+        <p className="muted">{signingUp ? "Genie uses this to leave out what you don't eat." : "Your cart and orders are where you left them."}</p>
         <form onSubmit={submit} noValidate>
           <label>Email <input name="email" type="email" autoComplete="email" required /></label>
           <label>Password <input name="password" type="password" minLength={8} required
@@ -41,8 +54,6 @@ export function Auth({ options, onDone }: { options: Options; onDone: (p: Profil
           {signingUp ? "Have an account? Log in" : "New here? Create an account"}
         </button>
       </div>
-      <Stage />
-      <Credits />
-    </section>
+    </dialog>
   );
 }

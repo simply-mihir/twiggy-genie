@@ -5,6 +5,8 @@ import { CartPanel, OrderPanel } from "./Panels";
 import { Chat, type ChatHandle } from "./Chat";
 import { ProfileDialog } from "./ProfileDialog";
 import { DIETS } from "./ProfileFields";
+import { photoOf } from "./Dish";
+import { plates, toCart, toScooter, turn, type Spot } from "./motion";
 
 const EMPTY: Cart = { restaurant_name: null, items: [], total: 0, eta_minutes: null };
 const NEWS: Record<string, string> = {
@@ -24,7 +26,7 @@ export function App() {
 
   if (error) return <p className="center" role="alert">{error}</p>;
   if (!options || me === undefined) return null;
-  return me ? <Home key={me.id} me={me} setMe={setMe} options={options} /> : <Auth options={options} onDone={setMe} />;
+  return me ? <Home key={me.id} me={me} setMe={setMe} options={options} /> : <Auth options={options} onDone={(p) => turn(() => setMe(p))} />;
 }
 
 function Home({ me, setMe, options }: { me: Profile; setMe: (p: Profile) => void; options: Options }) {
@@ -75,6 +77,25 @@ function Home({ me, setMe, options }: { me: Profile; setMe: (p: Profile) => void
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one stream per order, not one per status
   }, [orderId, note]);
 
+  // What Genie does to the cart can be seen: a dish flies in from the chat, and an order leaves on the scooter.
+  const was = useRef(cart), cargo = useRef<Spot[]>([]);
+  was.current = cart;
+  const fill = useCallback((next: Cart) => {
+    const before = new Map(was.current.items.map((i) => [i.dish_id + (i.added_by ?? ""), i.quantity]));
+    const more = next.items.filter((i) => i.quantity > (before.get(i.dish_id + (i.added_by ?? "")) ?? 0)).flatMap((i) => photoOf(i.name) ?? []);
+    cargo.current = next.items.length ? [] : plates();
+    was.current = next;
+    setCart(next);
+    if (more.length) requestAnimationFrame(() => toCart(more));
+  }, []);
+  const placed = (o: Order) => {
+    const load = o.order_id === orderId ? [] : cargo.current;
+    cargo.current = [];
+    setOrder(o);
+    refresh();
+    if (load.length) requestAnimationFrame(() => toScooter(load));
+  };
+
   const attempt = async (work: () => Promise<void>) => { try { await work(); } catch (e) { note(messageOf(e)); } };
 
   return (
@@ -87,7 +108,7 @@ function Home({ me, setMe, options }: { me: Profile; setMe: (p: Profile) => void
         <button type="button" className="quiet" onClick={() => setProfileOpen(true)}>Profile</button>
       </header>
       <main>
-        <Chat ref={chat} me={me} onCart={setCart} onOrder={(o) => { setOrder(o); refresh(); }} onGroup={setGroup} />
+        <Chat ref={chat} me={me} onCart={fill} onOrder={placed} onGroup={setGroup} />
         <aside>
           <CartPanel cart={cart} group={group}
             onQuantity={(line, quantity) => attempt(async () =>
@@ -95,7 +116,7 @@ function Home({ me, setMe, options }: { me: Profile; setMe: (p: Profile) => void
             onReview={() => chat.current?.send("checkout")}
             onShare={() => attempt(async () => setGroup(await api<Group>("/groups", "POST")))}
             onUnshare={() => attempt(async () => { await api("/groups/mine", "DELETE"); setGroup(null); })} />
-          {order && <OrderPanel order={order} onCancel={() => attempt(async () =>
+          {order && <OrderPanel key={order.order_id} order={order} onCancel={() => attempt(async () =>
             setOrder(await api<Order>(`/orders/${order.order_id}/cancel`, "POST")))} />}
         </aside>
       </main>
