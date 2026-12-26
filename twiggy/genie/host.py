@@ -237,7 +237,8 @@ class Turn:
     async def show_preview(self) -> None:
         """Preview, and if the user's own limit is in the way, ask whether to raise it. Raising is not ordering."""
         if self.changed and self.msg:
-            for dish, n in cover.miscounted(self.text, self.before, self.cart.get("items", [])).items():
+            items = self.cart.get("items", [])
+            for dish, n in (cover.miscounted(self.text, self.before, items) | cover.grew(self.text, self.before, items)).items():
                 if n <= settings.max_quantity:
                     await self.act("update_cart_item", {"dish_id": dish, "quantity": n})
         if late := self.left_unsaid():
@@ -611,6 +612,10 @@ async def route(_: State, runtime: Run) -> dict:
         turn.say(turn.phrase("not_listed"))
         if state.get("pending"):
             await turn.show_preview()
+        return {"next": END}
+    if simple and not empty and cover.only_wrong(text):
+        turn.say(turn.phrase("so_far"))
+        await turn.show_preview()
         return {"next": END}
     if simple and not empty and understand.for_the_kitchen(text, msg):
         turn.say(turn.phrase("as_listed"))

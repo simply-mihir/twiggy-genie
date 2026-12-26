@@ -3,7 +3,7 @@
 import pytest
 from test_genie import Chat
 
-from twiggy.genie import understand, whole
+from twiggy.genie import cover, understand, whole
 
 YES = ["yes", "ok", "haan", "go ahead", "place it", "send it", "confirm", "sure", "perfect", "lock it in", "kar do", "sounds good"]
 WITH_SOMETHING = [
@@ -71,3 +71,18 @@ def test_more_plain_wishes_to_cancel(text):
 @pytest.mark.parametrize("text", ["what does cancel do", "should've cancelled", "shouldn't cancel", "cancel that one dosa", "rather not cancel", "what happens to the cancelled thing"])
 def test_more_talk_of_cancelling(text):
     assert understand.cancelling(text, True) != "order"
+
+
+@pytest.mark.parametrize("text", ["incorrect", "that's wrong", "no this is wrong", "not what i asked for", "yeh galat hai", "you got my order wrong"])
+def test_a_complaint_changes_nothing_and_asks_what_to_change(text):
+    c = Chat(city="Hyderabad")
+    c.say("2 masala dosa")
+    assert "Tell me what to change" in (reply := c.say(text)) or "Kya badalna hai" in reply
+    assert c.cart["items"][0]["quantity"] == 2 and c.orders == []
+
+
+def test_a_few_words_that_ask_for_no_more_never_make_the_cart_grow():
+    had, now = [{"dish_id": "A", "name": "Masala Dosa (Large)", "quantity": 2}], [{"dish_id": "A", "name": "Masala Dosa (Large)", "quantity": 4}]
+    assert cover.grew("hmm that looks odd", had, now) == {"A": 2}
+    for text in ("double it", "2 more", "one more", "another", "my brother is joining", "add masala dosa", "same again"):
+        assert cover.grew(text, had, now) == {}

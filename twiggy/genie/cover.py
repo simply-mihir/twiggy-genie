@@ -78,6 +78,25 @@ def miscounted(text: str, before: list[dict], cart: list[dict]) -> dict[str, int
     return {i["dish_id"]: said[base(i["name"])] for i in cart if base(i["name"]) in said and said[base(i["name"])] != i["quantity"] and sum(base(j["name"]) == base(i["name"]) for j in cart) == 1}
 
 
+_WRONG = re.compile(r"(?:(?:no|nope|nah|hey|um+|uh+|sorry|wait|but|oh|this|that|it|it's|that's|is|are|was|the|my|order|cart|yeh?|ye|woh?|toh?|bhai|yaar|all|totally|completely|you|got|have|something|looks|seems|bilkul|sab)[ ,.!]+)*"
+                    r"(?:incorrect|wrong|not (?:right|correct|what i (?:asked for|ordered|wanted|said|meant))|isn't (?:right|correct)|(?:a )?mistake|galat|sahi nahi)(?: (?:order|cart|hai|h|though|bro|bhai|yaar|please|it|this|that))*[ .!]*")
+_WANTS_MORE = re.compile(r"\b(?:\d+|more|another|extra|add\w*|again|also|too|plus|and|aur|bhi|double|twice|thrice|both|same|repeat|one|two|three|four|five|six|ek|do|teen|char|chaar|paanch|each|everyone|all|us|join\w*|coming|party|hungry|bigger|increase|bring|get|order|yes|ok|okay|sure|haan)\b")
+
+
+def only_wrong(text: str) -> bool:
+    """"Incorrect", "that's not what I asked for": something is, and only they know what."""
+    return bool(_WRONG.fullmatch(normalize(text)))
+
+
+def grew(text: str, before: list[dict], cart: list[dict]) -> dict[str, int]:
+    """What there is more of, after a few words that ask for no more of anything. A model once doubled the order over "incorrect"."""
+    t = normalize(text)
+    if not before or len(t.split()) > 6 or _WANTS_MORE.search(t) or dishes(text) or any(sounds_like_food(stem(w)) or is_food_word(stem(w)) for w in re.findall(r"[a-z]+", t)):
+        return {}
+    had = {i["dish_id"]: i["quantity"] for i in before}
+    return {i["dish_id"]: had[i["dish_id"]] for i in cart if i["quantity"] > had.get(i["dish_id"], i["quantity"])}
+
+
 def missed(text: str, msg: Message, reply: str, before: list[dict], cart: list[dict]) -> list[str]:
     """Dishes they asked for by name that are neither in the cart nor in the reply."""
     t, said = normalize(text), reply.lower()
