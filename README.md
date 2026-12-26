@@ -7,7 +7,7 @@
 [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](twiggy/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](twiggy/api.py)
 [![MCP](https://img.shields.io/badge/MCP-Streamable_HTTP-333333?logo=modelcontextprotocol&logoColor=white)](twiggy/mcp_server.py)
-[![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langchain&logoColor=white)](twiggy/genie/host.py)
+[![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langgraph&logoColor=white)](twiggy/genie/host.py)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](twiggy/db.py)
 [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-B02A1E?logo=sqlalchemy&logoColor=white)](twiggy/db.py)
 
@@ -684,13 +684,14 @@ flowchart TD
 
 | Layer | Built with | Why |
 |---|---|---|
-| API | Python 3.13, FastAPI, SQLAlchemy, Alembic | Typed input and output, shared by REST and MCP |
-| MCP | Official Python SDK, stateless Streamable HTTP | Works with any client, and any instance can answer |
-| Agent | LangGraph | The routes are explicit, so "no edge from a model to an order" can be read and tested |
-| Database | PostgreSQL 17 | Row locks and constraints carry the ordering guarantees |
-| Models | Gemini, NVIDIA, Groq, Ollama through one OpenAI-compatible client | No tie to one provider |
-| Web | React 19, TypeScript, Vite | No UI or animation library. Motion is CSS and a small canvas and WebGL engine of our own |
-| Quality | pytest, Vitest, ruff, GitHub Actions, Docker | Every push runs tests, evals and an image check |
+| **API** | [![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)](twiggy/) [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](twiggy/api.py) [![Pydantic](https://img.shields.io/badge/Pydantic-E92063?logo=pydantic&logoColor=white)](twiggy/schemas.py) [![OpenAPI](https://img.shields.io/badge/OpenAPI-6BA539?logo=openapiinitiative&logoColor=white)](https://twiggy-genie-dgei.onrender.com/docs) [![Uvicorn](https://img.shields.io/badge/Uvicorn-2A6F6B)](twiggy/__main__.py) | Typed input and output, shared by REST and MCP |
+| **MCP** | [![Model Context Protocol](https://img.shields.io/badge/Model_Context_Protocol-333333?logo=modelcontextprotocol&logoColor=white)](twiggy/mcp_server.py) | The official Python SDK over stateless Streamable HTTP. Works with any client, and any instance can answer |
+| **Agent** | [![LangGraph](https://img.shields.io/badge/LangGraph-1C3C3C?logo=langgraph&logoColor=white)](twiggy/genie/host.py) [![scikit-learn](https://img.shields.io/badge/scikit--learn-F7931E?logo=scikitlearn&logoColor=white)](evals/train_intent.py) | The routes are explicit, so "no edge from a model to an order" can be read and tested. scikit-learn only trains the small intent model and is not needed to run it |
+| **Database** | [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?logo=postgresql&logoColor=white)](twiggy/db.py) [![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-B02A1E?logo=sqlalchemy&logoColor=white)](twiggy/db.py) [![Alembic](https://img.shields.io/badge/Alembic-6B4F2A)](alembic.ini) | Row locks and constraints carry the ordering guarantees |
+| **Models** | [![Gemini](https://img.shields.io/badge/Gemini-6F5BB5?logo=googlegemini&logoColor=white)](twiggy/config.py) [![NVIDIA](https://img.shields.io/badge/NVIDIA-76B900?logo=nvidia&logoColor=white)](twiggy/config.py) [![Groq](https://img.shields.io/badge/Groq-C83A1E)](twiggy/config.py) [![Ollama](https://img.shields.io/badge/Ollama-000000?logo=ollama&logoColor=white)](twiggy/config.py) [![OpenAI SDK](https://img.shields.io/badge/OpenAI_SDK-412991)](twiggy/genie/) | One OpenAI-compatible client for all four, so there is no tie to one provider. The live app uses three; Ollama is ready to switch on |
+| **Web** | [![React](https://img.shields.io/badge/React-19-20232A?logo=react&logoColor=61DAFB)](web/src/) [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](web/src/) [![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](web/) [![HTML5](https://img.shields.io/badge/HTML5-C6421F?logo=html5&logoColor=white)](web/index.html) [![CSS](https://img.shields.io/badge/CSS-663399?logo=css&logoColor=white)](web/src/style.css) [![WebGL](https://img.shields.io/badge/WebGL-990000?logo=webgl&logoColor=white)](web/src/kitchen.ts) | No UI or animation library. Motion is CSS and a small canvas and WebGL engine of our own |
+| **Quality** | [![pytest](https://img.shields.io/badge/pytest-14648B?logo=pytest&logoColor=white)](tests/) [![Vitest](https://img.shields.io/badge/Vitest-6E9F18?logo=vitest&logoColor=white)](web/src/) [![Testing Library](https://img.shields.io/badge/Testing_Library-C5302F?logo=testinglibrary&logoColor=white)](web/src/) [![Ruff](https://img.shields.io/badge/Ruff-D7FF64?logo=ruff&logoColor=black)](pyproject.toml) [![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-2088FF?logo=githubactions&logoColor=white)](.github/workflows/ci.yml) | Every push runs tests, evals and an image check |
+| **Build and hosting** | [![Docker](https://img.shields.io/badge/Docker-0866C5?logo=docker&logoColor=white)](Dockerfile) [![uv](https://img.shields.io/badge/uv-DE5FE9?logo=uv&logoColor=white)](uv.lock) [![Node.js](https://img.shields.io/badge/Node.js-24-417E38?logo=nodedotjs&logoColor=white)](Dockerfile) [![npm](https://img.shields.io/badge/npm-CB3837?logo=npm&logoColor=white)](web/package.json) [![Render](https://img.shields.io/badge/Render-46E3B7?logo=render&logoColor=black)](render.yaml) [![Neon](https://img.shields.io/badge/Neon-00E599?logo=neon&logoColor=black)](render.yaml) [![Sentry](https://img.shields.io/badge/Sentry-362D59?logo=sentry&logoColor=white)](twiggy/api.py) | One image, one service, one database. Sentry stays off until it is given an address |
 
 ## Repository structure
 
