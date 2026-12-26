@@ -141,3 +141,9 @@ it("says why the demo did not open, and lets someone try again from the form", a
   await userEvent.click(door.getByRole("button", { name: "Try the demo" }));
   await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
 });
+
+it("opens the sign-up from any dish on the menu", async () => {
+  page();
+  await userEvent.click(within(screen.getByRole("region", { name: "Menu" })).getByRole("button", { name: "Aloo paratha" }));
+  expect(screen.getByRole("dialog", { name: "Create your account" })).toBeTruthy();
+});

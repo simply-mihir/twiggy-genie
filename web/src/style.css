@@ -83,20 +83,21 @@ html.touring:has(.door[open]) { overflow: hidden; }
 .tabs::after { content: ""; position: absolute; bottom: 0; left: 0; width: calc(100% / var(--n)); height: 2px; background: linear-gradient(90deg, transparent 14%, var(--gold) 14% 86%, transparent 86%); transform: translateX(calc(100% * var(--on))); transition: transform .8s var(--ease); }
 .tour main { all: unset; display: block; position: relative; z-index: 2; }
 .tour section { position: relative; min-height: 100dvh; scroll-snap-align: start; scroll-snap-stop: always; overflow: clip; }
-.tour .copy { width: min(calc(560 * var(--u)), 44vw); min-width: 21rem; margin-left: calc(93 * var(--u)); padding: max(9rem, calc(184 * var(--u))) 0 calc(34 * var(--u)); display: grid; justify-items: start; }
+.tour .copy { width: min(calc(560 * var(--u)), 44vw); min-width: 21rem; margin-left: calc(93 * var(--u)); padding: max(9rem, calc(184 * var(--u))) 0 calc(14 * var(--u)); display: grid; justify-items: start; }
 .tour h1, .tour h2 { font: 500 max(2.6rem, calc(80 * var(--u)))/1.03 var(--serif); letter-spacing: -.005em; }
 .tour h1 span, .tour h2 span { display: block; overflow: clip; overflow-clip-margin: .1em; padding-bottom: .08em; margin-bottom: -.08em; }
 .tour h1 i, .tour h2 i { display: block; font-style: normal; }
 .desc { font-size: max(1rem, calc(19 * var(--u))); color: var(--soft); max-width: 25em; margin-top: calc(16 * var(--u)); text-wrap: pretty; }
-.talk { width: 100%; min-height: 14.6em; margin-top: calc(20 * var(--u)); font-size: max(.95rem, calc(17 * var(--u))); }
-.sample { margin: 0; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .5em 1em; width: min(100%, 31em); padding: .8em .9em .9em; background: rgb(23 20 19 / .84); border: 1px solid rgb(239 227 207 / .2); border-radius: 18px; }
+.talk { width: 100%; min-height: 15.2em; margin-top: calc(20 * var(--u)); font-size: max(.95rem, calc(17 * var(--u))); }
+.sample { margin: 0; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: .4em 1em; width: min(100%, 31em); padding: .7em .9em .9em; background: rgb(23 20 19 / .84); border: 1px solid rgb(239 227 207 / .2); border-radius: 18px; }
 .sample figcaption { font: 500 .72em var(--caps); letter-spacing: .14em; text-transform: uppercase; color: var(--soft); }
-.said { justify-self: end; background: rgb(239 227 207 / .08); border: 1px solid rgb(239 227 207 / .38); padding: .45em 1em; border-radius: 18px 18px 4px 18px; }
+.said { background: rgb(239 227 207 / .07); padding: .4em .8em; border-radius: 10px; }
+.said > span:first-child { color: var(--soft); }
 .unsaid { opacity: 0; }
-.did, .answer { grid-column: 1 / -1; }
+.said, .did, .answer { grid-column: 1 / -1; }
 .did { list-style: none; padding: .1em 0; font-size: .88em; color: var(--soft); }
 .did li::before { content: "✓"; color: var(--green); margin-right: .6em; }
-.answer { justify-self: start; border: 1px solid rgb(239 227 207 / .2); padding: .75em 1em; border-radius: 18px 18px 18px 4px; }
+.answer { justify-self: start; border: 1px solid rgb(239 227 207 / .2); padding: .65em 1em; border-radius: 18px 18px 18px 4px; }
 .answer .row, .answer .segments, .outcome { margin-top: .7em; }
 .answer b { display: inline-block; color: var(--gold); font-weight: 500; }
 .answer button { min-height: 40px; }
@@ -119,8 +120,10 @@ html.touring:has(.door[open]) { overflow: hidden; }
 .river { width: 100%; display: grid; gap: calc(12 * var(--u)); margin: .6rem 0; overflow: clip; mask: linear-gradient(90deg, transparent, #000 12% 88%, transparent); }
 .stream { display: flex; width: max-content; }
 .stream ul { display: flex; list-style: none; padding: 0; }
-.stream li { display: flex; align-items: center; gap: .8rem; padding-right: 2.2rem; font: 400 max(1rem, calc(20 * var(--u))) var(--serif); white-space: nowrap; }
-.stream .dish { width: max(54px, calc(74 * var(--u))); height: max(54px, calc(74 * var(--u))); border: 0; }
+.stream li { padding-right: max(.6rem, calc(12 * var(--u))); }
+.stream button { display: flex; align-items: center; gap: .8rem; padding: .4rem 1.2rem .4rem .4rem; border-color: rgb(239 227 207 / .2); border-radius: 16px; background: var(--panel); font: 400 max(1rem, calc(20 * var(--u))) var(--serif); white-space: nowrap; }
+.stream button:hover { background: var(--tint); }
+.stream .dish { width: max(50px, calc(64 * var(--u))); height: max(50px, calc(64 * var(--u))); border: 0; }
 
 .door { width: min(30rem, 100vw); max-width: none; height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: #131010; overscroll-behavior: contain; }
 .door > div { min-height: 100%; display: grid; align-content: center; gap: 1rem; padding: 4.4rem clamp(1.3rem, 6vw, 3rem) 2.4rem; }
@@ -264,7 +267,7 @@ hr { border: 0; border-top: 1px solid var(--line); }
   .go:active { scale: .97; }
   .go:hover::after { transform: translateX(110%); transition: transform .8s var(--ease); }
   .sample { animation: rise .45s var(--out) both; }
-  .said { animation: pop .45s .1s var(--spring) both; transform-origin: 100% 100%; }
+  .said { animation: pop .45s .1s var(--spring) both; transform-origin: 0 50%; }
   .did li { animation: rise .4s 1.3s var(--out) both; } .did li + li { animation-delay: 1.9s; }
   .answer { animation: pop .55s 2.75s var(--spring) both; transform-origin: 0 100%; }
   .chev { animation: nod 2.4s 4s var(--ease) infinite; }

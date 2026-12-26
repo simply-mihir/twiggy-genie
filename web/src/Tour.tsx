@@ -39,7 +39,7 @@ function Sample({ ask, steps, children }: { ask: string; steps: string[]; childr
   return (
     <figure className="sample">
       <figcaption>For example</figcaption>
-      <p className="said"><Typed text={ask} /></p>
+      <p className="said"><span>You ask:</span> <Typed text={`“${ask}”`} /></p>
       <ul className="did">{steps.map((s) => <li key={s}>{s}</li>)}</ul>
       <div className="answer">{children}</div>
     </figure>
@@ -190,11 +190,12 @@ export function Tour({ onEnter, onDemo, opening, paused }: Props) {
           <Title as="h2" lines={["3,000 dishes,", "one conversation"]} />
           <p className="desc">From 120 restaurants in six cities.</p>
           {start}
+          {/* Each opens the sign-up, as the button above does. The keyboard has that one: these drift out of sight. */}
           <div className="river">
             {rows.map((row, r) => (
               <div key={r} className="stream">
                 {[0, 1].map((copy) => (
-                  <ul key={copy} aria-hidden={copy === 1 || undefined}>{row.map((d) => <li key={d}><DishPhoto name={d} />{d}</li>)}</ul>
+                  <ul key={copy} aria-hidden={copy === 1 || undefined}>{row.map((d) => <li key={d}><button type="button" tabIndex={-1} onClick={() => onEnter(true)}><DishPhoto name={d} />{d}</button></li>)}</ul>
                 ))}
               </div>
             ))}
