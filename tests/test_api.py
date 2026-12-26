@@ -45,7 +45,7 @@ def test_wrong_password_and_unknown_email_look_the_same():
 @pytest.mark.parametrize("bad,code", [
     ({"diet": "keto"}, "INVALID_DIET"), ({"allergens": ["mustard"]}, "UNSUPPORTED_ALLERGEN"), ({"city": "Goa"}, "UNSUPPORTED_CITY"),
     ({"password": "short"}, "WEAK_PASSWORD"), ({"email": "nope"}, "INVALID_EMAIL"), ({"budget": -5}, "INVALID_BUDGET"),
-    ({"lat": 28.6, "lng": 77.2}, "LOCATION_OUTSIDE_CITY"),
+    ({"lat": 28.6, "lng": 77.2}, "LOCATION_OUTSIDE_CITY"), ({"lat": 13.1986, "lng": 77.7066}, "LOCATION_OUTSIDE_CITY"),  # another city; an airport too far out
 ])
 def test_signup_validation(bad, code):
     r = httpx.post(f"{BASE}/api/auth/signup", json={"email": f"{uuid.uuid4().hex}@example.com", "password": "correct horse", **PROFILE, **bad})
@@ -112,6 +112,15 @@ def test_area_sets_the_eta_and_survives_other_edits():
     assert web.get("/api/restaurants/R001/menu").json()["restaurant"]["travel_minutes"] != far
     r = web.put("/api/me", json=PROFILE | {"area": "Bandra"})
     assert r.json()["error"]["code"] == "UNKNOWN_AREA"
+
+
+def test_the_page_can_tell_where_we_deliver():
+    """It matches a location to these itself, by the same rule that the server applies."""
+    o = httpx.get(f"{BASE}/api/options").json()
+    assert {c: [a for a in p if a] for c, p in o["places"].items()} == o["areas"] and list(o["places"]) == o["cities"]
+    lat, lng = o["places"]["Bengaluru"]["Whitefield"]
+    web, _ = account(city="Bengaluru", area="Whitefield", lat=lat + 0.05, lng=lng)  # 5.6 km from there, 17 from the centre
+    assert web.get("/api/me").json()["lat"] == lat + 0.05 and o["reach_km"] == 12
 
 
 def test_a_chat_can_be_reopened_by_its_owner_only():

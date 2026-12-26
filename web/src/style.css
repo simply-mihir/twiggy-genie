@@ -35,6 +35,7 @@ button.quiet { border-color: transparent; font: 500 .78rem var(--caps); letter-s
 button.link { border: 0; background: none; color: var(--gold); text-decoration: underline; text-underline-offset: .2em; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 input, select { width: 100%; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); padding: .55rem .8rem; min-height: 44px; }
+select { appearance: none; padding-right: 2.7rem; text-overflow: ellipsis; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%23897b6d' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 1rem center / 12px 8px var(--panel); }
 label { display: grid; gap: .3rem; font-size: .9rem; color: var(--soft); }
 label input, label select { font-size: 1rem; color: var(--ink); }
 .muted { color: var(--soft); font-size: .92rem; }
@@ -48,6 +49,7 @@ fieldset label { display: inline-flex; align-items: center; gap: .4rem; color: v
 fieldset label:has(:checked) { background: var(--tint); border-color: var(--gold); }
 input[type=checkbox] { width: auto; min-height: 0; accent-color: var(--gold); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; }
+@media (max-width: 480px) { .pair { grid-template-columns: 1fr; gap: .9rem; } } /* room for the longest area beside its arrow */
 p .link { padding: 0; min-height: 0; }
 .center { padding: 20vh 1.5rem; text-align: center; }
 .wide { width: 100%; margin-top: .7rem; }

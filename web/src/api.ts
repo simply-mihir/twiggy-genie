@@ -2,7 +2,7 @@ export type Profile = {
   id?: string; name: string; diet: string; allergens: string[]; city: string; area: string; address: string;
   budget: number | null; lat?: number; lng?: number;
 };
-export type Options = { cities: string[]; areas: Record<string, string[]>; allergens: string[]; mcp_url: string; llm: boolean };
+export type Options = { cities: string[]; areas: Record<string, string[]>; places: Record<string, Record<string, [number, number]>>; reach_km: number; allergens: string[]; mcp_url: string; llm: boolean };
 export type Line = { dish_id: string; name: string; quantity: number; line_total: number; added_by: string | null };
 export type Cart = { restaurant_name: string | null; items: Line[]; total: number; eta_minutes: number | null };
 export type Preview = Cart & { restaurant_name: string; delivery_address: string };

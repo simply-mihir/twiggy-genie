@@ -5,7 +5,9 @@ import { Auth } from "./Auth";
 import { photoOf } from "./Dish";
 import { serve } from "./test-utils";
 
-const OPTIONS = { cities: ["Bengaluru"], areas: { Bengaluru: [] }, allergens: ["peanut"], mcp_url: "", llm: false };
+const OPTIONS = { cities: ["Bengaluru", "Pune"], areas: { Bengaluru: ["Indiranagar", "Koramangala"], Pune: ["Kothrud"] }, reach_km: 12,
+  places: { Bengaluru: { "": [12.9716, 77.5946], Indiranagar: [12.9719, 77.6412], Koramangala: [12.9352, 77.6245] }, Pune: { "": [18.5204, 73.8567], Kothrud: [18.5074, 73.8077] } } as Record<string, Record<string, [number, number]>>,
+  allergens: ["peanut"], mcp_url: "", llm: false };
 
 const page = (onDone = vi.fn()) => { render(<Auth options={OPTIONS} onDone={onDone} />); return onDone; };
 
@@ -67,4 +69,54 @@ it("finds the photo by the dish, whatever the size, and never one of another dis
   expect(photoOf("Masala Dosa")).toMatch(/masala-dosa/);
   expect(photoOf("Mysore Masala Dosa")).not.toBe(photoOf("Masala Dosa"));
   expect(photoOf("Dosa")).toBeUndefined();
+});
+
+/** Opens the sign-up form in a browser that stands at a place, or that will not say. */
+async function signUpAt(at: [number, number] | number) {
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { geolocation: {
+    getCurrentPosition: (ok: (p: object) => void, no: (e: object) => void) =>
+      (typeof at === "number" ? no({ code: at, PERMISSION_DENIED: 1 }) : ok({ coords: { latitude: at[0], longitude: at[1] } })) } }));
+  page();
+  await userEvent.click(screen.getAllByRole("button", { name: "Start ordering" })[0]);
+  const door = within(screen.getByRole("dialog"));
+  const value = (name: string) => (door.getByLabelText(name) as HTMLInputElement).value;
+  return { door, value, locate: () => userEvent.click(door.getByRole("button", { name: "Use my current location" })) };
+}
+
+it("fills in the city, the area and the address from where someone is", async () => {
+  const calls = serve({ "POST /auth/signup": { name: "" } });
+  const { door, value, locate } = await signUpAt([18.509, 73.81]);
+  await locate();
+  expect([value("City"), value("Area"), value("Delivery address")]).toEqual(["Pune", "Kothrud", "Kothrud, Pune"]);
+  expect(door.getByText(/Found you near Kothrud, Pune/)).toBeTruthy();
+  await userEvent.click(door.getByRole("button", { name: "Create account" }));
+  expect(calls[0].body).toMatchObject({ city: "Pune", area: "Kothrud", address: "Kothrud, Pune", lat: 18.509, lng: 73.81 });
+});
+
+it("keeps an address that was typed, and moves one that only named the area", async () => {
+  const { door, value, locate } = await signUpAt([12.936, 77.625]);
+  await locate();
+  expect(value("Delivery address")).toBe("Koramangala, Bengaluru");
+  await userEvent.selectOptions(door.getByLabelText("Area"), "Indiranagar");
+  expect(value("Delivery address")).toBe("Indiranagar, Bengaluru");
+  await userEvent.clear(door.getByLabelText("Delivery address"));
+  await userEvent.type(door.getByLabelText("Delivery address"), "Flat 4, 5th Block");
+  await locate();
+  expect([value("Area"), value("Delivery address")]).toEqual(["Koramangala", "Flat 4, 5th Block"]);
+});
+
+it("says that we are coming soon where we do not deliver, and changes nothing", async () => {
+  const calls = serve({ "POST /auth/signup": { name: "" } });
+  const { door, value, locate } = await signUpAt([26.9124, 75.7873]); // Jaipur
+  await locate();
+  expect(door.getByText("Coming soon to your location.")).toBeTruthy();
+  expect([value("City"), value("Area"), value("Delivery address")]).toEqual(["Bengaluru", "", ""]);
+  await userEvent.click(door.getByRole("button", { name: "Create account" }));
+  expect(calls[0].body).not.toHaveProperty("lat");
+});
+
+it.each([[1, /blocking your location/], [2, /Could not get your location/]])("says why there is no location (%i)", async (code, why) => {
+  const { door, locate } = await signUpAt(code);
+  await locate();
+  expect(door.getByText(why)).toBeTruthy();
 });

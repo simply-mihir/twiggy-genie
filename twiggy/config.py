@@ -190,3 +190,6 @@ AREAS: dict[str, dict[str, tuple[float, float]]] = {
     "Chennai": {"T Nagar": (13.0418, 80.2341), "Adyar": (13.0012, 80.2565), "Anna Nagar": (13.0850, 80.2101),
                 "Velachery": (12.9815, 80.2180), "Mylapore": (13.0368, 80.2676), "Nungambakkam": (13.0569, 80.2425)},
 }
+# Everywhere we deliver from, by name; "" is the city centre. Someone further than this from all of them is not served yet.
+PLACES = {c: {"": centre, **AREAS[c]} for c, centre in CITIES.items()}
+REACH_KM = 12

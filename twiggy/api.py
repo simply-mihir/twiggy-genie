@@ -19,7 +19,7 @@ from sqlalchemy import text
 from starlette.datastructures import MutableHeaders
 from starlette.requests import HTTPConnection
 
-from .config import AREAS, CITIES, ROOT, settings
+from .config import AREAS, CITIES, PLACES, REACH_KM, ROOT, settings
 from .db import Conversation, User, read
 from .errors import TwiggyError
 from .genie import host, intent
@@ -234,7 +234,7 @@ def update_me(body: ProfileIn, user: WebMe):
 
 @app.get("/api/options")
 def options():
-    return {"cities": list(CITIES), "areas": {c: list(a) for c, a in AREAS.items()}, "allergens": list(ALLERGENS), "mcp_url": f"{settings.public_url}/mcp",
+    return {"cities": list(CITIES), "areas": {c: list(a) for c, a in AREAS.items()}, "places": PLACES, "reach_km": REACH_KM, "allergens": list(ALLERGENS), "mcp_url": f"{settings.public_url}/mcp",
             "llm": settings.llm_enabled}
 
 

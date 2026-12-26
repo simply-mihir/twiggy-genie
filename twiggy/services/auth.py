@@ -9,7 +9,7 @@ import time
 from sqlalchemy import delete, select
 from sqlalchemy.exc import IntegrityError
 
-from ..config import AREAS, CITIES, CITY_ALIASES, settings
+from ..config import AREAS, CITIES, CITY_ALIASES, PLACES, REACH_KM, settings
 from ..db import Cart, Token, User, once, read, write
 from ..errors import TwiggyError
 from ..geo import distance_km
@@ -63,8 +63,8 @@ def clean_profile(*, diet: str, allergens: list[str], city: str, budget: int | N
         raise TwiggyError("UNKNOWN_AREA", f"Pick an area in {c}: {', '.join(AREAS[c])}.", 422)
     point = AREAS[c].get(area, CITIES[c])
     if lat is not None and lng is not None:
-        if distance_km(point, (lat, lng)) > 40:
-            raise TwiggyError("LOCATION_OUTSIDE_CITY", f"That location is not in {c}.", 422)
+        if min(distance_km(p, (lat, lng)) for p in PLACES[c].values()) > REACH_KM:
+            raise TwiggyError("LOCATION_OUTSIDE_CITY", "Coming soon to your location.", 422)
         point = (lat, lng)
     return {
         "diet": d, "allergens": known, "city": c, "budget": budget or settings.default_budget, "budget_set": bool(budget),
