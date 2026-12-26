@@ -752,7 +752,7 @@ twiggy-genie/
 ## Contributing and support
 
 - **Questions and bugs:** open an [issue](https://github.com/simply-mihir/twiggy-genie/issues). For a wrong answer from Genie, include the exact message and what you expected.
-- **Security:** never post a token, or the details of a hole, in a public issue. Say only that you found one, and we will arrange a private way to share it.
+- **Security:** [report it privately](https://github.com/simply-mihir/twiggy-genie/security/advisories/new) on GitHub. Never post a token, or the details of a hole, in a public issue.
 - **Pull requests:** keep them to one change. These should pass first, as they do in CI: `uv run ruff check .`, `uv run pytest`, `npm --prefix web test` and `npm --prefix web run build`. A change to a safety rule needs a test that fails without it.
 
 ## Credits
