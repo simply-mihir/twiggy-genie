@@ -178,6 +178,21 @@ def test_an_empty_search_says_what_was_in_the_way():
     assert "will not find it either" in r.note and not r.restaurants
 
 
+def test_a_search_by_spice_that_nothing_answers_comes_to_an_end():
+    from twiggy.config import CITIES
+    from twiggy.db import User
+    from twiggy.services import catalog, suggest
+
+    lat, lng = CITIES["Bengaluru"]
+    u = User(id="u", diet="nonveg", allergens=[], city="Bengaluru", budget=500, lat=lat, lng=lng)
+    for limits in ({"min_spice": 4}, {"max_spice": 2}, {"min_rating": 4.0}, {"min_dish_rating": 4.0}):
+        r = catalog.search(u, **limits, max_price=1)
+        assert not r.restaurants and not r.alternatives
+    for city, (lat, lng) in CITIES.items():  # the first screen greets everyone, however little they can eat
+        few = User(id="u", diet="jain", allergens=["dairy", "gluten", "peanut", "soy", "tree_nut"], city=city, budget=500, lat=lat, lng=lng)
+        assert suggest.now(few)["ideas"] and catalog.search(few, min_spice=5).match
+
+
 def test_weather_falls_back_to_the_airport_when_open_meteo_is_rate_limited(monkeypatch):
     """Regression from the live site: Render's shared address was over Open-Meteo's limit."""
     import httpx2

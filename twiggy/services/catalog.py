@@ -282,7 +282,8 @@ def search(
     dishes_per_restaurant: int = 3, like: list[str] | None = None, menus: list[_MenuItem] | None = None,
 ) -> SearchOut:
     """`like` ranks by closeness to a wish that has no match; it is how alternatives are chosen.
-    `menus` is what is open in the city, so that looking for alternatives does not load it again."""
+    `menus` is what is open in the city: only the search for alternatives passes it, and that one looks for none of its own."""
+    first = menus is None
     diet = stricter_diet(user.diet, diet)
     allergens = sorted({*user.allergens, *(exclude_allergens or [])})
     tests = [test for value, test in [
@@ -295,7 +296,7 @@ def search(
     wanted, fixed = fix_typos(query_tokens(query))
     places, served = _catalogue()
     here = [r for r in places.values() if r.city == user.city]
-    if menus is None:
+    if first:
         menus = [d for r in here if r.is_open for d in served[r.id]]
     shut = [] if not wanted else [r.name for r in here if not r.is_open and set(wanted) <= set(tokens(r.name)) and _names_restaurant(set(wanted))]
 
@@ -382,7 +383,7 @@ def search(
     if shut:
         note = f"{', '.join(shut)} is closed and cannot take orders. {note}"
     alternatives, cuisines = [], []
-    if not hits:
+    if first and not hits:
         if query or cuisine or min_spice or max_spice or min_rating or min_dish_rating:
             near = functools.partial(search, user, diet=diet, exclude_allergens=allergens, max_price=max_price, veg_only=veg_only,
                                      max_eta_minutes=max_eta_minutes, exclude_words=exclude_words, limit=3, dishes_per_restaurant=1, menus=menus,
