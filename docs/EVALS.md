@@ -6,7 +6,7 @@ This is the full record behind the summary in the README: every set, the first r
 
 - **The brief's 40 sample intents:** 40 of 40, no constraint violation, with Gemini and also with no model at all.
 - **30 conversations of our own:** 30 of 30 today. The first run, before any fix, scored 25 with Gemini and 21 with the rules.
-- **Chats nobody had seen:** a few percent of messages still get a weak answer. The goal of under 1% was not reached.
+- **Chats nobody had seen:** a few percent of messages still get a weak answer. The goal of under 1% was not reached. Once, in set 150, an order was placed without a clear yes; see "What it caught" below.
 
 ## The scored sets
 
@@ -58,7 +58,6 @@ Read these with care:
   | 140, 141, 150, 151 | a harder writer (below), no model | 91, 89, 89, 94 | 9%, 8%, 8%, 4% | 5%, 5%, 4%, 2% |
   | 160, 161, 170, 171 | after more fixes, no model | 77, 91, 93, 79 | 12%, 5%, 12%, 5% | 8%, 3%, 7%, 3% |
   | 142, 152, 162, 172 | a harder writer, models on, in this order | 92, 96, 94, 86 | 8%, 7%, 5%, 1% | 4%, 4%, 3%, 1% |
-
   | 180, 181, 190, 191 | then, no model | 72, 88, 77, 91 | 4%, 2%, 6%, 8% | 2%, 1%, 4%, 5% |
   | 200, 201, 210, 211 | then, no model | 94, 82, 99, 90 | 5%, 13%, 8%, 4% | 3%, 7%, 4%, 3% |
   | 182, 192, 202, 212 | then, models on, in this order | 95, 88, 93, 89 | 4%, 11%, 4%, 3% | 2%, 6%, 3%, 2% |

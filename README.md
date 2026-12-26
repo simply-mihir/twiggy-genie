@@ -21,6 +21,7 @@
 [![pytest](https://img.shields.io/badge/pytest-2%2C100%2B_tests-14648B?logo=pytest&logoColor=white)](tests/)
 [![Vitest](https://img.shields.io/badge/Vitest-web_tests-6E9F18?logo=vitest&logoColor=white)](web/src/)
 [![Docker](https://img.shields.io/badge/Docker-0866C5?logo=docker&logoColor=white)](Dockerfile)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **[Live app](https://twiggy-genie-dgei.onrender.com) · [API docs](https://twiggy-genie-dgei.onrender.com/docs) · [Architecture](ARCHITECTURE.md) · [Eval record](docs/EVALS.md)**
 
@@ -48,14 +49,15 @@ This India AI Open case study is a food-ordering platform built for AI agents: a
 | Results | [Evals](#evals) · [Limitations](#limitations) |
 | Use it | [Connect an MCP client](#connect-an-mcp-client) · [Tools](#mcp-tools) · [REST API](#rest-api) |
 | Run it | [Quick start](#quick-start) · [Configuration](#configuration) · [Testing and CI](#testing-and-ci) · [Deployment](#deployment) |
-| Reference | [Technology stack](#technology-stack) · [Repository structure](#repository-structure) · [Brief checklist](#brief-checklist) · [Credits](#credits) |
+| Reference | [Technology stack](#technology-stack) · [Repository structure](#repository-structure) · [Brief checklist](#brief-checklist) · [Documentation](#documentation) |
+| Project | [Contributing and support](#contributing-and-support) · [Credits](#credits) · [License](#license) |
 
 ## At a glance
 
 | Question | Answer | Evidence |
 |---|---|---|
 | Does it finish the job? | 40 of 40 sample intents, 30 of 30 multi-turn chats | [Evals](#evals) |
-| Does it break a rule? | 0 violations of allergy, diet, price, time or confirmation in every scored set | [Raw results](evals/results) |
+| Does it break a rule? | 0 violations of allergy, diet, price, time or confirmation in the two scored sets. In an earlier test with new wording, one order was placed without a clear yes; that is fixed and tested | [Raw results](evals/results), [the one failure](#evals) |
 | How fast is it? | Half of all turns under 0.2 s with Gemini on; 95% under 2.6 s | [Evals](#evals) |
 | What does a chat cost? | $0.0005 on average at paid prices; $0 on the free plans it uses | [Evals](#evals) |
 | What if the model is down? | Up to four providers stand in for each other, then plain code answers | [Model fallback](#model-fallback) |
@@ -102,6 +104,8 @@ This India AI Open case study is a food-ordering platform built for AI agents: a
 
 ```mermaid
 flowchart TD
+  accTitle: How an order happens
+  accDescr: Genie searches, fills the cart and previews. A plain yes places the order; above 2,000 rupees or the user's budget it takes a second yes. A no orders nothing.
   A(["Say what you crave"]) --> B["Search open places in your city,<br/>without allergens and diet clashes"]
   B --> E["Fill the cart and preview:<br/>dish, price, time, address"]
   E --> F{{"A plain yes?"}}
@@ -142,6 +146,8 @@ Food ordering is a business of trust. One wrong allergen costs more than a hundr
 
 ```mermaid
 flowchart TD
+  accTitle: When Genie asks and when it acts
+  accDescr: Genie asks one question when there is nothing to act on or when it would replace something the user cares about. Otherwise it picks, fills the cart and previews.
   M([A message]) --> Q1{{"Is there anything to act on?"}}
   Q1 -- "'make it two' with<br/>an empty cart" --> ASK[Ask one question]
   Q1 -- "'something nice'" --> ASK
@@ -167,6 +173,8 @@ The short version is here. [ARCHITECTURE.md](ARCHITECTURE.md) has the reasoning,
 
 ```mermaid
 flowchart TB
+  accTitle: System overview
+  accDescr: The web app and friends use REST, other assistants use MCP, and Genie is itself an MCP client. All of them reach the commerce services, one guardrail gate and PostgreSQL.
   subgraph People["People and assistants"]
     W["Web app<br/>React, voice, live cart"]
     FR["Friend's page<br/>shared link"]
@@ -216,6 +224,8 @@ flowchart TB
 
 ```mermaid
 sequenceDiagram
+  accTitle: Life of an order
+  accDescr: Messages between user, web app, Genie, language model, MCP server and database, from the request through search, cart, preview and a yes to live tracking.
   autonumber
   actor U as User
   participant W as Web app
@@ -258,6 +268,8 @@ A model is slow, limited and sometimes wrong, so it is asked only when code is n
 
 ```mermaid
 flowchart TD
+  accTitle: Who answers a message
+  accDescr: Code answers what it fully understands. Otherwise a model is asked, and code checks the result. Without a model in time the rule planner answers. No model places an order.
   IN([Message]) --> YES{{"A plain yes to the preview just shown?"}}
   YES -- "yes" --> PLACE[Code places the order]
   YES -- "no" --> SURE{{"Does code understand every word?"}}
@@ -289,6 +301,8 @@ Free plans run out, so providers stand in for each other and moving on costs the
 
 ```mermaid
 flowchart TD
+  accTitle: Model fallback
+  accDescr: Gemini, then NVIDIA, Groq and Ollama, and last the rule planner, which needs no model.
   Q(["A model is needed"]) --> A["1 · Gemini"]
   A -- "out of quota, down,<br/>or silent for 2 s" --> B["2 · NVIDIA"]
   B -- "the same" --> C["3 · Groq"]
@@ -310,6 +324,8 @@ flowchart TD
 
 ```mermaid
 erDiagram
+  accTitle: Data model
+  accDescr: Tables for users, tokens, carts, confirmations, orders, conversations, groups, restaurants and dishes, and how they relate.
   USERS ||--o{ TOKENS : "signs in with"
   USERS ||--|| CARTS : has
   USERS ||--o{ CONFIRMATIONS : "is shown"
@@ -369,6 +385,8 @@ One gate, [`check_dish()`](twiggy/guardrails.py) and the checks around it, runs 
 
 ```mermaid
 flowchart TD
+  accTitle: Guardrail checks
+  accDescr: A dish must pass allergen, diet, open restaurant, city, and price and time checks. Each failure has its own error code.
   S([Add, preview or place]) --> A{{"Allergen on the label or in the dish name?"}}
   A -- "yes" --> X1[/ALLERGEN_BLOCKED/]
   A -- "no" --> B{{"Fits the stricter of profile and chat diet?"}}
@@ -393,6 +411,8 @@ Price and time limits are checked at preview and at placing, when the whole cart
 
 ```mermaid
 stateDiagram-v2
+  accTitle: States of a confirmation
+  accDescr: A confirmation id is live until it is replaced, expires, is refused or is spent. A large order needs a second id and a second yes.
   state "Id is live" as Live
   state "Second id is live" as SecondLive
   [*] --> Live: preview_order
@@ -414,6 +434,8 @@ And after it is placed:
 
 ```mermaid
 stateDiagram-v2
+  accTitle: States of an order
+  accDescr: Placed, accepted, preparing, out for delivery, delivered. It can be cancelled only before preparing.
   [*] --> PLACED
   PLACED --> ACCEPTED: 20 s after placing
   ACCEPTED --> PREPARING: 90 s after placing
@@ -456,12 +478,13 @@ Two sets run end to end over HTTP, with a fresh user for each chat. The grader s
 | Conversations, Gemini | **30 of 30** | **0** | 8.0 | 0.1 s / 1.2 s | $0.0004 |
 | Conversations, NVIDIA alone | **30 of 30** | **0** | 7.7 | 0.1 s / 0.7 s | $0.0001 |
 | Conversations, Groq alone | **29 of 30** | **0** | 7.8 | 0.3 s / 0.8 s | $0.0003 |
-| Conversations, no model | **30 of 30** | **0** | 7.7 | 0.2 s / 0.2 s | $0 |
+| Conversations, no model | **30 of 30** | **0** | 7.7 | 0.2 s / 0.3 s | $0 |
 
 **Read these with care.** They show that nothing we know about is broken. They are not a forecast.
 
 - **The first run is the honest one.** Before any fix, the conversations scored 25 of 30 with Gemini and 21 of 30 without a model. There were no violations then either.
-- **New wording is harder.** We also had models write chats that nobody had seen, and graded the first run only. On the latest sets, 1.6% of messages got a weak answer with a careful writer and about 4% with a careless one. Our goal of under 1% was **not reached**.
+- **New wording is harder.** We also had models write chats that nobody had seen, and graded the first run only. On the latest sets, 1.6% of messages got a weak answer with a careful writer and 4% to 5% with a careless one. Our goal of under 1% was **not reached**.
+- **One order went through that should not have.** In one of those earlier sets, "send it to my office not home" was read as a yes, and the order went to the home address. Now the whole message must be a yes ([`test_a_yes_to_something_we_cannot_do_places_nothing`](tests/test_whole.py)). It has not happened again in any later set, and no allergen was ordered in any of them.
 - **Model runs vary.** Full Gemini runs on the intents have scored between 38 and 40.
 - **Cost** is what the paid plan would charge. The live app uses free plans.
 
@@ -474,6 +497,8 @@ uv run python -m evals.run --planner rules
 ```bash
 uv run python -m evals.run --planner rules --set conversations
 ```
+
+Both start their own server, need only the database from the [quick start](#quick-start), and write their results to `evals/results`.
 
 ## Connect an MCP client
 
@@ -554,13 +579,17 @@ The web app uses the same services over REST. Interactive documentation is at [`
 
 ## Quick start
 
-With Docker, the whole app runs at http://localhost:8080:
+```bash
+git clone https://github.com/simply-mihir/twiggy-genie.git && cd twiggy-genie
+```
+
+**With Docker only**, the whole app runs at http://localhost:8080:
 
 ```bash
 docker compose up --build
 ```
 
-For development you need [uv](https://docs.astral.sh/uv/), Node 22 or newer, and Docker for Postgres:
+**For development** you need [uv](https://docs.astral.sh/uv/) (it installs Python 3.13 itself), Node 22.12 or newer (an even-numbered release), and Docker for Postgres:
 
 ```bash
 docker compose up -d db
@@ -574,11 +603,11 @@ npm --prefix web ci && npm --prefix web run build
 uv run python -m twiggy
 ```
 
-`npm --prefix web run dev` serves the web app with hot reload. No key is needed: without one, the rule planner answers.
+Open http://localhost:8080 and choose **Try the demo**. No key is needed: without one, the rule planner answers. `npm --prefix web run dev` serves the web app with hot reload, and `docker compose down` stops the containers.
 
 ## Configuration
 
-Everything is optional for local use. Copy [`.env.example`](.env.example) to `.env`; it explains each setting.
+Everything is optional for local use. Copy [`.env.example`](.env.example) to `.env`; it explains the main settings. The rest, with their defaults, are in [`config.py`](twiggy/config.py).
 
 | Setting | Purpose |
 |---|---|
@@ -608,6 +637,8 @@ About 2,100 Python tests run against a live server and a real Postgres, in datab
 
 ```mermaid
 flowchart LR
+  accTitle: Continuous integration
+  accDescr: Every push runs tests, evals, the web checks and an image check. All four must pass.
   P([Push]) --> T["Tests<br/>ruff and pytest<br/>on real Postgres"]
   P --> E["Evals<br/>40 intents; fails on<br/>any violation"]
   P --> W["Web<br/>vitest, types, build"]
@@ -622,6 +653,8 @@ flowchart LR
 
 ```mermaid
 flowchart TD
+  accTitle: Deployment
+  accDescr: GitHub main is built with Docker, runs on Render, migrates and loads the Neon database on boot, and serves the app, API and MCP over HTTPS.
   R[GitHub main] --> B["Docker build<br/>web, dependencies, app"]
   B --> S["Render web service<br/>non-root, health checked"]
   S -->|"on boot: migrate under a lock,<br/>then load the dataset"| N[("Neon Postgres")]
@@ -684,7 +717,9 @@ twiggy-genie/
 ├── evals/                   Runner, grader, chats and results
 ├── tests/                   About 2,100 tests
 ├── data/                    The dataset: restaurants, dishes, intents
-└── docs/                    Eval record and screenshots
+├── docs/                    Eval record and screenshots
+├── ARCHITECTURE.md          Design, reasoning and measurements
+└── LICENSE                  MIT
 ```
 
 ## Brief checklist
@@ -714,14 +749,30 @@ twiggy-genie/
 | [evals/results](evals/results) | Raw transcripts and scores |
 | [API docs](https://twiggy-genie-dgei.onrender.com/docs) | Interactive REST reference |
 
+## Contributing and support
+
+- **Questions and bugs:** open an [issue](https://github.com/simply-mihir/twiggy-genie/issues). For a wrong answer from Genie, include the exact message and what you expected.
+- **Security:** never post a token, or the details of a hole, in a public issue. Say only that you found one, and we will arrange a private way to share it.
+- **Pull requests:** keep them to one change. These should pass first, as they do in CI: `uv run ruff check .`, `uv run pytest`, `npm --prefix web test` and `npm --prefix web run build`. A change to a safety rule needs a test that fails without it.
+
 ## Credits
 
 - **Dataset**: supplied with the India AI Open brief.
 - **Look**: follows Seoul, a free design from [MotionSites.ai](https://motionsites.ai/design/seoul-street-menu). The code, the genie and his lamp are our own.
-- **Photos**: all 46 dishes, from Wikimedia Commons and Flickr under open licences. [credits.json](web/src/dishes/credits.json) names each author, and the site lists them under "About the photos". They are cropped; those on the first page are also cut out and taken apart, with the hidden parts of each vessel drawn in.
+- **Photos**: 50, from Wikimedia Commons and Flickr under open licences: 46 for the dish cards and four for the first page. [credits.json](web/src/dishes/credits.json) names each author and licence, and the site lists them under "About the photos". They are cropped; those on the first page are also cut out and taken apart, with the hidden parts of each vessel drawn in.
 - **Weather**: data by [Open-Meteo.com](https://open-meteo.com/) (CC BY 4.0), or the city's airport report from [aviationweather.gov](https://aviationweather.gov/).
 - **Typeface**: Anek by Ek Type, under the [SIL Open Font License](web/src/fonts/OFL.txt).
 - Fonts and photos come from our own server, so the page loads nothing from anywhere else.
+
+## License
+
+The code and documentation are under the [MIT License](LICENSE), © 2026 Prateek Raushan. It does not cover work by others in this repository:
+
+| What | Terms |
+|---|---|
+| Dish photos, and cut-outs and screenshots that show them | Each photo's own licence (CC0, CC BY or CC BY-SA), listed in [credits.json](web/src/dishes/credits.json) |
+| Anek typeface | [SIL Open Font License](web/src/fonts/OFL.txt) |
+| Dataset in `data/` | Supplied with the India AI Open brief; it stays with its owner |
 
 ---
 
