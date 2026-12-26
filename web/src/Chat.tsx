@@ -68,6 +68,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
   const [aloud, setAloud] = useState(false);
   const [busy, setBusy] = useState(false);
   const conversation = useRef<string | null>(sessionStorage.getItem(SAVED));
+  const [resuming, setResuming] = useState(!!conversation.current); // no greeting that the old chat would replace a moment later
   const working = useRef(false);
   const aloudNow = useRef(false);
   aloudNow.current = aloud;
@@ -92,7 +93,7 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
       const old = c.messages.map((m) => message(m.role === "user" ? "user" : "genie", m.content));
       if (old.length) old[old.length - 1].ask = c.awaiting_yes;
       setMessages((now) => (now.some((m) => m.from !== "update") ? now : [...old, ...now]));
-    }).catch(() => { conversation.current = null; sessionStorage.removeItem(SAVED); });
+    }).catch(() => { conversation.current = null; sessionStorage.removeItem(SAVED); }).finally(() => current && setResuming(false));
     return () => { current = false; };
   }, []);
 
@@ -159,15 +160,15 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
     },
   }));
 
-  const started = messages.some((m) => m.from !== "update");
+  const started = messages.some((m) => m.from !== "update"), welcome = !started && !resuming && starters;
   const greeted = useRef(false); // once shown, the dish stays, so that it can fade away
-  greeted.current ||= !started && !!starters;
+  greeted.current ||= !!welcome;
   return (
     <section className={"chat" + (started ? "" : " new")} aria-label="Chat with Genie">
       {greeted.current && <Feast me={me} />}
       <div className="log" ref={log} role="log" aria-live="polite">
-        {!started && starters && (
-          <div className="hello">{starters.greeting.replace("?", "")}{me.name && `, ${me.name}`}{starters.greeting.endsWith("?") ? "?" : "!"} {starters.reason} What are you in the mood for?</div>
+        {welcome && (
+          <div className="hello">{welcome.greeting.replace("?", "")}{me.name && `, ${me.name}`}{welcome.greeting.endsWith("?") ? "?" : "!"} {welcome.reason} What are you in the mood for?</div>
         )}
         {messages.map((m) => {
           const [before, rest] = m.preview ? around(m.text, m.preview) : ["", m.text];
@@ -202,10 +203,10 @@ export function Chat({ me, onCart, onOrder, onGroup, ref }: Props) {
           );
         })}
       </div>
-      {!started && starters && (
+      {welcome && (
         <div className="chips">
-          {starters.usual && <Idea n={0} text={`My usual: ${starters.usual}`} idea={starters.usual} onPick={() => send("my usual")} />}
-          {starters.ideas.map((i, n) => <Idea key={i} n={n + 1} text={i} idea={i} onPick={() => send(i)} />)}
+          {welcome.usual && <Idea n={0} text={`My usual: ${welcome.usual}`} idea={welcome.usual} onPick={() => send("my usual")} />}
+          {welcome.ideas.map((i, n) => <Idea key={i} n={n + 1} text={i} idea={i} onPick={() => send(i)} />)}
         </div>
       )}
       <form className="composer" onSubmit={(e) => { e.preventDefault(); send(draft); }}>

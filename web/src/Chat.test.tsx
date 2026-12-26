@@ -174,3 +174,21 @@ it("clears the dish away for the conversation, and brings it back for a new one"
   act(() => ref.current!.restart());
   expect(chat.className).toBe("chat new");
 });
+
+it("does not greet for a moment when an old chat is about to come back", async () => {
+  sessionStorage.setItem("twiggy-conversation", "c9");
+  let answer = (_: Response) => {};
+  open({ "GET /conversations/c9": () => new Promise<Response>((r) => { answer = r; }) });
+  await act(() => new Promise((r) => setTimeout(r, 30)));
+  expect(screen.queryByText(/Dinner time/)).toBeNull();
+  expect(document.querySelector(".feast")).toBeNull();
+  await act(async () => answer(Response.json({ messages: [{ role: "user", content: "dosa" }, { role: "assistant", content: "Shall I?" }], awaiting_yes: false })));
+  expect(await screen.findByText("Shall I?")).toBeTruthy();
+  expect(screen.queryByText(/Dinner time/)).toBeNull();
+});
+
+it("greets after all when the old chat is gone", async () => {
+  sessionStorage.setItem("twiggy-conversation", "c9");
+  open();
+  expect(await screen.findByText(/Dinner time/)).toBeTruthy();
+});

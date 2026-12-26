@@ -163,7 +163,8 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
   .chat.new .chips button { padding-inline: .8rem; font-size: .9rem; } .chat.new .chips .pictured { padding-left: .3rem; } .chat.new .chips .dish { width: 36px; height: 36px; }
 }
 @container (height < 26rem) or ((width < 34rem) and (height < 30rem)) { /* no room: the words come first */
-  .feast { display: none; }
+  /* Not display: none. Chrome tries this rule for a moment on every change in the chat, and that would restart the entrance: a blink per letter. */
+  .chat.new .feast { visibility: hidden; position: absolute; }
   .chat.new .feast ~ .log, .chat.new .feast ~ .chips { max-width: none; } .chat.new .feast ~ .log { margin-top: auto; }
 }
 @container (height < 26rem) {
