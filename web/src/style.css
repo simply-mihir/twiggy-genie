@@ -59,7 +59,7 @@ p .link { padding: 0; min-height: 0; }
 /* --- the stage ------------------------------------------------------------------------------ */
 /* Always dark, whatever the device: it is a theatre. One unit is a pixel of a 1440 by 810 screen. */
 .tour, .door {
-  --stage: #0c0b0b; --glow: #2e2c2b; --panel: #171413; --ink: #efe3cf; --soft: #a59a8f; --line: #332d28; --edge: #75695c;
+  --stage: #0c0b0b; --glow: #2e2c2b; --panel: #171413; --ink: #efe3cf; --soft: #c4b8a9; --line: #332d28; --edge: #75695c;
   --gold: #cf9548; --fill: #efe3cf; --on-fill: #16120f; --tint: #2a221b; --red: #f0907f; --green: #a3c586;
   --u: min(100vw / 1440, 100vh / 810); color: var(--ink); color-scheme: dark;
 }
@@ -78,7 +78,7 @@ html.touring:has(.door[open]) { overflow: hidden; }
 .bar .brand { font-size: max(1.1rem, calc(29 * var(--u))); }
 .bar .quiet { border-color: rgb(239 227 207 / .38); }
 .tabs { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); width: min(44rem, 100% - 2rem); margin: calc(18 * var(--u)) auto 0; }
-.tabs button { border: 0; padding: .4rem 0; font: 500 max(.72rem, calc(14.5 * var(--u))) var(--caps); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: var(--soft); transition: color .4s; }
+.tabs button { border: 0; padding: .4rem 0; font: 500 max(.72rem, calc(14.5 * var(--u))) var(--caps); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: var(--soft); text-shadow: 0 0 3px var(--stage), 0 0 6px var(--stage), 0 0 12px var(--stage); transition: color .4s; } /* a dish can pass behind these */
 .tabs button[aria-current] { color: var(--ink); }
 .tabs::after { content: ""; position: absolute; bottom: 0; left: 0; width: calc(100% / var(--n)); height: 2px; background: linear-gradient(90deg, transparent 14%, var(--gold) 14% 86%, transparent 86%); transform: translateX(calc(100% * var(--on))); transition: transform .8s var(--ease); }
 .tour main { all: unset; display: block; position: relative; z-index: 2; }
