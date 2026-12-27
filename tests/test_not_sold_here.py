@@ -26,7 +26,7 @@ def test_what_nobody_sells_is_not_replaced(auto, city, first, text, what):
     c.say(first)
     before = names(c)
     reply = c.say(text)
-    assert f"{what} in {city}" in reply or f"{what} nahi mila" in reply
+    assert f"{what} is not available in {city} at the moment" in reply or f"{what} abhi {city} mein available nahi hai" in reply
     assert names(c) == before and c.orders == [] and auto["seen"] == []  # no model was needed to say so
     c.say("yes")
     assert len(c.orders) == 1  # the order shown again is the one a yes places
@@ -87,7 +87,8 @@ def test_sold_elsewhere_is_offered_and_not_denied(auto):
 
 @pytest.mark.parametrize("text,dish,wrong", [
     ("add a dessert too", "Mutton Biryani", True), ("add a dessert too", "Gulab Jamun", False), ("add rice", "Lemon Rice", False), ("add bread", "Aloo Paratha", False),
-    ("add some naan", "Chettinad Chicken", True), ("add something to go with my biryani", "Chettinad Chicken", False), ("add something light", "Quinoa Salad", False),
+    ("add some naan", "Chettinad Chicken", True), ("add something to go with my biryani", "Chettinad Chicken", False), ("something to go with this biryani", "Paneer Biryani", True),
+    ("something to go with this", "Lemon Rice", True), ("what goes well with this?", "Veg Manchurian", False), ("add something light", "Quinoa Salad", False),
     ("add a curry", "Chettinad Chicken", False), ("another biryani", "Mutton Biryani", False), ("I'm bored of dessert, add something else", "Mutton Biryani", False),
     ("swap the biryani for gulab jamun", "Mutton Biryani", True), ("something south indian as well", "Masala Dosa", False)])
 def test_which_dish_is_not_what_they_asked_for(text, dish, wrong):
@@ -100,3 +101,42 @@ def test_which_dish_is_not_what_they_asked_for(text, dish, wrong):
     ("drop the mutton one", ["Mutton Biryani", "Paneer Biryani"], False), ("remove it", ["Mutton Biryani"], False), ("remove the bread", ["Aloo Paratha"], False)])
 def test_when_there_is_nothing_of_that_to_take_out(text, cart, nothing):
     assert u.takes_out_nothing(text, u.read(text), cart) == nothing
+
+
+@pytest.mark.parametrize("text", ["something to go with this biryani", "what goes well with this?", "any side dish?", "iske saath kuch aur?"])
+def test_nothing_there_goes_with_it(auto, text):
+    """All that place sells is biryani: a second one is not what goes with the first."""
+    c = Chat("auto", city="Hyderabad")
+    c.say("biryani")
+    before = names(c)
+    reply = c.say(text)
+    assert ("goes with it is available at" in reply and "at the moment" in reply or "abhi kuch available nahi hai" in reply) and names(c) == before and auto["seen"] == []
+
+
+def test_a_model_sees_only_what_goes_with_it(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("idli")
+    fits = next(d for d in c.mcp.call("get_menu", restaurant_id=c.cart["restaurant_id"])["dishes"] if d["name"].startswith("Chettinad"))
+    auto["script"] = [f"PICK {fits['id']} x1 | a good match"]
+    c.say("something to go with this")
+    assert len(names(c)) == 2 and names(c)[1].startswith("Chettinad")
+
+
+@pytest.mark.parametrize("text,what", [("yaar throw in some garlic naan for the road", "naan abhi"), ("my evening needs a dessert, get me one with this", "dessert is"),
+                                       ("my friend loves pizza, add something for her", "pizza is"), ("make it two and add a brownie", "brownie is"), ("swap it for a gulab jamun", "Gulab Jamun is")])
+def test_it_only_says_so_and_offers_nothing_else(auto, text, what):
+    c = Chat("auto", city="Hyderabad")
+    c.say("biryani")
+    before, reply = names(c), c.say(text)
+    assert f"Sorry, {what}" in reply and "available" in reply and "instead" not in reply and names(c) == before and auto["seen"] == []
+
+
+@pytest.mark.parametrize("name,cart,fits", [("Paneer Biryani", ["Egg Biryani (Combo)"], False), ("Egg Fried Rice", ["Mutton Biryani"], False), ("Butter Chicken", ["Jeera Rice"], True),
+                                            ("Mysore Masala Dosa", ["Masala Dosa"], False), ("Medu Vada", ["Masala Dosa"], True), ("Gulab Jamun (Large)", ["Mutton Biryani"], True)])
+def test_what_goes_with_what(name, cart, fits):
+    assert u.accompanies(name, cart) == fits
+
+
+@pytest.mark.parametrize("text", ["I'll go with the biryani", "let's go with this", "what if we go with this", "something with rice", "remove what goes with this"])
+def test_going_with_a_dish_is_no_wish_for_another(text):
+    assert not u.goes_beside(text, u.read(text), ["Mutton Biryani"])

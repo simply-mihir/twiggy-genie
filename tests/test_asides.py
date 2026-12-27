@@ -461,7 +461,7 @@ def test_no_menu_has_drinks(auto, text):
 
 def test_food_and_a_drink(auto):
     c = Chat("auto", city="Delhi")
-    assert "lists any drinks" in c.say("chole bhature with a cold drink") and "Chole Bhature" in c.cart["items"][0]["name"] and not auto["seen"]
+    assert "drinks are not available" in c.say("chole bhature with a cold drink") and "Chole Bhature" in c.cart["items"][0]["name"] and not auto["seen"]
 
 
 def test_not_about_drinks():
@@ -600,7 +600,7 @@ def test_make_it_for_tomorrow(auto):
 
 def test_raita_is_on_no_menu(auto):
     c = Chat("auto", city="Pune", diet="nonveg")
-    assert "raita nahi mila" in c.say("dahi ya raita milega saath mein?") and c.cart["items"] == [] and not auto["seen"]
+    assert "raita abhi Pune mein available nahi hai" in c.say("dahi ya raita milega saath mein?") and c.cart["items"] == [] and not auto["seen"]
 
 
 def test_from_different_restaurants(auto):

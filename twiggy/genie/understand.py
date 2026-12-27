@@ -1503,6 +1503,12 @@ def named_food(words: list[str]) -> list[str]:
     return list(dict.fromkeys(w for w in words if (sounds_like_food(w) or w in MADE_OF) and w not in _LOOSE))
 
 
+def as_said(words: list[str], text: str) -> str:
+    """"Noodles", as they put it, and not the "noodle" we look for."""
+    t = set(normalize(text).split())
+    return " ".join(f"{w}s" if f"{w}s" in t and w not in t else w for w in words)
+
+
 def foods_asked(text: str, msg: Message, cart: list[str]) -> set[str]:
     """The food they named that is not in the cart yet. "Something to go with my biryani" names none."""
     there = set().union(*map(described, cart)) | {stem(w) for w in _DISLIKED.findall(normalize(text))} | {*msg.without}
@@ -1518,8 +1524,44 @@ def is_a(name: str, food: set[str]) -> bool:
 def not_asked_for(text: str, msg: Message, name: str, cart: list[str]) -> bool:
     """They have food in the cart and want a dessert with it, and a model picked a mutton biryani: nothing here is a dessert,
     and something else is for them to choose."""
+    if goes_beside(text, msg, cart):
+        return not accompanies(name, cart)
     food = foods_asked(text, msg, cart) if cart and kind(text, msg) in ("order", "swap") else set()
     return bool(food) and not is_a(name, food)
+
+
+_BESIDE = re.compile(r"\b(?:something|anything|what|which|else|kuch|kya|dish|item)\b.{0,30}?\b(?:go|goes|going|pairs?|eat|have) (?:well |good |nicely |great |best )?(?:with|alongside)\b"
+                     r"|\b(?:side dish(?:es)?|a side|(?:any|some) sides?|accompaniments?|(?:something|anything|kuch) (?:nice |good |else )?(?:on the side|alongside))\b"
+                     r"|\b(?:is|us)ke (?:saath|sath)\b.{0,20}\b(?:kuch|kya)\b|\b(?:kuch|kya)\b.{0,20}\b(?:is|us)ke (?:saath|sath)\b")
+_THEY_GO = re.compile(r"\b(?:i|we|i'll|we'll|i'd|let'?s|gonna|will|should|shall) (?:just |rather )?(?:go|have|eat) (?:with|alongside)\b")
+_WHOLE_MEAL = frozenset("biryani rice khichdi thali noodles bowl".split())
+
+
+def goes_beside(text: str, msg: Message, cart: list[str]) -> bool:
+    """"Something to go with this biryani": they want a dish beside the one they have, and name none."""
+    t = normalize(text)
+    return bool(cart and _BESIDE.search(t) and not _THEY_GO.search(t)) and kind(text, msg) not in ("remove", "swap") and not foods_asked(text, msg, cart)
+
+
+def accompanies(name: str, cart: list[str]) -> bool:
+    """A second biryani does not go with a biryani, nor does fried rice. A curry, a snack or a sweet does."""
+    a = whole_words(name)
+    return not any(a[-1] == b[-1] or {*a} & _WHOLE_MEAL and {*b} & _WHOLE_MEAL for b in map(whole_words, cart))
+
+
+def whole_words(name: str) -> list[str]:
+    return name.split(" (")[0].lower().split() or [""]
+
+
+_WISH = re.compile(r"\b(?:add|also|too|as well|bhi|extra|along with|with (?:it|this|that)|throw in|put in|toss in|include|bring|get|give|grab|need\w*|wants?|like|craving|chahiye|mangwa\w*|laga\w*|daal\w*|dal do|de do|swap|replace|change|instead|for the road)\b")
+
+
+def wishes_for(text: str, msg: Message, cart: list[str]) -> set[str]:
+    """"My evening needs a dessert, get me one with this": the food, however it is asked for, when it is the one thing asked."""
+    if (not cart or is_question(text) or not _WISH.search(normalize(text)) or kind(text, msg) not in ("order", "swap") or len(split_dishes(msg)) > 1
+            or msg.has_limits or msg.restaurant or msg.maybe or msg.unlabelled or msg.uncheckable or msg.allergens or msg.without or msg.quantity):
+        return set()
+    return foods_asked(text, msg, cart)
 
 
 _TAKE_OUT = re.compile(r"\b(?:take|get|leave|pull|kick)\b.{1,30}\b(?:out|off|away)\b")

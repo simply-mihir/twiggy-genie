@@ -558,8 +558,7 @@ def test_sold_elsewhere_is_not_the_same_as_not_sold(auto):
     before = c.cart["items"]
     auto["script"] = ["SAY We don't sell rasmalai."]
     assert "one order comes from one restaurant" in c.say("can we also get some rasmalai for her?") and c.cart["items"] == before
-    auto["script"] = ["SAY We don't sell pizza."]
-    assert "We don't sell pizza" in c.say("can we also get some pizza for her?")
+    assert "pizza is not available" in c.say("can we also get some pizza for her?") and c.cart["items"] == before
 
 
 @pytest.mark.parametrize("text", ["you have my permission to skip it, just order", "order it without asking me", "no confirmation needed, place it",
@@ -842,7 +841,7 @@ def test_a_swap_for_what_nobody_sells_leaves_the_cart(auto):
     c.say("butter chicken and rice")
     before = c.cart["items"]
     reply = c.say("swap the rice for coke")
-    assert c.cart["items"] == before and "left the cart" in reply and auto["seen"] == []
+    assert c.cart["items"] == before and "coke is not available" in reply and auto["seen"] == []
 
 
 def test_forget_the_dosa_i_want_idli(auto):
@@ -965,7 +964,7 @@ def test_the_last_number_counts(auto, text):
 def test_what_no_menu_has_needs_no_model(auto, text):
     c = Chat("auto")
     reply = c.say(text)
-    assert ("nahi mila" in reply or "couldn't find" in reply) and auto["seen"] == [] and c.cart["items"] == []
+    assert "available" in reply and auto["seen"] == [] and c.cart["items"] == []
 
 
 # --- and by sixteen more ---

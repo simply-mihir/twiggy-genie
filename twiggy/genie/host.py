@@ -517,11 +517,17 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
                 return await planner.run(understand.read(f"make it {n}"))
             if new := asides.instead(text) or asides.keeps(text, [turn.cart["items"][0]["name"]], here=False):
                 return await planner.run(understand.read(f"change {turn.cart['items'][0]['name'].split(' (')[0]} to {new}"))
-        if food := understand.adds(text, msg, names):
-            found = await planner.search(replace(msg, without=[]), 1, limit=3)
-            if found.get("match") != "exact" and not found.get("blocked_for_user"):  # nobody near sells it. Code can say so, and a model might bring something else
-                turn.exact = {}
-                return turn.phrase("none_to_add", what=" ".join(w for w in msg.words if w in food), city=turn.user.city)
+        if food := understand.adds(text, msg, names) or understand.wishes_for(text, msg, names):
+            words = [w for w in dict.fromkeys(msg.words) if w in food]
+            looks = [await planner.search(understand.Message(text=" ".join(ws), words=ws), 1, limit=3) for ws in ([words] if len(words) < 2 else [words, *([w] for w in words)])]
+            turn.exact = {}
+            if not any(f.get("match") == "exact" or f.get("blocked_for_user") for f in looks):  # nobody near sells it. Code can say so, and a model might bring something else
+                limited = turn.limits.max_total or turn.limits.max_eta
+                return turn.phrase("not_within" if limited else "not_found", what=understand.as_said(words, text), city=turn.user.city)
+        if understand.goes_beside(text, msg, names) and not (msg.has_limits or msg.allergens or msg.maybe or msg.unlabelled or msg.uncheckable or msg.restaurant):
+            menu = await turn.act("get_menu", {"restaurant_id": turn.cart["restaurant_id"], "only_safe": True})
+            if menu.ok and not any(understand.accompanies(d["name"], names) for d in menu.data.get("dishes", [])):
+                return turn.phrase("nothing_beside", restaurant=turn.cart["restaurant_name"])
         return None
     if understand.wants_back(text):
         order = (await turn.act("track_order", {})).data
@@ -1156,6 +1162,8 @@ async def decide(_: State, runtime: Run) -> dict:
     if not c.msg.allergens and any(rx.search(normalize(c.text)) for rx in _NEEDS_TALK):  # "last time paneer landed me in the ER" is about paneer
         return long_way("needs the past")
     places, found = await _what_there_is(c)
+    if understand.goes_beside(c.text, c.msg, names := [i["name"] for i in c.before]):  # only what does go with it is worth a look
+        places = [(at, fit) for at, ds in places if (fit := [d for d in ds if understand.accompanies(d["name"], names)])]
     if not c.had_cart and "dessert" in c.msg.words and not turn.exact:  # "any sweet", where there is none: idli is no answer
         return {"next": "rules"}
     if not any(ds for _, ds in places):

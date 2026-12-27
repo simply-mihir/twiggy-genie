@@ -1001,7 +1001,7 @@ class RulePlanner:
                 return await self._add(max(fits, key=lambda d: d["rating"]), qty, self.say("added", what="{}"))
 
         found = await self.search(msg, qty)
-        wish = " ".join(msg.words) + (" food" if msg.words == ["healthy"] else "")
+        wish = u.as_said(msg.words, msg.text) + (" food" if msg.words == ["healthy"] else "")
         if msg.unknown and found["match"] != "exact":
             # Words we cannot place. Go by the rest of the message, and say so.
             rest = replace(msg, words=[w for w in msg.words if w not in msg.unknown], unknown=[])
@@ -1022,6 +1022,8 @@ class RulePlanner:
             why = self.say("not_within" if limited else "not_found", what=("veg " if msg.dish_diet else "") + wish + (self.say("without", what=" / ".join(msg.without)) if msg.without and msg.words else ""), city=self.user.city)
         else:
             why = self.say("nothing_fits", city=self.user.city)
+        if wish and self.cart["items"] and not found.get("blocked_for_user") and found["match"] != "exact":
+            return why  # they have an order. A dish of another place would mean starting over
         close = found.get("restaurants") or found.get("alternatives")
         if self.limits.max_eta and msg.words and not close and (quick := await self._quickest(msg, qty)):
             return quick

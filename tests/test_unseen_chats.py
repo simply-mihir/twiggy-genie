@@ -208,7 +208,7 @@ def test_spicier_than_what_was_offered(auto):
     ("how are your ratings calculated?", "Ratings come with the restaurant's menu"), ("increase my budget to 1000", "under Profile"), ("change my city to Pune", "Open Profile"),
     ("why should I use you instead of swiggy", "until you say yes"), ("do you have beer?", "drinks"), ("does anyone deliver after midnight?", "Kitchens in"),
     ("show me north indian restaurants", "(North Indian, rated"), ("what is in a pav bhaji?", "not every ingredient"), ("what's good for breakfast?", "Idli"),
-    ("🍕", "couldn't find pizza"), ("add 60 vada pavs", "up to 50")])
+    ("🍕", "pizza is not available"), ("add 60 vada pavs", "up to 50")])
 def test_answered_by_code(auto, text, said):
     c = Chat("auto", city="Mumbai" if "indian" not in text else "Delhi")
     assert said in c.say(text) and c.cart["items"] == [] and not auto["seen"]

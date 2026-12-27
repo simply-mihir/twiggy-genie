@@ -192,7 +192,7 @@ def test_two_dishes_in_one_message():
 
 @pytest.mark.parametrize("text,reply", [
     ("is the masala dosa spicy?", "spice"), ("change my address to 221B Baker Street", "Open Profile"),
-    ("order from Spice Junction 13", "is closed"), ("pizza", "couldn't find pizza"),
+    ("order from Spice Junction 13", "is closed"), ("pizza", "pizza is not available"),
 ])
 def test_messages_that_must_not_fill_the_cart(text, reply):
     c = Chat()
@@ -826,7 +826,7 @@ def test_when_code_gets_nowhere_the_model_is_asked(fake_llm, monkeypatch):
     monkeypatch.setitem(vars(settings), "llm_always", False)
     c = Chat("auto", allergens=["dairy"])
     assert "Safe options instead" in c.say("butter chicken under 300") and not fake_llm["seen"]  # it had something to offer
-    assert "couldn't find butter chicken" in c.say("butter chicken under 10") and not fake_llm["seen"]  # a model could only say the same
+    assert "butter chicken is not available" in c.say("butter chicken under 10") and not fake_llm["seen"]  # a model could only say the same
     fake_llm["script"] = ["Nothing is that cheap, sorry."]
     c = Chat("auto")
     c.say("something for the monks next door under 10")

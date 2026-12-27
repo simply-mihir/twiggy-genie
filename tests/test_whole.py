@@ -180,7 +180,7 @@ def test_no_line_after_code_found_nothing_ends_in_codes_own_answer(lines):
     c = Chat("auto", city="Hyderabad")
     c.say("2 masala dosa")
     before = len(lines["seen"])
-    reply = c.say("please swap the masala dosa for some hot pizza instead")
+    reply = c.say("please swap the masala dosa for 2 hot pizzas instead")
     assert reply and "went wrong" not in reply and len(lines["seen"]) > before and not any(e["type"] == "error" for e in c.events)
     assert c.cart["items"][0]["quantity"] == 2 and c.orders == []
 
@@ -329,7 +329,7 @@ def test_a_swap_for_a_veg_dish_this_place_does_not_sell_names_it(city, first, sw
     c = Chat(city=city)
     c.say(first)
     reply = c.say(swap)
-    assert dish in reply and "doesn't" in reply and c.cart["items"][0]["quantity"] == 1 and c.orders == []
+    assert f"{dish} is not available at" in reply and c.cart["items"][0]["quantity"] == 1 and c.orders == []
 
 
 def test_one_more_after_a_word_about_the_evening():

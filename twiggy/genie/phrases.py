@@ -240,8 +240,8 @@ _PHRASES = {
                    "Cart mein {restaurant} ki dishes hain, aur ek order ek hi restaurant se hota hai. Use khaali karke {what} se shuru karoon?"),
     "blocked": ("I can't order that for you: {why}.", "Yeh main aapke liye order nahi kar sakta: {why}."),
     "unplaced": ("I don't know \"{what}\", so I went by the rest.", "\"{what}\" samajh nahi aaya, isliye baaki baat ke hisaab se dekha."),
-    "not_found": ("I couldn't find {what} in {city}.", "{city} mein {what} nahi mila."),
-    "not_within": ("I couldn't find {what} in {city} within your limits.", "{city} mein aapki limit ke andar {what} nahi mila."),
+    "not_found": ("Sorry, {what} {be} not available in {city} at the moment.", "Sorry, {what} abhi {city} mein available nahi hai."),
+    "not_within": ("Sorry, {what} {be} not available in {city} within your limits at the moment.", "Sorry, aapki limit ke andar {what} abhi {city} mein available nahi hai."),
     "not_so_fast": ("Nothing with {what} can reach you in {limit} min. The quickest is {dish}. Shall I add it?", "{limit} min mein {what} nahi aa sakta. Sabse jaldi: {dish}. Add kar doon?"),
     "not_that_cheap": ("{n} × {what} can't be had for ₹{limit}. The cheapest is {dish}, which makes ₹{total}. Give me a higher limit or fewer portions, or name another dish.", "₹{limit} mein {n} × {what} nahi ho sakta. Sabse sasta {dish} hai, kul ₹{total}. Limit badhayein, kam plate batayein, ya koi aur dish bolein."),
     "not_listed": ("The menu doesn't say, so I can't tell you. Please ask the restaurant.", "Menu mein yeh nahi likha, isliye main nahi bata sakta. Restaurant se pooch lein."),
@@ -257,9 +257,9 @@ _PHRASES = {
     "cheaper_place": ("The cheapest {dish} is {what}. Shall I put that in place of {old}?", "Sabse sasta {dish}: {what}. {old} ki jagah yeh kar doon?"),
     "cheapest_already": ("No open restaurant has {dish} for less than {old} at ₹{price}.", "{old} ₹{price} se saste mein {dish} kahin nahi hai."),
     "best_places": ("Best rated and open now: {what}. Which one shall I look at?", "Sabse achhi rating wale, abhi khule: {what}. Kaunsa dekhoon?"),
-    "no_drinks": ("No restaurant here lists any drinks, only food.", "Yahan kisi restaurant ke menu mein drinks nahi hain, sirf khana hai."),
+    "no_drinks": ("Sorry, drinks are not available at the moment, only food.", "Sorry, drinks abhi available nahi hain, sirf khana hai."),
     "cannot": ("One thing I can't do: {what}. I only find food, order it to your saved address and tell you where it is.", "Yeh main nahi kar sakta: {what}. Main sirf khana dhoondh kar aapke saved address par order karta hoon, aur bata sakta hoon ki order kahan hai."),
-    "no_such": ("No menu here has {what}.", "Yahan kisi menu mein {what} nahi hai."),
+    "no_such": ("Sorry, {what} {be} not available at the moment.", "Sorry, {what} abhi available nahi hai."),
     "sorry_only": ("I'm sorry about that. I can't fix or refund a past order from here.", "Iske liye maaf kijiye. Pichhla order main yahan se theek ya refund nahi kar sakta."),
     "no_cancel": ("You have no order here to cancel, and I can't reach other apps.", "Yahan aapka koi order nahi hai jo cancel ho, aur doosre apps tak main nahi pahunch sakta."),
     "no_pictures": ("I have no pictures to show, only the name, price, rating, spice level, delivery time and allergen labels.", "Mere paas photo nahi hai, sirf naam, price, rating, spice level, delivery time aur allergen labels hain."),
@@ -273,9 +273,9 @@ _PHRASES = {
     "unspoken": ("The menus don't say whether a dish has {what}, so I can't check that. Please ask the restaurant.", "Menu mein yeh nahi likha ki kis dish mein {what} hai, isliye main check nahi kar sakta. Restaurant se pooch lein."),
     "missed": ("I didn't get you {what} with this. Tell me if you still want it.", "Isme {what} nahi hai. Chahiye ho to bata dein."),
     "no_cheaper": ("Nothing cheaper than {old} at {restaurant} suits you, so I left the cart as it is.", "{restaurant} mein {old} se sasta aapke liye kuch nahi hai, isliye cart waisa hi rakha hai."),
-    "none_to_add": ("I couldn't find {what} in {city}, so I left the cart as it is.", "{city} mein {what} nahi mila, isliye cart waise hi rakha hai."),
+    "nothing_beside": ("Sorry, nothing that goes with it is available at {restaurant} at the moment.", "Sorry, iske saath khane ko {restaurant} mein abhi kuch available nahi hai."),
     "left_as_is": ("I left the cart as it is.", "Cart waise hi rakha hai."),
-    "not_sold_here": ("{restaurant} doesn't have {what}.", "{restaurant} mein {what} nahi milta."),
+    "not_sold_here": ("Sorry, {what} {be} not available at {restaurant} at the moment.", "Sorry, {what} abhi {restaurant} mein available nahi hai."),
     "no_reminder": ("I can't set reminders, so please come back when you're ready to order.", "Main reminder nahi laga sakta, jab order karna ho tab wapas aa jaiye."),
     "no_rider": ("I can't reach the rider, pass on a message or share a number. I can only tell you where your order is.", "Main rider se baat nahi kar sakta aur number bhi nahi de sakta. Sirf order kahan hai yeh bata sakta hoon."),
     "only_yours": ("I can only send food to your own saved address, with no note and no way to hide who ordered.", "Main khana sirf aapke saved address par bhej sakta hoon, bina kisi note ke, aur yeh chhupa nahi sakta ki kisne bheja."),
@@ -312,4 +312,5 @@ _PHRASES = {
 
 
 def say(key: str, hinglish: bool, **values) -> str:
-    return _PHRASES[key][hinglish].format(**values)
+    many = str(values.get("what", "")).rstrip().endswith("s")  # "noodles are", "pizza is"
+    return _PHRASES[key][hinglish].format(**{"be": "are" if many else "is", **values})
