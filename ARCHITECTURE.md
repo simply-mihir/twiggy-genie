@@ -68,7 +68,7 @@ flowchart LR
   check -- "cart changed: preview" --> E((end))
 ```
 
-`route` is plain code. A model is asked in `brief`, `decide` and `think`, and there is no edge from any of them to `place`.
+`route` is plain code. A model is asked in `reword`, `brief`, `decide` and `think`, and there is no edge from any of them to `place`: only `route` leads there. `reword` may send a line back to `route`, but whether the user agreed is judged from what they typed, never from what a model wrote.
 
 **The model is asked only when code is not certain.** "Masala dosa for two" or "make it 3" has nothing in it but dishes, numbers and a short list of plain words, so code acts at once (`understand.certain`). Any other word goes to the model: "my dog is vegan", or "peanuts and I are not friends". ("Biryani, no peanuts" used to go there too. Code always read the allergy itself, and now acts on it when it knows every other word as well.) The list is strict because a wrong guess costs more than a wait: on the first 1,250 of our labelled phrases the check fires 70 times, is right each time, and never fires on a yes or no. (An earlier version was wrong once in 73; we fixed that, so this is a check against regressions, not a forecast.) "Something else" is answered by code only if code understood what was wanted in the first place: after "mild food, my stomach is bad" it goes to the model. If code finds nothing, the model still gets its turn. `LLM_ALWAYS=on` turns this off.
 

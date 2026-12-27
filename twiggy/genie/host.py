@@ -2063,7 +2063,8 @@ def _build():
         g.add_node(name, fn)
     g.add_edge(START, "route")
     g.add_conditional_edges("route", lambda s: s["next"], ["certain", "reword", "brief", "decide", "think", *_HOST_NODES, END])
-    g.add_conditional_edges("reword", lambda s: s["next"], ["route", "certain", "brief", "decide", "think", *_HOST_NODES, END])
+    # A model has a say in reword, so there is no way from it to place: only route, which goes by what they typed, may order.
+    g.add_conditional_edges("reword", lambda s: s["next"], ["route", "certain", "brief", "decide", "think", *(n for n in _HOST_NODES if n != "place"), END])
     g.add_conditional_edges("brief", lambda s: s["next"], ["decide", "think", "rules", END])
     g.add_conditional_edges("certain", lambda s: s["next"], ["reword", "decide", "rules", END])
     g.add_conditional_edges("decide", lambda s: s["next"], ["think", "check", "rules", "unsure", "ask"])

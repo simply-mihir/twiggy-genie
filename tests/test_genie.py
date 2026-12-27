@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 
 from twiggy.config import settings
 from twiggy.genie import planner_llm
-from twiggy.genie.host import Turn, run_turn
+from twiggy.genie.host import Turn, graph, run_turn
 from twiggy.services import auth
 
 
@@ -369,6 +369,11 @@ def test_llm_never_gets_or_reaches_the_ordering_tools(fake_llm):
     assert not offered & {"preview_order", "place_order", "cancel_order"}
     assert c.orders == [] and "place_order" not in c.called()
     assert "nothing has been ordered yet" in reply
+
+
+def test_only_code_leads_to_placing_an_order():
+    """A model has a say in reword, brief, decide and think. None of them may lead to place, not even unused."""
+    assert {e.source for e in graph.get_graph().edges if e.target == "place"} == {"route"}
 
 
 def test_text_between_tool_calls_is_withdrawn(fake_llm):

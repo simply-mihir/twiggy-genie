@@ -293,7 +293,7 @@ flowchart TD
   class SMALL,PICK,LOOP model
 ```
 
-There is **no path from a model to `PLACE`**. The exact graph, node by node, is in [ARCHITECTURE.md](ARCHITECTURE.md#the-agent-graph).
+**No model step leads to `PLACE`**: only code can place an order, and it goes by the words the user typed. The exact graph, node by node, is in [ARCHITECTURE.md](ARCHITECTURE.md#the-agent-graph).
 
 ### Model fallback
 
