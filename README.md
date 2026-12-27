@@ -49,7 +49,7 @@ This India AI Open case study is a food-ordering platform built for AI agents: a
 | Results | [Evals](#evals) · [Limitations](#limitations) |
 | Use it | [Connect an MCP client](#connect-an-mcp-client) · [Tools](#mcp-tools) · [REST API](#rest-api) |
 | Run it | [Quick start](#quick-start) · [Test logins](#test-logins) · [Configuration](#configuration) · [Testing and CI](#testing-and-ci) · [Deployment](#deployment) |
-| Reference | [Technology stack](#technology-stack) · [Repository structure](#repository-structure) · [Feature status](#feature-status) · [Documentation](#documentation) |
+| Reference | [Technology stack](#technology-stack) · [Repository structure](#repository-structure) · [Feature status](#feature-status) · [AI usage log](#ai-usage-log) · [Documentation](#documentation) |
 | Project | [Contributing and support](#contributing-and-support) · [Credits](#credits) · [License](#license) |
 
 ## At a glance
@@ -759,6 +759,31 @@ Everything in the brief is built and live: the six core requirements, the three 
 | **Bonus** Hinglish | Live | [`understand.py`](twiggy/genie/understand.py), [`phrases.py`](twiggy/genie/phrases.py) and the replies |
 | **Bonus** Group orders | Live | [`groups.py`](twiggy/services/groups.py), [`GroupPage.tsx`](web/src/GroupPage.tsx) |
 | **Bonus** Suggestions by weather and hour | Live | [`suggest.py`](twiggy/services/suggest.py) |
+
+## AI usage log
+
+AI was used heavily, both to build this project and inside it.
+
+**To build it**
+
+| Tool | Used for |
+|---|---|
+| Claude Code (Claude Opus 5.6) | Wrote most of the code, tests, documentation and genie artwork, from my direction. It also ran the audits and the attack tests, and fixed what they found |
+| Gemini, Gemma and NVIDIA-hosted models | Wrote and checked the practice chats in [`evals/unseen`](evals/unseen). Some of those chats train the small intent model |
+
+**What I did:** chose the free stack and the model providers, set up the database, hosting and keys, decided on the look and the features, tried the app and reported what was wrong, and approved what went live.
+
+**How AI output was checked:** by the test suite and CI on every push, by eval graders that are plain code and share none with the agent, and by attacks on the live MCP server. AI mistakes that got through at first, such as an order placed without a clear yes, are recorded in [docs/EVALS.md](docs/EVALS.md).
+
+**Inside the app**
+
+| Model | Used for |
+|---|---|
+| `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` | Messages that code cannot fully read |
+| NVIDIA Nemotron, then `gpt-oss` and `qwen` on Groq | Backups when Gemini is slow, down or out of quota |
+| A small classifier of our own ([`intent.py`](twiggy/genie/intent.py)) | Naming the kind of message. It runs in the app, without a key |
+
+No model can place an order, or skip an allergy, diet or budget rule. [Guardrails](#guardrails) explains why.
 
 ## Documentation
 
