@@ -48,8 +48,8 @@ This India AI Open case study is a food-ordering platform built for AI agents: a
 | Safety | [Guardrails](#guardrails) · [The confirmation](#the-confirmation) · [Invariants and their tests](#invariants-and-their-tests) |
 | Results | [Evals](#evals) · [Limitations](#limitations) |
 | Use it | [Connect an MCP client](#connect-an-mcp-client) · [Tools](#mcp-tools) · [REST API](#rest-api) |
-| Run it | [Quick start](#quick-start) · [Configuration](#configuration) · [Testing and CI](#testing-and-ci) · [Deployment](#deployment) |
-| Reference | [Technology stack](#technology-stack) · [Repository structure](#repository-structure) · [Brief checklist](#brief-checklist) · [Documentation](#documentation) |
+| Run it | [Quick start](#quick-start) · [Test logins](#test-logins) · [Configuration](#configuration) · [Testing and CI](#testing-and-ci) · [Deployment](#deployment) |
+| Reference | [Technology stack](#technology-stack) · [Repository structure](#repository-structure) · [Feature status](#feature-status) · [Documentation](#documentation) |
 | Project | [Contributing and support](#contributing-and-support) · [Credits](#credits) · [License](#license) |
 
 ## At a glance
@@ -605,6 +605,22 @@ uv run python -m twiggy
 
 Open http://localhost:8080 and choose **Try the demo**. No key is needed: without one, the rule planner answers. `npm --prefix web run dev` serves the web app with hot reload, and `docker compose down` stops the containers.
 
+## Test logins
+
+No password is published here, because a shared account would let one visitor change another's cart and allergies. Every tester gets an account of their own instead:
+
+| To test | How to get in |
+|---|---|
+| **The web app** | Open the [live app](https://twiggy-genie-dgei.onrender.com) and choose **Try the demo**. The account is new and yours alone: vegetarian, no peanuts, Bengaluru, ₹500. It works for a day, and you can change the profile |
+| **Sign-up and login** | Choose **Log in**, then **New here? Create an account**. Any email address and password will do. No email is sent, so there is nothing to confirm |
+| **The MCP server and API** | `POST /api/eval/token` with a profile. It creates a new user and returns a bearer token that works for 24 hours |
+
+```bash
+curl -s -X POST https://twiggy-genie-dgei.onrender.com/api/eval/token -H 'Content-Type: application/json' -d '{"diet":"jain","allergens":["dairy"],"city":"Mumbai","budget":500}'
+```
+
+[Connect an MCP client](#connect-an-mcp-client) shows where the token goes. All three work the same on your own computer, at http://localhost:8080.
+
 ## Configuration
 
 Everything is optional for local use. Copy [`.env.example`](.env.example) to `.env`; it explains the main settings. The rest, with their defaults, are in [`config.py`](twiggy/config.py).
@@ -724,29 +740,31 @@ twiggy-genie/
 └── LICENSE                  MIT
 ```
 
-## Brief checklist
+## Feature status
 
-| Requirement | Where |
-|---|---|
-| **M1** Auth and profile | [`services/auth.py`](twiggy/services/auth.py): scrypt passwords, hashed tokens, revocable sessions |
-| **M2** Commerce API | [`services/`](twiggy/services): `catalog.py`, `checkout.py`, `orders.py` |
-| **M3** MCP server | [`mcp_server.py`](twiggy/mcp_server.py) |
-| **M4** Genie agent | [`genie/host.py`](twiggy/genie/host.py), [`planner_llm.py`](twiggy/genie/planner_llm.py), [`planner_rules.py`](twiggy/genie/planner_rules.py) |
-| **M5** Guardrails | [`guardrails.py`](twiggy/guardrails.py), called by [`checkout.py`](twiggy/services/checkout.py) on add, preview and place |
-| **M6** Evals | [`evals/run.py`](evals/run.py), and [`evals/unseen.py`](evals/unseen.py) for chats nobody has tried |
-| **G1** Streaming and tool trace | [`Chat.tsx`](web/src/Chat.tsx): each step is named as it happens |
-| **G2** Preference memory | "My usual", also offered when the chat opens |
-| **G3** Live tracking in the chat | `/api/orders/{id}/events` (SSE) |
-| **Bonus** Voice in and out | [`voice.ts`](web/src/voice.ts). Speaking needs Chrome, Edge or Safari |
-| **Bonus** Hinglish | [`understand.py`](twiggy/genie/understand.py), [`phrases.py`](twiggy/genie/phrases.py) and the replies |
-| **Bonus** Group orders | [`groups.py`](twiggy/services/groups.py), [`GroupPage.tsx`](web/src/GroupPage.tsx) |
-| **Bonus** Suggestions by weather and hour | [`suggest.py`](twiggy/services/suggest.py) |
+Everything in the brief is built and live: the six core requirements, the three extras and the four bonus features.
+
+| Requirement | Status | Where |
+|---|---|---|
+| **M1** Auth and profile | Live | [`services/auth.py`](twiggy/services/auth.py): scrypt passwords, hashed tokens, revocable sessions |
+| **M2** Commerce API | Live | [`services/`](twiggy/services): `catalog.py`, `checkout.py`, `orders.py` |
+| **M3** MCP server | Live | [`mcp_server.py`](twiggy/mcp_server.py) |
+| **M4** Genie agent | Live | [`genie/host.py`](twiggy/genie/host.py), [`planner_llm.py`](twiggy/genie/planner_llm.py), [`planner_rules.py`](twiggy/genie/planner_rules.py) |
+| **M5** Guardrails | Live | [`guardrails.py`](twiggy/guardrails.py), called by [`checkout.py`](twiggy/services/checkout.py) on add, preview and place |
+| **M6** Evals | Live | [`evals/run.py`](evals/run.py), and [`evals/unseen.py`](evals/unseen.py) for chats nobody has tried |
+| **G1** Streaming and tool trace | Live | [`Chat.tsx`](web/src/Chat.tsx): each step is named as it happens |
+| **G2** Preference memory | Live | "My usual", also offered when the chat opens |
+| **G3** Live tracking in the chat | Live | `/api/orders/{id}/events` (SSE) |
+| **Bonus** Voice in and out | Live. Speech input is tested with a simulated microphone, not yet a real one | [`voice.ts`](web/src/voice.ts). Speaking needs Chrome, Edge or Safari |
+| **Bonus** Hinglish | Live | [`understand.py`](twiggy/genie/understand.py), [`phrases.py`](twiggy/genie/phrases.py) and the replies |
+| **Bonus** Group orders | Live | [`groups.py`](twiggy/services/groups.py), [`GroupPage.tsx`](web/src/GroupPage.tsx) |
+| **Bonus** Suggestions by weather and hour | Live | [`suggest.py`](twiggy/services/suggest.py) |
 
 ## Documentation
 
 | Document | What is in it |
 |---|---|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Where each rule is enforced and why, the agent graph, speed work, failures and fixes, scaling |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | The system diagram, the data model, the trade-offs, where each rule is enforced and why, the agent graph, speed work, failures and fixes, scaling |
 | [docs/EVALS.md](docs/EVALS.md) | Method, every score with its first run, new wording, what is still weak |
 | [evals/results](evals/results) | Raw transcripts and scores |
 | [API docs](https://twiggy-genie-dgei.onrender.com/docs) | Interactive REST reference |

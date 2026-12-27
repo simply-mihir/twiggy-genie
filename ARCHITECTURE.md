@@ -166,6 +166,71 @@ The owner shares a link to their cart. Friends join with a name, diet and allerg
 - **Friends cannot preview, order, or see the owner's address, diet or budget.** Their cookie works for that one link, which closes when the order is placed or after 3 hours.
 - **Names are untrusted text**, because assistants read them. They are checked like restaurant descriptions.
 
+## Data model
+
+Eleven tables in Postgres, defined in [`db.py`](twiggy/db.py) and created by [migrations](twiggy/migrations/versions). The diagram shows the main columns.
+
+```mermaid
+erDiagram
+  accTitle: Data model
+  accDescr: Tables for users, tokens, carts, confirmations, orders, conversations, groups, restaurants and dishes, and how they relate.
+  USERS ||--o{ TOKENS : "signs in with"
+  USERS ||--|| CARTS : has
+  USERS ||--o{ CONFIRMATIONS : "is shown"
+  USERS ||--o{ ORDERS : places
+  USERS ||--o{ CONVERSATIONS : holds
+  USERS ||--o{ GROUPS : hosts
+  RESTAURANTS ||--o{ DISHES : serves
+  RESTAURANTS ||--o{ ORDERS : receives
+  CARTS ||--o{ CART_ITEMS : contains
+  DISHES ||--o{ CART_ITEMS : "is in"
+  GROUPS ||--o{ GROUP_MEMBERS : invites
+  GROUP_MEMBERS ||--o{ CART_ITEMS : adds
+  CONFIRMATIONS ||--o| ORDERS : "becomes at most one"
+
+  USERS {
+    string id PK
+    string diet
+    json allergens
+    string city
+    int budget
+    bool budget_set
+  }
+  TOKENS {
+    string hash PK "SHA-256 only"
+    string kind "session, mcp, eval, genie"
+    float expires_at
+  }
+  DISHES {
+    string id PK
+    string veg_type
+    bool jain_friendly
+    json allergens
+    int price
+    int prep_minutes
+  }
+  CONFIRMATIONS {
+    string id PK
+    string fingerprint "cart, total, address"
+    int stage "first or second yes"
+    float expires_at
+    float consumed_at
+  }
+  ORDERS {
+    string id PK
+    string confirmation_id UK
+    json items "snapshot"
+    json timeline
+    float cancelled_at
+  }
+```
+
+- **Every cart, order and chat has one owner.** Each carries a `user_id`, and the services look rows up by id and owner together, so another user's order is simply not found.
+- **The cart row is the lock.** There is one per user, and every change to the cart and every order takes it first. Two requests at once cannot make two orders.
+- **A confirmation becomes at most one order**, by a unique constraint on `orders.confirmation_id`. The rule holds even if the code above it is wrong.
+- **An order keeps copies** of dish names and prices, so a later menu change does not rewrite history.
+- **The database refuses bad rows itself**: an unknown diet, a quantity of zero, or two lines for the same dish and person.
+
 ## Data and ETA
 
 - **ETA** = the slowest dish's prep time + travel, where travel = straight-line km × 1.3 road factor at 25 km/h, rounded up. The user picks an area or shares their location; without either it is the city centre. Area coordinates are approximate.
@@ -237,6 +302,19 @@ A last check on the live site, while Gemini's quota was used up, found one that 
 Why not fine-tune a model? A few hundred examples would teach it our phrasing, not the user's, and limits must hold even when the model is down or wrong. So the model reads freely and reports what it finds through typed arguments (`exclude_allergens`, `user_said_max_total`, `user_said_max_minutes`), and code enforces the union of what both understood.
 
 Apart from the ₹343 order, no safety rule broke: nothing was ordered without a yes, and no unsafe dish reached a cart. The gaps were in understanding, which is what the LLM planner is for.
+
+## Trade-offs
+
+| We chose | Over | What we gain | What it costs |
+|---|---|---|---|
+| Genie as a client of the public MCP server | Direct calls to the services | One set of rules for every assistant, and our own app uses the server every time someone orders | An extra HTTP call for each tool |
+| Code first, a model when code is unsure | A model for every message | Faster and cheaper, and it works when every model is down | A lot of language code to maintain, and new wording can still get a weak answer |
+| A confirmation id checked on the server | Telling the model to wait for a yes | No prompt or injected text can place an order | A preview before every order, and a new one after every change |
+| One service for API, MCP, agent and web app | Separate services | One thing to deploy, one place for each rule | The parts cannot be scaled apart |
+| Order status worked out from a stored timeline | A worker that moves orders along | Nothing to crash, and a restart loses nothing | It only suits simulated orders. Real kitchens would send events |
+| Menus held in memory | A query for each search | Fast searches on a small server | Changes to a menu show within an hour, and a much larger catalogue would not fit |
+| Bearer tokens for MCP | OAuth | What the brief asks, and simple to test | A public connector would need OAuth |
+| Free hosting and free model plans | Paid ones | Costs nothing to run | A small processor, daily quotas, and a slow first request after a sleep |
 
 ## Scaling, and known limits
 
