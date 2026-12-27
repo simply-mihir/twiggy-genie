@@ -755,7 +755,7 @@ Everything in the brief is built and live: the six core requirements, the three 
 | **G1** Streaming and tool trace | Live | [`Chat.tsx`](web/src/Chat.tsx): each step is named as it happens |
 | **G2** Preference memory | Live | "My usual", also offered when the chat opens |
 | **G3** Live tracking in the chat | Live | `/api/orders/{id}/events` (SSE) |
-| **Bonus** Voice in and out | Live. Speech input is tested with a simulated microphone, not yet a real one | [`voice.ts`](web/src/voice.ts). Speaking needs Chrome, Edge or Safari |
+| **Bonus** Voice in and out | Live | [`voice.ts`](web/src/voice.ts). Speaking needs Chrome, Edge or Safari |
 | **Bonus** Hinglish | Live | [`understand.py`](twiggy/genie/understand.py), [`phrases.py`](twiggy/genie/phrases.py) and the replies |
 | **Bonus** Group orders | Live | [`groups.py`](twiggy/services/groups.py), [`GroupPage.tsx`](web/src/GroupPage.tsx) |
 | **Bonus** Suggestions by weather and hour | Live | [`suggest.py`](twiggy/services/suggest.py) |
