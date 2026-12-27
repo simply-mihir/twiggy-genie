@@ -1558,10 +1558,22 @@ _WISH = re.compile(r"\b(?:add|also|too|as well|bhi|extra|along with|with (?:it|t
 
 def wishes_for(text: str, msg: Message, cart: list[str]) -> set[str]:
     """"My evening needs a dessert, get me one with this": the food, however it is asked for, when it is the one thing asked."""
-    if (not cart or is_question(text) or not _WISH.search(normalize(text)) or kind(text, msg) not in ("order", "swap") or len(split_dishes(msg)) > 1
-            or msg.has_limits or msg.restaurant or msg.maybe or msg.unlabelled or msg.uncheckable or msg.allergens or msg.without or msg.quantity):
+    if msg.quantity or not _only_wishes(text, msg, cart) or kind(text, msg) not in ("order", "swap") or len(split_dishes(msg)) > 1:
         return set()
     return foods_asked(text, msg, cart)
+
+
+def wishes_for_each(text: str, msg: Message, cart: list[str]) -> list[Message]:
+    """"Add momos and a burger": every one of them, when none is in the cart yet."""
+    if not _only_wishes(text, msg, cart) or kind(text, msg) != "order" or SWAP.search(normalize(text)) or MAKE_IT.search(normalize(text)):
+        return []
+    food, parts = foods_asked(text, msg, cart), split_dishes(msg)
+    return parts if len(parts) > 1 and all(p.words and {*p.words} <= food and not (p.has_limits or p.min_spice or p.max_spice or p.dish_diet) for p in parts) else []
+
+
+def _only_wishes(text: str, msg: Message, cart: list[str]) -> bool:
+    return bool(cart and _WISH.search(normalize(text))) and not (is_question(text) or msg.has_limits or msg.restaurant or msg.maybe or msg.unlabelled or msg.uncheckable
+                                                                or msg.allergens or msg.without)
 
 
 _TAKE_OUT = re.compile(r"\b(?:take|get|leave|pull|kick)\b.{1,30}\b(?:out|off|away)\b")

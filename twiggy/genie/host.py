@@ -369,6 +369,26 @@ class Ctx:
 Run = Runtime[Ctx]
 
 
+async def _not_all_sold(c: Ctx) -> str | None:
+    """"Add 2 lemon rice and a burger": the rice, and a word about the burger. None if every one of them is sold here or elsewhere."""
+    turn, text = c.turn, c.text
+    if not (parts := understand.wishes_for_each(text, c.msg, [i["name"] for i in turn.cart["items"]])):
+        return None
+    planner = RulePlanner(turn.act, turn.state, turn.limits, turn.cart, turn.user, turn.hinglish)
+    sold = [await planner.search(understand.Message(text=" ".join(p.words), words=p.words), 1, limit=3) for p in parts]
+    turn.exact = {}
+    here = [f.get("match") == "exact" or bool(f.get("blocked_for_user")) for f in sold]
+    if all(here):
+        return None
+    for k in ("pending", "offer", "over_limit"):
+        turn.state.pop(k, None)
+    none = [understand.as_said(p.words, text) for p, ok in zip(parts, here, strict=True) if not ok]
+    rest = " and ".join(f"{p.quantity or 1} {understand.as_said(p.words, text)}" for p, ok in zip(parts, here, strict=True) if ok)
+    said = turn.phrase("not_within" if turn.limits.max_total or turn.limits.max_eta else "not_found", what=(" aur " if turn.hinglish else " and ").join(none),
+                       city=turn.user.city, **({"be": "are"} if len(none) > 1 else {}))
+    return f"{said} {await planner.run(understand.read(f'add {rest}'))}" if rest else said
+
+
 async def _aside(c: Ctx, places: list[str]) -> str | None:
     """What asides.py can read, answered or done. None leaves the message to everything below."""
     turn, msg, text, empty = c.turn, c.msg, c.text, not c.turn.cart["items"]
@@ -526,7 +546,8 @@ async def _aside(c: Ctx, places: list[str]) -> str | None:
                 return turn.phrase("not_within" if limited else "not_found", what=understand.as_said(words, text), city=turn.user.city)
         if understand.goes_beside(text, msg, names) and not (msg.has_limits or msg.allergens or msg.maybe or msg.unlabelled or msg.uncheckable or msg.restaurant):
             menu = await turn.act("get_menu", {"restaurant_id": turn.cart["restaurant_id"], "only_safe": True})
-            if menu.ok and not any(understand.accompanies(d["name"], names) for d in menu.data.get("dishes", [])):
+            fits = [d for d in menu.data.get("dishes", []) if understand.accompanies(d["name"], names)] if menu.ok else []
+            if menu.ok and not fits:  # and if there are, a model chooses best
                 return turn.phrase("nothing_beside", restaurant=turn.cart["restaurant_name"])
         return None
     if understand.wants_back(text):
@@ -704,6 +725,12 @@ async def route(_: State, runtime: Run) -> dict:
         c.engine = "rules"
         turn.say(turn.phrase("not_in_cart", what=" ".join(understand.named_food([*msg.words, *msg.without]))))
         await turn.show_preview()  # as it was
+        return {"next": END}
+    if simple and not empty and (said := await _not_all_sold(c)):
+        c.engine = "rules"
+        turn.say(said)
+        if not state.get("offer"):
+            await turn.show_preview()
         return {"next": END}
     if simple and not empty and not (c.agreed and state.get("pending")) and (wish := await to_thread.run_sync(_edit, text, c.before, bool(state.get("last_order")))):
         if wish.text:  # a dish from the menu, in words the rules are sure about
@@ -1138,6 +1165,8 @@ async def decide(_: State, runtime: Run) -> dict:
     def long_way(why: str) -> dict:
         log.debug("%r takes the long way: %s", planner_llm.without_contacts(c.text), why)
         turn.exact = {}  # that was our wide look around, not what they asked for
+        if understand.goes_beside(c.text, c.msg, [i["name"] for i in c.before]):
+            return {"next": "rules"}
         if c.vague:
             return {"next": c.vague}
         return {"next": "rules" if planner_llm.all_resting() else "think"}

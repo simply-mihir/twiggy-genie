@@ -98,6 +98,14 @@ class RulePlanner:
             return self._whereabouts(r.data)  # "it's taking too long"
         if items and (wish := u.bare_wish(msg.text)):
             return await self.recheck(replace(msg, words=[]), veg=True) if wish == "veg" else await self._swap(replace(msg, text=wish, words=[]))
+        if items and u.goes_beside(msg.text, msg, names := [i["name"] for i in items]):  # no model chose one
+            menu = await self.act("get_menu", {"restaurant_id": self.cart["restaurant_id"], "only_safe": True})
+            fits = [d for d in menu.data.get("dishes", []) if u.accompanies(d["name"], names)] if menu.ok else []
+            if not fits:
+                return self.say("nothing_beside", restaurant=self.cart["restaurant_name"])
+            best = max(fits, key=lambda d: (d["rating"], -d["price"]))
+            self.state["offer"] = {"dish_id": best["id"], "quantity": 1, "replace_cart": False}
+            return f"{self.say('goes_with', what=best['name'], price=best['price'])} {self.say('shall_i_add', what=best['name'])}"
         if items:
             if kind == "order" and any(map(u.is_food_word, msg.words)) and self._line(msg.without, only_named=True):
                 kind = "swap"  # "naan nahi, roti chahiye"

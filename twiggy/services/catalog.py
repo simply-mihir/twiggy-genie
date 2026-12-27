@@ -216,7 +216,7 @@ def known_food(word: str) -> bool:
 
 
 # Drinks and sides people ask for along with a dish. Kept out of the typo list: they are short, and look like other words.
-_NOT_HERE = frozenset("lassi coke pepsi coffee raita papad momo shawarma milkshake buttermilk chaas juice lemonade".split())
+_NOT_HERE = frozenset("frie nacho burrito falafel waffle poha maggi omelette chutney steak dimsum croissant lassi coke pepsi coffee raita papad momo shawarma milkshake buttermilk chaas juice lemonade".split())
 
 
 def sounds_like_food(word: str) -> bool:

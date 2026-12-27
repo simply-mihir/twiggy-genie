@@ -140,3 +140,30 @@ def test_what_goes_with_what(name, cart, fits):
 @pytest.mark.parametrize("text", ["I'll go with the biryani", "let's go with this", "what if we go with this", "something with rice", "remove what goes with this"])
 def test_going_with_a_dish_is_no_wish_for_another(text):
     assert not u.goes_beside(text, u.read(text), ["Mutton Biryani"])
+
+
+@pytest.mark.parametrize("text", ["any side dish?", "what goes well with this?", "something to go with this", "iske saath kuch aur?"])
+@pytest.mark.parametrize("answer", ["MORE", "hm", ""])
+def test_code_offers_a_side_when_no_model_has_one(auto, text, answer):
+    """Live, no model had a line for it, and the answer was "I didn't catch what to change"."""
+    c = Chat("auto", city="Mumbai")
+    c.say("idli")
+    auto["script"] = [answer]
+    reply = c.say(text)
+    assert ("Shall I add" in reply or "add kar doon" in reply) and len(names(c)) == 1
+    c.say("yes")
+    assert len(names(c)) == 2 and u.accompanies(names(c)[1], names(c)[:1]) and c.orders == []
+
+
+@pytest.mark.parametrize("text,what", [("add a burger and fries", "burger and fries are"), ("add momos and a burger", "momos and burger are"), ("get me ice cream and a pizza too", "ice cream and pizza are")])
+def test_every_food_that_is_missing_is_named(auto, text, what):
+    c = Chat("auto", city="Pune")
+    c.say("vada pav")
+    assert f"Sorry, {what} not available" in c.say(text) and len(names(c)) == 1 and auto["seen"] == []
+
+
+def test_one_is_missing_and_the_other_is_added(auto):
+    c = Chat("auto", city="Chennai")
+    c.say("idli")
+    reply = c.say("add 2 lemon rice and a burger")
+    assert "burger is not available" in reply and [(i["quantity"], i["name"].split(" (")[0]) for i in c.cart["items"]] == [(1, "Idli Sambar"), (2, "Lemon Rice")] and auto["seen"] == []
